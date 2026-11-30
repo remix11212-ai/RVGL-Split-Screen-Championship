@@ -2,31 +2,44 @@
 
 ## Wymagania
 
-- RVGL Build `23.1030a1` — wersja `win64`.
-- [RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/) zainstalowany przed modem.
-- Tryb Split-Screen RVGL.
+- **RVGL Build `23.1030a1`** (win64).
+- **[RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/)** zainstalowany w katalogu gry.
+- **Obowiązkowe narzędzie (Mandatory Utility): `CustomGuiUtility`**:
+  - `mods/custom_gui_utility.lua`
+  - `mods/images/spruwire_white.png`
 
-## Wymagany Modloader
+> `CustomGuiUtility` jest osobnym narzędziem współdzielonym przez inne mody Lua — nie jest kopiowane do tego repozytorium i musi być zainstalowane w folderze `mods/` gry.
 
-Pobierz Modloader ze strony [RVGL Lua Modloader na Re-Volt World](https://www.revoltworld.net/dl/rvgl-lua-modloader/) i zainstaluj go, postępując zgodnie z instrukcją dołączoną do jego pobrania. Modloader jest osobnym wymaganiem. Jego pliki nie są częścią tego repozytorium.
+## Instalacja ręczna
 
-## Instalacja moda
+1. Upewnij się, że w folderze gry działają `RVGL Lua Modloader` oraz `CustomGuiUtility`.
+2. Skopiuj plik `mods/splitscreen_championship.lua` do katalogu `<RVGL>/mods/`.
+3. Jeśli wcześniej instalowałeś starszą wersję moda, usuń `<RVGL>/mods/main.lua`, aby uniknąć konfliktów.
 
-Po zainstalowaniu Modloadera skopiuj skrypt do katalogu instalacyjnego RVGL:
+## Instalacja / aktualizacja skryptem pomocniczym (PowerShell)
 
-```text
-main.lua
+```powershell
+.\scripts\deploy.ps1 -RvglDir "D:\Sciezka\Do\RVGL" -RemoveLegacyMain
 ```
 
-Źródłowy plik `main.lua` znajduje się w `mods/splitscreen_championship/`. Umieść jego kopię bezpośrednio w folderze `mods/` gry, tak aby skaner Modloadera wykrył skrypt.
+Skrypt sprawdza obecność Modloadera i `CustomGuiUtility`, opcjonalnie usuwa stare `main.lua` i kopiuje `splitscreen_championship.lua`.
 
-## Tryb deweloperski
+## Własne schematy punktacji (opcjonalne)
 
-Uruchom RVGL z parametrem `-dev`. Po zmianie skryptów naciśnij `Ctrl + M`, aby przeładować mody bez ponownego uruchamiania gry.
+Możesz dodać własne schematy punktowe, tworząc plik:
 
-## Aktualizacja
+```text
+<RVGL>/mods/splitscreen_championship_data/point_schemes.txt
+```
 
-1. Zamknij RVGL.
-2. Zastąp plik `main.lua` nową wersją.
-3. Zachowaj plik zapisu, jeśli chcesz kontynuować aktywne mistrzostwa.
-4. Uruchom RVGL ponownie lub przeładuj skrypty w trybie deweloperskim.
+Format pliku (jedna linia na schemat, komentarze `#` lub `;`):
+
+```text
+# Nazwa=pkt1,pkt2,pkt3,...
+Moje Punkty=12,9,7,5,4,3,2,1
+Prosty Top 3=5,3,1
+```
+
+## Tryb deweloperski (`-dev`)
+
+Uruchom `rvgl.exe -dev`. Po każdej podmianie pliku skryptu naciśnij `Ctrl + M` w grze, aby przeładować mody bez restartu RVGL. Logi diagnostyczne zapisują się w `<RVGL>/modloader.log`.
