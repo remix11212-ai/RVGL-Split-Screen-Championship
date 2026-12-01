@@ -749,8 +749,10 @@ local App = {
     -- Per-race live tracking
     race_laps           = 3,
     race_processed      = false,
-    race_finish_times   = {},   -- [car_id] = seconds
-    race_finish_order   = {},   -- [car_id] = finish sequence (1,2,3...)
+    race_finish_times   = {},   -- [car_id] = seconds captured at crossing
+    race_finish_order   = {},   -- [car_id] = exact finish sequence (1,2,3...)
+    race_finish_ranks   = {},   -- [car_id] = ml.get_car_ranking_position frozen at crossing
+    race_finish_src     = {},   -- [car_id] = "lap_cb" | "poll" | "lock"
     race_finish_seq     = 0,
     race_max_zone       = 1,
     race_last_zone      = {},   -- [car_id] = valid_zone
@@ -984,6 +986,13 @@ function RosterManager.enforce_in_race()
         end
         if entry.is_human and entry.player_id >= 1 and entry.player_id <= 4 then
             ml.set_player_name(entry.player_id, entry.name)
+            if ml.get_car_controller then
+                local ctrl = ml.get_car_controller(cid)
+                if ctrl ~= entry.player_id then
+                    log_info(string.format("WARNING: Human slot P%d ('%s') car_id=%d has controller=%s (expected %d)",
+                        entry.player_id, entry.name, cid, tostring(ctrl), entry.player_id))
+                end
+            end
         end
     end
 end
@@ -1235,6 +1244,8 @@ local function start_current_stage()
     App.race_processed    = false
     App.race_finish_times = {}
     App.race_finish_order = {}
+    App.race_finish_ranks = {}
+    App.race_finish_src   = {}
     App.race_finish_seq   = 0
     App.race_max_zone     = 1
     App.race_last_zone    = {}
@@ -1278,8 +1289,46 @@ local function start_current_stage()
     })
 end
 
+local function record_car_finish(car_id, source)
+    if car_id == nil or App.race_finish_times[car_id] ~= nil then return end
+    App.race_finish_seq = App.race_finish_seq + 1
+    App.race_finish_order[car_id] = App.race_finish_seq
+    App.race_finish_times[car_id] = ml.get_race_time() or 0
+    App.race_finish_ranks[car_id] = (ml.get_car_ranking_position and ml.get_car_ranking_position(car_id)) or App.race_finish_seq
+    App.race_finish_src[car_id]   = source or "unknown"
+end
+
+local function poll_newly_finished_cars()
+    if App.race_processed then return end
+    local newly = {}
+    for _, entry in ipairs(App.roster) do
+        local cid = entry.car_id
+        if App.race_finish_times[cid] == nil then
+            local lap = ml.get_car_lap(cid) or 0
+            if lap > App.race_laps then
+                newly[#newly + 1] = {
+                    cid  = cid,
+                    rank = (ml.get_car_ranking_position and ml.get_car_ranking_position(cid)) or 999,
+                }
+            end
+        end
+    end
+    if #newly > 0 then
+        table.sort(newly, function(a, b)
+            if a.rank ~= b.rank then return a.rank < b.rank end
+            return a.cid < b.cid
+        end)
+        for _, item in ipairs(newly) do
+            record_car_finish(item.cid, "poll")
+        end
+    end
+end
+
 local function compute_standings_rows_and_open_pre_tally(was_skipped)
     if App.race_processed then return end
+    if not was_skipped then
+        poll_newly_finished_cars()
+    end
     App.race_processed     = true
     App.last_stage_skipped = (was_skipped == true)
 
@@ -1303,27 +1352,29 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
             awarded_by_slot[entry.slot]   = 0
         end
     else
-        local now_race_time = ml.get_race_time() or 0
+        local now_race_time  = ml.get_race_time() or 0
         local live_car_count = ml.get_car_count() or #App.roster
         local finished_list   = {}
         local unfinished_list = {}
 
         for _, entry in ipairs(App.roster) do
             local cid = entry.car_id
-            local cur_lap = ml.get_car_lap(cid) or 0
-            local cur_rank = ml.get_car_ranking_position(cid) or 99
-            local ftime = App.race_finish_times[cid]
-            if cur_lap > App.race_laps or ftime ~= nil then
-                local lb_time = nil
-                if cur_rank >= 1 and cur_rank <= live_car_count and ml.get_leaderboard_time then
-                    lb_time = ml.get_leaderboard_time(cur_rank)
-                end
-                local best_time = (lb_time and lb_time > 0) and lb_time or (ftime or now_race_time)
+            local cur_lap   = ml.get_car_lap(cid) or 0
+            local live_rank = (ml.get_car_ranking_position and ml.get_car_ranking_position(cid)) or 99
+            local ftime     = App.race_finish_times[cid]
+            local fseq      = App.race_finish_order[cid]
+            local frank     = App.race_finish_ranks[cid]
+
+            if ftime ~= nil or cur_lap > App.race_laps then
                 finished_list[#finished_list + 1] = {
-                    entry = entry,
-                    rank  = cur_rank,
-                    seq   = App.race_finish_order[cid] or 999,
-                    time  = best_time,
+                    entry       = entry,
+                    cid         = cid,
+                    seq         = fseq or 9999,
+                    cap_time    = ftime or now_race_time,
+                    frozen_rank = frank or live_rank,
+                    live_rank   = live_rank,
+                    lap         = cur_lap,
+                    src         = App.race_finish_src[cid] or "lock",
                 }
             else
                 local completed_laps = math.max(0, cur_lap - 1)
@@ -1334,9 +1385,12 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
                 frac = clamp(frac, 0.05, 0.99)
                 local est_time = (now_race_time > 0) and (now_race_time / frac) or 0
                 unfinished_list[#unfinished_list + 1] = {
-                    entry = entry,
-                    rank  = cur_rank,
-                    time  = est_time,
+                    entry     = entry,
+                    cid       = cid,
+                    live_rank = live_rank,
+                    progress  = completed_laps + (vz / max_z),
+                    lap       = cur_lap,
+                    time      = est_time,
                 }
             end
         end
@@ -1344,14 +1398,18 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
         log_info(string.format("Locked race results: finished=%d unfinished=%d race_time=%.2f",
             #finished_list, #unfinished_list, now_race_time))
 
+        -- Sort finished cars strictly by true finish crossing order (never by drifted post-finish live rank!)
         table.sort(finished_list, function(a, b)
-            if a.rank ~= b.rank then return a.rank < b.rank end
             if a.seq ~= b.seq then return a.seq < b.seq end
-            return a.time < b.time
+            if a.cap_time ~= b.cap_time then return a.cap_time < b.cap_time end
+            if a.frozen_rank ~= b.frozen_rank then return a.frozen_rank < b.frozen_rank end
+            return a.entry.slot < b.entry.slot
         end)
 
+        -- Unfinished cars still have active live ranks; break ties by track progress
         table.sort(unfinished_list, function(a, b)
-            if a.rank ~= b.rank then return a.rank < b.rank end
+            if a.live_rank ~= b.live_rank then return a.live_rank < b.live_rank end
+            if a.progress ~= b.progress then return a.progress > b.progress end
             return a.entry.slot < b.entry.slot
         end)
 
@@ -1360,11 +1418,28 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
         for _, item in ipairs(finished_list) do
             final_rank = final_rank + 1
             local slot = item.entry.slot
+
+            -- Look up RVGL official leaderboard time AFTER sorting by true crossing order
+            local lb_time = nil
+            if final_rank >= 1 and final_rank <= live_car_count and ml.get_leaderboard_time then
+                lb_time = ml.get_leaderboard_time(final_rank)
+            end
+            local used_time = item.cap_time
+            if lb_time and lb_time > 0 and (item.cap_time <= 0 or math.abs(lb_time - item.cap_time) <= 2.5) then
+                used_time = lb_time
+            end
+
             race_rank_by_slot[slot] = final_rank
-            time_by_slot[slot]      = item.time
+            time_by_slot[slot]      = used_time
             est_by_slot[slot]       = false
             awarded_by_slot[slot]   = App.active_points[final_rank] or 0
-            if item.time > last_time then last_time = item.time end
+            if used_time > last_time then last_time = used_time end
+
+            local ctrl = ml.get_car_controller and ml.get_car_controller(item.cid) or -1
+            log_info(string.format("  Finish #%2d: %-18s (cid=%2d ctrl=%d lap=%d src=%-6s seq=%2d cap=%.3f lb=%s used=%.3f frk=%2d lrk=%2d)",
+                final_rank, item.entry.name, item.cid, ctrl, item.lap, item.src, item.seq,
+                item.cap_time, lb_time and string.format("%.3f", lb_time) or "nil", used_time,
+                item.frozen_rank, item.live_rank))
         end
 
         for _, item in ipairs(unfinished_list) do
@@ -1377,6 +1452,10 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
             time_by_slot[slot]      = t
             est_by_slot[slot]       = true
             awarded_by_slot[slot]   = App.active_points[final_rank] or 0
+
+            local ctrl = ml.get_car_controller and ml.get_car_controller(item.cid) or -1
+            log_info(string.format("  Finish #%2d: %-18s (cid=%2d ctrl=%d lap=%d UNFINISHED est=%.3f lrk=%2d prog=%.2f)",
+                final_rank, item.entry.name, item.cid, ctrl, item.lap, t, item.live_rank, item.progress))
         end
     end
 
@@ -2605,6 +2684,8 @@ function on_race_start()
         App.race_processed    = false
         App.race_finish_times = {}
         App.race_finish_order = {}
+        App.race_finish_ranks = {}
+        App.race_finish_src   = {}
         App.race_finish_seq   = 0
         App.race_max_zone     = 1
         App.race_last_zone    = {}
@@ -2622,10 +2703,8 @@ end
 function on_car_lap_complete(car_id, new_lap)
     if App.state ~= "RACING" and App.state ~= "WAITING_FOR_CONFIRM" then return end
     if type(new_lap) ~= "number" then return end
-    if new_lap > App.race_laps and App.race_finish_times[car_id] == nil then
-        App.race_finish_seq = App.race_finish_seq + 1
-        App.race_finish_order[car_id] = App.race_finish_seq
-        App.race_finish_times[car_id] = ml.get_race_time() or 0
+    if new_lap > App.race_laps then
+        record_car_finish(car_id, "lap_cb")
     end
 end
 
@@ -2716,6 +2795,7 @@ function update(dt)
     -- In-Race Flow
     if App.state == "RACING" then
         MenuFlow.update_pause_menu()
+        poll_newly_finished_cars()
 
         -- Check if all human players have finished
         local all_humans_done = true
@@ -2737,6 +2817,7 @@ function update(dt)
     end
 
     if App.state == "WAITING_FOR_CONFIRM" then
+        poll_newly_finished_cars()
         -- Suppress RVGL's post-race pause/end menu so Enter/FIRE cannot accidentally trigger Restart/Quit
         if ml.get_gui() == 1 then
             ml.close_gui()
