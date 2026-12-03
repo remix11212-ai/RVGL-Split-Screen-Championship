@@ -33,8 +33,7 @@
 2. **3D Frontend Podium Pedestal Coordinates & Trophy Warning:**
    - In `levels/frontend`, all 3 wincars spawn off-stage at identical `y = -250.0` (`(-1600, -250, -1100)`, `(-1700, -250, -1200)`, `(-1500, -250, -1000)`), so sorting by `y` does not yet distinguish the 1st/2nd/3rd pedestals or place cars onto the physical toyshop podium steps.
    - `ml.spawn_object(48, ...)` (Cup trophy) logs a non-fatal `[WARNING] Object 52 Reverse-Pointer mismatch! Using Wrapper Math.`.
-3. **Missing `gfx/font.bmp` Runtime Guard:** On broken or RVGL Launcher installs where `gfx/font.bmp` cannot be resolved, `ml.draw_game_sprite_text()` silently draws nothing instead of logging an explicit warning or falling back to `ml.draw_text()`.
-4. **Redundant Double Save on Stage Advance:** `Persistence.save()` is called in both `finalize_tally()` and `start_current_stage()`, producing two identical `Saved championship progress` log entries per stage transition (harmless, minor cleanup).
+3. **Redundant Double Save on Stage Advance:** `Persistence.save()` is called in both `finalize_tally()` and `start_current_stage()`, producing two identical `Saved championship progress` log entries per stage transition (harmless, minor cleanup).
 
 ---
 
@@ -52,5 +51,5 @@
 ### B. Polish, Fixes & Code Cleanup
 - [ ] **Redesign Animated Real-Time Cup Standings Screen:** Overhaul layout, animations, readability, and polish for `POST_RACE_PRE_TALLY` / `POST_RACE_TALLYING` / `POST_RACE_FINAL`.
 - [ ] **Fix/Calibrate 3D Frontend Podium:** Place Top 3 wincars onto the actual `levels/frontend` podium pedestals with calibrated camera pose, and resolve/remove the `spawn_object(48)` reverse-pointer warning.
-- [ ] **Add `gfx/font.bmp` Runtime Guard:** Detect missing `gfx/font.bmp` at init, log a clear Standalone-RVGL warning, and consider a fallback to `ml.draw_text()`.
+- [x] **Add `gfx/font.bmp` Runtime Guard:** Detect missing `gfx/font.bmp` at init (and on zero-width runtime measurement), log a clear Standalone-RVGL warning to `modloader.log`, and automatically fall back to `ml.draw_text()` / `ml.measure_text()` with dynamic scale calibration.
 - [ ] **Deduplicate Stage-Advance Save Call:** Remove redundant `Persistence.save()` between `finalize_tally()` and `start_current_stage()`.

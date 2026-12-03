@@ -89,6 +89,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `get_gui_button_str_id(gui_id, button_id)`: Wraps `ml.get_gui_button_string_id` with fallback to `ml.get_gui_button_text`.
   - `safe_atan2(y, x)`: Lua 5.4 compatibility (`math.atan2` was removed in Lua 5.4; falls back to two-argument `math.atan(y, x)`).
   - `sprite_safe(text)`: Transliterates Polish UTF-8 diacritics (`ą ć ę ł ń ó ś ź ż` and uppercase) to ASCII because RVGL's `gfx/font.bmp` bitmap sprite font lacks those glyphs.
+  - `check_game_sprite_font()` / `measure_ui_text()` / `draw_ui_text()`: Verifies `gfx/font.bmp` availability at startup (and guards against zero-width sprite measurements at runtime); if missing (e.g. RVGL Launcher `packs/` installs), logs a clear warning to `modloader.log` and automatically falls back to Modloader's built-in `ml.draw_text()` / `ml.measure_text()` with dynamic height-matched scale calibration (also bypassing `draw_frame_text_box` so no UI prompt goes blank).
   - `format_time(sec, is_estimated)`: Formats `MM:SS.mmm` with a leading `~` when estimated.
   - `format_points_preview(pts)`: Formats up to the first 10 point values as a comma-separated string (`...` if longer).
 

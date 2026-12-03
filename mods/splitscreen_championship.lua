@@ -236,6 +236,97 @@ local function ensure_gui_utility()
     return draw_frame ~= nil and draw_panel ~= nil and draw_carbox_by_model ~= nil
 end
 
+local GAME_SPRITE_FONT_PATH       = "gfx/font.bmp"
+local FALLBACK_TARGET_BASE_HEIGHT = 32.0 -- nominal pixel height of gfx/font.bmp at scale 1.0
+local sprite_font_checked         = false
+local sprite_font_available       = false
+local fallback_text_scale_ratio   = nil
+
+local function check_game_sprite_font()
+    if sprite_font_checked then
+        return sprite_font_available
+    end
+    sprite_font_checked = true
+    local has_api  = (ml.draw_game_sprite_text ~= nil and ml.measure_game_sprite_text ~= nil)
+    local has_file = (ml.file_exists ~= nil and ml.file_exists(GAME_SPRITE_FONT_PATH) == true)
+    sprite_font_available = has_api and has_file
+    if not sprite_font_available then
+        log_info(string.format(
+            "WARNING: '%s' was not found in the RVGL directory (commonly caused by RVGL Launcher packs/ layout instead of Standalone RVGL). Falling back to Modloader's built-in ml.draw_text() font so UI text stays visible.",
+            GAME_SPRITE_FONT_PATH
+        ))
+    end
+    return sprite_font_available
+end
+
+local function switch_to_fallback_text_font(reason)
+    if sprite_font_available then
+        sprite_font_available = false
+        log_info(string.format(
+            "WARNING: Game sprite font (%s) failed at runtime (%s). Falling back to built-in ml.draw_text() font.",
+            GAME_SPRITE_FONT_PATH, tostring(reason or "unknown")
+        ))
+    end
+end
+
+local function get_fallback_text_scale_ratio()
+    if fallback_text_scale_ratio ~= nil then
+        return fallback_text_scale_ratio
+    end
+    local ratio = 1.0
+    if ml.measure_text then
+        local _, bh = ml.measure_text("Ag", 1.0)
+        if type(bh) == "number" and bh > 0 then
+            ratio = clamp(FALLBACK_TARGET_BASE_HEIGHT / bh, 0.25, 4.0)
+        end
+    end
+    fallback_text_scale_ratio = ratio
+    return ratio
+end
+
+local function measure_ui_text(text, scale)
+    local sc = scale or 0.9
+    if text == nil then return 0, 0 end
+    local s = tostring(text)
+    if s == "" then return 0, 0 end
+
+    if check_game_sprite_font() then
+        local tw, th = ml.measure_game_sprite_text(s, sc)
+        if type(tw) == "number" and tw > 0 then
+            return tw, th or (FALLBACK_TARGET_BASE_HEIGHT * sc)
+        end
+        local plain = s:gsub("{%x%x%x%x%x%x}", ""):gsub("%s+", "")
+        if plain ~= "" then
+            switch_to_fallback_text_font("measure_game_sprite_text returned 0")
+        else
+            return 0, th or (FALLBACK_TARGET_BASE_HEIGHT * sc)
+        end
+    end
+
+    local eff_sc = sc * get_fallback_text_scale_ratio()
+    if ml.measure_text then
+        local tw, th = ml.measure_text(s, eff_sc)
+        if type(tw) == "number" then
+            return tw, th or (FALLBACK_TARGET_BASE_HEIGHT * sc)
+        end
+    end
+    local plain_len = #(s:gsub("{%x%x%x%x%x%x}", ""))
+    return plain_len * 10 * eff_sc, FALLBACK_TARGET_BASE_HEIGHT * sc
+end
+
+local function draw_ui_text(x, y, text, r, g, b, a, scale)
+    if text == nil then return end
+    local s = tostring(text)
+    if s == "" then return end
+    local sc = scale or 0.9
+    if check_game_sprite_font() then
+        ml.draw_game_sprite_text(x, y, s, r or 255, g or 255, b or 255, a or 255, sc)
+    elseif ml.draw_text then
+        local eff_sc = sc * get_fallback_text_scale_ratio()
+        ml.draw_text(x, y, s, r or 255, g or 255, b or 255, a or 255, eff_sc)
+    end
+end
+
 -- ################################################################################################################################ --
 -- MODULE 1: LOCALE
 -- ################################################################################################################################ --
@@ -2477,8 +2568,8 @@ local UI = {}
 
 local function draw_centered_sprite_text(cx, y, text, r, g, b, a, scale)
     local safe = sprite_safe(text)
-    local tw = ml.measure_game_sprite_text(safe, scale) or 0
-    ml.draw_game_sprite_text(cx - tw / 2, y, safe, r, g, b, a or 255, scale)
+    local tw = measure_ui_text(safe, scale) or 0
+    draw_ui_text(cx - tw / 2, y, safe, r, g, b, a or 255, scale)
 end
 
 function UI.draw_prestart_settings()
@@ -2507,12 +2598,12 @@ function UI.draw_prestart_settings()
     local cup = App.cup_data or { name = "Cup", stages = {}, has_special_dir = false }
     local lx = left_x + 30
     local ly = top_y + 26
-    ml.draw_game_sprite_text(lx, ly, Locale.ts("cup_summary"), 255, 215, 70, 255, 0.88)
+    draw_ui_text(lx, ly, Locale.ts("cup_summary"), 255, 215, 70, 255, 0.88)
     ly = ly + 42
-    ml.draw_game_sprite_text(lx, ly, sprite_safe(cup.name), 255, 255, 255, 255, 0.95)
+    draw_ui_text(lx, ly, sprite_safe(cup.name), 255, 255, 255, 255, 0.95)
     ly = ly + 46
 
-    ml.draw_game_sprite_text(lx, ly, Locale.ts("stages_header", #cup.stages), 150, 200, 255, 255, 0.72)
+    draw_ui_text(lx, ly, Locale.ts("stages_header", #cup.stages), 150, 200, 255, 255, 0.72)
     ly = ly + 34
 
     local max_visible_stages = math.min(#cup.stages, 10)
@@ -2524,22 +2615,22 @@ function UI.draw_prestart_settings()
         if st.mirrored or st.reversed then
             line = line .. " {FFBB55}" .. Locale.t("badge_normal_dir") .. "{FFFFFF}"
         end
-        ml.draw_game_sprite_text(lx + 10, ly, sprite_safe(line), 235, 235, 235, 255, 0.65)
+        draw_ui_text(lx + 10, ly, sprite_safe(line), 235, 235, 235, 255, 0.65)
         ly = ly + stage_row_h
     end
     if #cup.stages > max_visible_stages then
-        ml.draw_game_sprite_text(lx + 10, ly, string.format("... +%d more", #cup.stages - max_visible_stages), 180, 180, 180, 255, 0.62)
+        draw_ui_text(lx + 10, ly, string.format("... +%d more", #cup.stages - max_visible_stages), 180, 180, 180, 255, 0.62)
         ly = ly + 28
     end
 
     if cup.has_special_dir then
         ly = ly + 6
-        ml.draw_game_sprite_text(lx, ly, Locale.ts("note_normal_dir"), 255, 195, 80, 255, 0.56)
+        draw_ui_text(lx, ly, Locale.ts("note_normal_dir"), 255, 195, 80, 255, 0.56)
     end
 
     -- Players summary near bottom of left panel
     local py_hdr = top_y + total_h - 320
-    ml.draw_game_sprite_text(lx, py_hdr, Locale.ts("players_header"), 150, 200, 255, 255, 0.72)
+    draw_ui_text(lx, py_hdr, Locale.ts("players_header"), 150, 200, 255, 255, 0.72)
     local card_y = py_hdr + 34
     for p = 1, App.player_count do
         local hp = App.human_players[p]
@@ -2549,14 +2640,14 @@ function UI.draw_prestart_settings()
             local pcol = PLAYER_COLORS[p] or "{FFFFFF}"
             local cname = ml.get_car_name_from_model(hp.model_id) or "Car"
             local txt = string.format("%sP%d: %s{FFFFFF} - %s", pcol, p, hp.name, cname)
-            ml.draw_game_sprite_text(lx + 58, row_y + 10, sprite_safe(txt), 255, 255, 255, 255, 0.68)
+            draw_ui_text(lx + 58, row_y + 10, sprite_safe(txt), 255, 255, 255, 255, 0.68)
         end
     end
 
     -- RIGHT PANEL: OVERRIDE SETTINGS
     local rx = right_x + 32
     local ry = top_y + 26
-    ml.draw_game_sprite_text(rx, ry, Locale.ts("settings_header"), 255, 215, 70, 255, 0.88)
+    draw_ui_text(rx, ry, Locale.ts("settings_header"), 255, 215, 70, 255, 0.88)
 
     local cup_def_cpus = math.max(0, clamp(cup.num_cars or 8, App.player_count, 16) - App.player_count)
     local cpu_val = tostring(App.opt_cpu_count)
@@ -2617,17 +2708,17 @@ function UI.draw_prestart_settings()
             ml.draw_rect(right_x + 24, row_y - 4, right_w - 48, 54, 28, 34, 52, 140)
         end
         local lr, lg, lb = selected and 255 or 190, selected and 255 or 210, selected and 255 or 235
-        ml.draw_game_sprite_text(rx + 6, row_y + 10, sprite_safe(item.label), lr, lg, lb, 255, 0.72)
+        draw_ui_text(rx + 6, row_y + 10, sprite_safe(item.label), lr, lg, lb, 255, 0.72)
 
         local val_safe = sprite_safe(item.value)
-        local vw = ml.measure_game_sprite_text(val_safe, 0.72) or 0
-        ml.draw_game_sprite_text(right_x + right_w - 38 - vw, row_y + 10, val_safe, 255, 240, 140, 255, 0.72)
+        local vw = measure_ui_text(val_safe, 0.72) or 0
+        draw_ui_text(right_x + right_w - 38 - vw, row_y + 10, val_safe, 255, 240, 140, 255, 0.72)
         row_y = row_y + 78
     end
 
     -- Active points preview strip
     local pts_preview = "Points: " .. format_points_preview(scheme and scheme.points or nil)
-    ml.draw_game_sprite_text(rx + 6, row_y + 4, sprite_safe(pts_preview), 170, 215, 255, 255, 0.62)
+    draw_ui_text(rx + 6, row_y + 4, sprite_safe(pts_preview), 170, 215, 255, 255, 0.62)
 
     -- START CHAMPIONSHIP BUTTON (item 7)
     local start_selected = (App.prestart_cursor == 7)
@@ -2654,15 +2745,18 @@ function UI.draw_waiting_for_confirm_prompt()
     local tr, tg, tb = get_theme_rgb()
     local key = App.all_cars_finished and "wait_all_prompt" or "wait_cpus_prompt"
     local text = Locale.ts(key)
-    local tw = ml.measure_game_sprite_text(text, 0.72) or 600
+    local tw, th = measure_ui_text(text, 0.72)
+    tw = (tw and tw > 0) and tw or 600
+    th = (th and th > 0) and th or 24
     local tx = (sw - tw) / 2
     local ty = sh - 86
-    if draw_frame_text_box then
+    if check_game_sprite_font() and draw_frame_text_box then
         draw_frame_text_box(text, tx, ty, 26, 14, tr, tg, tb, 255, 0.72)
     else
-        ml.draw_rect(tx - 24, ty - 14, tw + 48, 52, 16, 18, 28, 200)
-        draw_frame(tx - 18, ty - 10, tw + 36, 44, tr, tg, tb, 255, 0.8)
-        ml.draw_game_sprite_text(tx, ty, text, 255, 230, 120, 255, 0.72)
+        local pad_x, pad_y = 26, 14
+        ml.draw_rect(tx - pad_x, ty - pad_y, tw + pad_x * 2, th + pad_y * 2, 16, 18, 28, 200)
+        draw_frame(tx - (pad_x - 6), ty - (pad_y - 4), tw + (pad_x - 6) * 2, th + (pad_y - 4) * 2, tr, tg, tb, 255, 0.8)
+        draw_ui_text(tx, ty, text, 255, 230, 120, 255, 0.72)
     end
 end
 
@@ -2717,12 +2811,12 @@ function UI.draw_post_race_standings(dt)
     local col_add   = wx + math.floor(win_w * 0.89)
     local hdr_y     = wy + 106
 
-    ml.draw_game_sprite_text(col_pos,  hdr_y, Locale.ts("col_pos"),   160, 200, 255, 255, 0.62)
-    ml.draw_game_sprite_text(col_name, hdr_y, Locale.ts("col_racer"), 160, 200, 255, 255, 0.62)
-    ml.draw_game_sprite_text(col_race, hdr_y, Locale.ts("col_race"),  160, 200, 255, 255, 0.62)
-    ml.draw_game_sprite_text(col_time, hdr_y, Locale.ts("col_time"),  160, 200, 255, 255, 0.62)
-    ml.draw_game_sprite_text(col_pts,  hdr_y, Locale.ts("col_pts"),   160, 200, 255, 255, 0.62)
-    ml.draw_game_sprite_text(col_add,  hdr_y, Locale.ts("col_add"),   160, 200, 255, 255, 0.62)
+    draw_ui_text(col_pos,  hdr_y, Locale.ts("col_pos"),   160, 200, 255, 255, 0.62)
+    draw_ui_text(col_name, hdr_y, Locale.ts("col_racer"), 160, 200, 255, 255, 0.62)
+    draw_ui_text(col_race, hdr_y, Locale.ts("col_race"),  160, 200, 255, 255, 0.62)
+    draw_ui_text(col_time, hdr_y, Locale.ts("col_time"),  160, 200, 255, 255, 0.62)
+    draw_ui_text(col_pts,  hdr_y, Locale.ts("col_pts"),   160, 200, 255, 255, 0.62)
+    draw_ui_text(col_add,  hdr_y, Locale.ts("col_add"),   160, 200, 255, 255, 0.62)
 
     -- Rows (smooth visual_slot interpolation)
     local list_top = wy + header_h
@@ -2751,7 +2845,7 @@ function UI.draw_post_race_standings(dt)
             pos_str = pos_str .. " {FF6666}" .. tostring(delta) .. "{FFFFFF}"
         end
 
-        ml.draw_game_sprite_text(col_pos, text_y, pos_str, 255, 255, 255, 255, font_sc)
+        draw_ui_text(col_pos, text_y, pos_str, 255, 255, 255, 255, font_sc)
         draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
 
         local name_str
@@ -2761,23 +2855,23 @@ function UI.draw_post_race_standings(dt)
         else
             name_str = rc.hex .. entry.name
         end
-        ml.draw_game_sprite_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
+        draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
 
         local rrank_str = row.race_rank and ("#" .. tostring(row.race_rank)) or "--"
-        ml.draw_game_sprite_text(col_race, text_y, rrank_str, 220, 220, 220, 255, font_sc)
+        draw_ui_text(col_race, text_y, rrank_str, 220, 220, 220, 255, font_sc)
 
         local time_str = row.finish_time and format_time(row.finish_time, row.is_estimated) or "--:--.---"
         local tc_r, tc_g, tc_b = row.is_estimated and 210 or 235, row.is_estimated and 195 or 235, row.is_estimated and 140 or 235
-        ml.draw_game_sprite_text(col_time, text_y, time_str, tc_r, tc_g, tc_b, 255, font_sc * 0.92)
+        draw_ui_text(col_time, text_y, time_str, tc_r, tc_g, tc_b, 255, font_sc * 0.92)
 
-        ml.draw_game_sprite_text(col_pts, text_y, tostring(row.display_points), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+        draw_ui_text(col_pts, text_y, tostring(row.display_points), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
 
         if row.pending_points > 0 then
-            ml.draw_game_sprite_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
+            draw_ui_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
         elseif (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE") and row.awarded_points > 0 then
-            ml.draw_game_sprite_text(col_add, text_y, "(+" .. tostring(row.awarded_points) .. ")", 150, 210, 160, 255, font_sc * 0.88)
+            draw_ui_text(col_add, text_y, "(+" .. tostring(row.awarded_points) .. ")", 150, 210, 160, 255, font_sc * 0.88)
         else
-            ml.draw_game_sprite_text(col_add, text_y, "+0", 140, 140, 150, 255, font_sc * 0.88)
+            draw_ui_text(col_add, text_y, "+0", 140, 140, 150, 255, font_sc * 0.88)
         end
     end
 
@@ -2873,7 +2967,7 @@ function UI.draw_podium_overlay()
 
         local ty = ry + (row_h - 20) / 2
         local rc = get_standing_rank_color(idx)
-        ml.draw_game_sprite_text(rx + 8, ty, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+        draw_ui_text(rx + 8, ty, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
         draw_carbox_by_model(entry.model_id, rx + 54, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
 
         local label
@@ -2883,11 +2977,11 @@ function UI.draw_podium_overlay()
         else
             label = rc.hex .. entry.name
         end
-        ml.draw_game_sprite_text(rx + 54 + box_sz + 12, ty, sprite_safe(label), 255, 255, 255, 255, font_sc)
+        draw_ui_text(rx + 54 + box_sz + 12, ty, sprite_safe(label), 255, 255, 255, 255, font_sc)
 
         local stats = string.format("%d %s  (%d%s)", entry.points, Locale.t("pts_short"), entry.wins, Locale.t("col_wins"))
-        local sw_txt = ml.measure_game_sprite_text(sprite_safe(stats), font_sc) or 0
-        ml.draw_game_sprite_text(rx + col_w - 20 - sw_txt, ty, sprite_safe(stats), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+        local sw_txt = measure_ui_text(sprite_safe(stats), font_sc) or 0
+        draw_ui_text(rx + col_w - 20 - sw_txt, ty, sprite_safe(stats), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
     end
 
     draw_centered_sprite_text(sw / 2, panel_y + panel_h - 46, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
@@ -3024,10 +3118,14 @@ end
 
 function init()
     math.randomseed(math.floor((ml.time_now() or 1) * 1000))
-    if not ensure_gui_utility() then
+    local gui_ok  = ensure_gui_utility()
+    local font_ok = check_game_sprite_font()
+    if not gui_ok then
         log_info("ERROR: CustomGuiUtility shared functions not found! Ensure custom_gui_utility.lua is installed.")
+    elseif font_ok then
+        log_info("Split-Screen Championship loaded cleanly (CustomGuiUtility & gfx/font.bmp ready).")
     else
-        log_info("Split-Screen Championship loaded cleanly (CustomGuiUtility ready).")
+        log_info("Split-Screen Championship loaded (CustomGuiUtility ready; using built-in ml.draw_text() fallback font).")
     end
 end
 
