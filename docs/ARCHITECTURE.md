@@ -30,7 +30,7 @@ All lifecycle transitions are driven by `App.state`:
 flowchart TD
     IDLE["IDLE (Frontend)"] -->|GUI 20 Championship + Save Exists| RESUME["RESUME_PROMPT (GUI 21)"]
     IDLE -->|GUI 20 Championship + No Save| CUP["SELECT_CUP (GUI 17)"]
-    RESUME -->|Resume & Player Count OK| LOAD["LOADING_RACE"]
+    RESUME -->|Resume & Player Count OK| FADE
     RESUME -->|Resume Mismatch| IDLE
     RESUME -->|New Cup| CUP
     RESUME -->|Esc| IDLE
@@ -44,7 +44,7 @@ flowchart TD
     CARS -->|Intercept GUI 6| PRESTART["PRE_START_SETTINGS"]
     CARS -->|Esc| NAMES
     PRESTART -->|Esc| DIFF
-    PRESTART -->|Start Championship| LOAD
+    PRESTART -->|Start Championship| FADE
 
     LOAD -->|on_race_start| RACING["RACING"]
     RACING -->|Pause -> Skip Track Yes| FINAL["POST_RACE_FINAL"]
@@ -55,7 +55,7 @@ flowchart TD
     TALLY -->|Ticks Complete or Enter / FIRE| FINAL
     FINAL -->|Enter / FIRE| FADE["STAGE_TRANSITION_FADE"]
 
-    FADE -->|More Stages| LOAD
+    FADE -->|More Stages| LOAD["LOADING_RACE"]
     FADE -->|Final Stage Done| RETPOD["RETURNING_TO_PODIUM"]
     RETPOD -->|on_level_start Frontend| PODIUM["PODIUM_CEREMONY"]
     PODIUM -->|Enter / FIRE / Esc| IDLE
@@ -84,7 +84,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `CLOCKWORK_CARNAGE_RATING = -221`, `DEFAULT_CLOCKWORK_FOLDERS = { wincar, wincar2, wincar3, wincar4 }`.
   - `RATING_NAMES`: Maps `-221` (`Clockwork Carnage`) and `0..5` (`Rookie` through `Super Pro`).
   - `CPU_CLASS_MODES` (12 ordered mode identifiers) & `FORCED_CLASS_RATING` (maps `RATING_ROOKIE`..`RATING_SUPERPRO` to `0..5`).
-  - `STOCK_MAX_MODEL_ID = 27`, `DEBOUNCE_SECONDS = 0.60`, `TALLY_TICK_SECONDS = 0.30`, `FADE_SECONDS = 1.00`.
+  - `STOCK_MAX_MODEL_ID = 27`, `DEBOUNCE_SECONDS = 0.60`, `TALLY_TICK_SECONDS = 0.30`, `FADE_SECONDS = 2.00`, `FADE_TEXT_IN_SECONDS = 0.50`, `FADE_TEXT_OUT_SECONDS = 0.50`.
 - **Compatibility Helpers:**
   - `get_gui_button_str_id(gui_id, button_id)`: Wraps `ml.get_gui_button_string_id` with fallback to `ml.get_gui_button_text`.
   - `safe_atan2(y, x)`: Lua 5.4 compatibility (`math.atan2` was removed in Lua 5.4; falls back to two-argument `math.atan(y, x)`).
@@ -253,7 +253,7 @@ Handles all native RVGL menu integration and navigation guards.
 | `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout: Cup Summary + Stage list + Player carboxes (left) and 6 configurable rules + points preview + Start button (right), plus footer hint bar. |
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
-| `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws standings underneath a `1.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title. |
+| `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
 | `UI.draw_podium_overlay()` | `PODIUM_CEREMONY` | Top champion banner, optional 2D Gold/Silver/Bronze cards (when `podium_is_3d == false`), and lower-half 1- or 2-column Final Standings panel. |
 
 ---

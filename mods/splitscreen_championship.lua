@@ -54,6 +54,17 @@ local PLAYER_RGB = {
     [4] = { 255, 119, 119 },
 }
 
+local PODIUM_RANK_COLORS = {
+    [1] = { rgb = { 255, 215,  55 }, hex = "{FFD737}" }, -- 1st: Gold
+    [2] = { rgb = { 215, 228, 248 }, hex = "{D7E4F8}" }, -- 2nd: Silver
+    [3] = { rgb = { 218, 138,  72 }, hex = "{DA8A48}" }, -- 3rd: Bronze
+}
+local DEFAULT_RANK_COLOR = { rgb = { 175, 180, 190 }, hex = "{AFB4BE}" } -- 4th+: Grey
+
+local function get_standing_rank_color(rank)
+    return PODIUM_RANK_COLORS[rank] or DEFAULT_RANK_COLOR
+end
+
 local CLOCKWORK_CARNAGE_RATING = -221
 
 local DEFAULT_CLOCKWORK_FOLDERS = {
@@ -97,10 +108,12 @@ local FORCED_CLASS_RATING = {
     RATING_SUPERPRO = 5,
 }
 
-local STOCK_MAX_MODEL_ID = 27
-local DEBOUNCE_SECONDS   = 0.60
-local TALLY_TICK_SECONDS = 0.30
-local FADE_SECONDS       = 1.00
+local STOCK_MAX_MODEL_ID    = 27
+local DEBOUNCE_SECONDS      = 0.60
+local TALLY_TICK_SECONDS    = 0.30
+local FADE_SECONDS          = 2.00
+local FADE_TEXT_IN_SECONDS  = 0.50
+local FADE_TEXT_OUT_SECONDS = 0.50
 
 local function log_info(msg)
     ml.log("[splitscreen_championship] " .. tostring(msg))
@@ -753,7 +766,7 @@ end
 local App = {
     -- State machine:
     -- IDLE | RESUME_PROMPT | SELECT_CUP | SELECT_DIFFICULTY | SELECT_NAMES | SELECT_CARS
-    -- PRE_START_SETTINGS | LOADING_RACE | RACING | WAITING_FOR_CONFIRM
+    -- PRE_START_SETTINGS | STAGE_TRANSITION_FADE | LOADING_RACE | RACING | WAITING_FOR_CONFIRM
     -- POST_RACE_PRE_TALLY | POST_RACE_TALLYING | POST_RACE_FINAL
     -- RETURNING_TO_PODIUM | PODIUM_CEREMONY
     state = "IDLE",
@@ -821,6 +834,7 @@ local App = {
     standings_rows      = {},   -- animated row objects
     tally_timer         = 0,
     fade_timer          = 0,
+    fade_source         = nil, -- "prestart" | "resume" | "standings"
 
     -- Podium animation state
     podium_is_3d        = false,
@@ -1535,6 +1549,7 @@ local function start_current_stage()
     App.race_last_zone    = {}
     App.all_cars_finished = false
     App.last_stage_skipped = false
+    App.fade_source       = nil
     App.state             = "LOADING_RACE"
 
     -- Apply persistent RVGL settings so Pause -> Restart preserves identical rules
@@ -2259,7 +2274,9 @@ function MenuFlow.on_gui_response(gui_id, response)
                     SettingsBackup.capture_game_settings()
                     Persistence.apply_loaded_save(saved)
                     App.pending_save = nil
-                    start_current_stage()
+                    App.fade_timer   = 0
+                    App.fade_source  = "resume"
+                    App.state        = "STAGE_TRANSITION_FADE"
                 end
             elseif response == 1 then
                 -- New Cup selected
@@ -2725,8 +2742,9 @@ function UI.draw_post_race_standings(dt)
         end
 
         local text_y = ry + (row_h - 24) / 2
+        local rc = get_standing_rank_color(row.cur_rank)
         local delta = row.prev_rank - row.cur_rank
-        local pos_str = tostring(row.cur_rank)
+        local pos_str = rc.hex .. tostring(row.cur_rank)
         if delta > 0 then
             pos_str = pos_str .. " {55FF77}+" .. tostring(delta) .. "{FFFFFF}"
         elseif delta < 0 then
@@ -2736,8 +2754,14 @@ function UI.draw_post_race_standings(dt)
         ml.draw_game_sprite_text(col_pos, text_y, pos_str, 255, 255, 255, 255, font_sc)
         draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
 
-        local name_prefix = entry.is_human and ((PLAYER_COLORS[entry.player_id] or "{FFFFFF}") .. "[P" .. tostring(entry.player_id) .. "] ") or "{DDDDDD}"
-        ml.draw_game_sprite_text(col_name, text_y, sprite_safe(name_prefix .. entry.name), 255, 255, 255, 255, font_sc)
+        local name_str
+        if entry.is_human then
+            local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
+            name_str = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+        else
+            name_str = rc.hex .. entry.name
+        end
+        ml.draw_game_sprite_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
 
         local rrank_str = row.race_rank and ("#" .. tostring(row.race_rank)) or "--"
         ml.draw_game_sprite_text(col_race, text_y, rrank_str, 220, 220, 220, 255, font_sc)
@@ -2746,7 +2770,7 @@ function UI.draw_post_race_standings(dt)
         local tc_r, tc_g, tc_b = row.is_estimated and 210 or 235, row.is_estimated and 195 or 235, row.is_estimated and 140 or 235
         ml.draw_game_sprite_text(col_time, text_y, time_str, tc_r, tc_g, tc_b, 255, font_sc * 0.92)
 
-        ml.draw_game_sprite_text(col_pts, text_y, tostring(row.display_points), 255, 230, 90, 255, font_sc)
+        ml.draw_game_sprite_text(col_pts, text_y, tostring(row.display_points), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
 
         if row.pending_points > 0 then
             ml.draw_game_sprite_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
@@ -2848,29 +2872,51 @@ function UI.draw_podium_overlay()
         end
 
         local ty = ry + (row_h - 20) / 2
-        ml.draw_game_sprite_text(rx + 8, ty, string.format("%2d.", idx), 255, 225, 110, 255, font_sc)
+        local rc = get_standing_rank_color(idx)
+        ml.draw_game_sprite_text(rx + 8, ty, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
         draw_carbox_by_model(entry.model_id, rx + 54, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
 
-        local label = entry.is_human and ((PLAYER_COLORS[entry.player_id] or "{FFFFFF}") .. "[P" .. tostring(entry.player_id) .. "] " .. entry.name) or entry.name
+        local label
+        if entry.is_human then
+            local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
+            label = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+        else
+            label = rc.hex .. entry.name
+        end
         ml.draw_game_sprite_text(rx + 54 + box_sz + 12, ty, sprite_safe(label), 255, 255, 255, 255, font_sc)
 
         local stats = string.format("%d %s  (%d%s)", entry.points, Locale.t("pts_short"), entry.wins, Locale.t("col_wins"))
         local sw_txt = ml.measure_game_sprite_text(sprite_safe(stats), font_sc) or 0
-        ml.draw_game_sprite_text(rx + col_w - 20 - sw_txt, ty, sprite_safe(stats), 255, 230, 100, 255, font_sc)
+        ml.draw_game_sprite_text(rx + col_w - 20 - sw_txt, ty, sprite_safe(stats), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
     end
 
     draw_centered_sprite_text(sw / 2, panel_y + panel_h - 46, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
 end
 
 function UI.draw_stage_transition_fade(dt)
-    UI.draw_post_race_standings(dt)
+    if App.fade_source == "prestart" then
+        UI.draw_prestart_settings()
+    elseif App.fade_source == "standings" then
+        UI.draw_post_race_standings(dt)
+    end
     local sw, sh = ml.get_screen_size()
-    local progress = clamp((App.fade_timer or 0) / FADE_SECONDS, 0, 1)
+    local t = clamp(App.fade_timer or 0, 0, FADE_SECONDS)
+    local progress = clamp(t / FADE_SECONDS, 0, 1)
     local alpha = math.floor(progress * 255)
     ml.draw_rect(0, 0, sw, sh, 0, 0, 0, alpha)
 
-    if progress > 0.35 then
-        local txt_alpha = math.floor(clamp((progress - 0.35) / 0.45, 0, 1) * 255)
+    local fade_out_start = math.max(FADE_TEXT_IN_SECONDS, FADE_SECONDS - FADE_TEXT_OUT_SECONDS)
+    local txt_factor
+    if t < FADE_TEXT_IN_SECONDS then
+        txt_factor = clamp(t / FADE_TEXT_IN_SECONDS, 0, 1)
+    elseif t <= fade_out_start then
+        txt_factor = 1
+    else
+        txt_factor = clamp((FADE_SECONDS - t) / FADE_TEXT_OUT_SECONDS, 0, 1)
+    end
+
+    local txt_alpha = math.floor(txt_factor * 255)
+    if txt_alpha > 0 then
         local next_st = App.stages[App.stage_index]
         local msg = next_st and Locale.t("loading_next_track", next_st.name) or Locale.t("loading_podium")
         draw_centered_sprite_text(sw / 2, sh / 2 - 18, msg, 255, 225, 95, txt_alpha, 0.90)
@@ -2961,7 +3007,9 @@ local function handle_prestart_key(key, action)
             App.active_points     = scheme and scheme.points or { 10, 6, 4, 3, 2, 1 }
             App.point_scheme_name = scheme and scheme.name or ""
             RosterManager.build()
-            start_current_stage()
+            App.fade_timer  = 0
+            App.fade_source = "prestart"
+            App.state       = "STAGE_TRANSITION_FADE"
         else
             -- Convenience: pressing Enter on a setting advances cursor toward Start
             App.prestart_cursor = math.min(7, App.prestart_cursor + 1)
@@ -3081,8 +3129,9 @@ function on_key_pressed(key, action, player_id)
     if App.state == "POST_RACE_FINAL" then
         if ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-            App.fade_timer = 0
-            App.state = "STAGE_TRANSITION_FADE"
+            App.fade_timer  = 0
+            App.fade_source = "standings"
+            App.state       = "STAGE_TRANSITION_FADE"
         end
         return
     end
@@ -3103,6 +3152,19 @@ function update(dt)
         if App.state == "PODIUM_CEREMONY" then
             Podium.update(dt)
             UI.draw_podium_overlay()
+            return
+        end
+
+        if App.state == "STAGE_TRANSITION_FADE" then
+            if ml.get_gui() ~= -1 then
+                ml.close_gui()
+            end
+            App.fade_timer = App.fade_timer + (dt or 0)
+            UI.draw_stage_transition_fade(dt)
+            if App.fade_timer >= FADE_SECONDS then
+                App.fade_source = nil
+                start_current_stage()
+            end
             return
         end
 
@@ -3208,6 +3270,7 @@ function on_profile_change(previous_profile, current_profile)
         tostring(previous_profile), tostring(current_profile)))
     SettingsBackup.restore_all()
     App.state             = "IDLE"
+    App.fade_source       = nil
     App.pending_save      = nil
     App.active_yesno_mode = nil
     App.gui20_remember    = false

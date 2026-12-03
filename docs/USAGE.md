@@ -6,7 +6,7 @@
    `Start Race → Multi-Player → Split-Screen → [2–4 Players]`
 2. On the Split-Screen mode menu (`GUI 20`), select the native **Championship** option (localized automatically to your RVGL language, e.g. **Mistrzostwa** in Polish).
    - **If an unfinished save exists for the active profile:** RVGL displays a native confirmation prompt (`GUI 21`) showing the saved cup name and stage (`Resume <Cup> (Stage X/Y)?`) with **Resume** and **New Cup** options:
-     - **Resume:** Loads the saved roster, standings, settings, and launches the saved stage immediately. If the currently selected Split-Screen player count does not match the saved cup's player count, an info box (`GUI 23`) instructs you to select the matching player count first.
+     - **Resume:** Loads the saved roster, standings, settings, plays a `2.0s` transition fade (`NEXT TRACK: <Saved Stage>`), and launches the saved stage. If the currently selected Split-Screen player count does not match the saved cup's player count, an info box (`GUI 23`) instructs you to select the matching player count first.
      - **New Cup:** Clears the saved checkpoint and proceeds to Cup Selection.
      - **`Esc`:** Returns to the Split-Screen mode menu (`GUI 20`) without modifying the save.
 3. **Cup Selection (`GUI 17`):** Choose any Vanilla or Custom cup from `cups/`.
@@ -44,7 +44,7 @@ Once the last player confirms their car, the **Championship Setup** screen opens
     - **`Ufo`** *(conditional)* — all CPUs drive `cars/ufo` (shown when installed, bypassing `CPUSelectable`).
     - **`Trolley`** *(conditional)* — all CPUs drive `cars/trolley` (shown when installed, bypassing `CPUSelectable`).
   - **CPU Car Pool:** `Stock Only` (model IDs `0–27`) or `Stock + Custom` (defaults to RVGL's Championship Custom Cars setting).
-  - **START CHAMPIONSHIP:** Locks in the roster and launches Stage 1.
+  - **START CHAMPIONSHIP:** Locks in the roster, plays a `2.0s` transition fade (`NEXT TRACK: <Stage 1>`), and launches Stage 1.
 
 ### Pre-Start Controls
 
@@ -79,7 +79,7 @@ Once the last player confirms their car, the **Championship Setup** screen opens
 3. **3-Phase Cup Standings Screen:**
    - **Phase 1 — Pre-Tally:** Displays previous championship standings, this race's finish rank (`#1`, `#2`, ...), finish time, previous points, and pending points (`+PTS`). Press `Enter` / `FIRE` to start awarding points.
    - **Phase 2 — Live Tallying:** Transfers `+1` point per tick (`0.30s`) from `+PTS` into `PTS` with live rank-delta indicators (`+N` / `-N`) and smooth vertical row reordering as racers overtake each other in the standings. Press `Enter` / `FIRE` at any time to skip straight to the final totals.
-   - **Phase 3 — Final Standings:** Saves championship progress (or clears the save after the final stage). Press `Enter` / `FIRE` to trigger a `1.0s` fade into the next stage — or into the Final Podium after the last stage.
+   - **Phase 3 — Final Standings:** Saves championship progress (or clears the save after the final stage). Press `Enter` / `FIRE` to trigger a `2.0s` fade into the next stage — or into the Final Podium after the last stage.
 
 ### Tie-Breaker Order
 
