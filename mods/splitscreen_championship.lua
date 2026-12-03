@@ -60,7 +60,7 @@ local RATING_NAMES = {
     [2] = "Advanced",
     [3] = "Semi-Pro",
     [4] = "Pro",
-    [5] = "Super-Pro",
+    [5] = "Super Pro",
 }
 
 local CPU_CLASS_MODES = {
@@ -254,8 +254,7 @@ local STRINGS = {
         cls_advanced       = "Advanced",
         cls_semipro        = "Semi-Pro",
         cls_pro            = "Pro",
-        cls_superpro       = "Super-Pro",
-        cls_superpro_fb    = "Super-Pro (-> Pro)",
+        cls_superpro       = "Super Pro",
         pool_stock         = "Stock Only",
         pool_custom        = "Stock + Custom",
         badge_normal_dir   = "[NORMAL DIR]",
@@ -331,8 +330,7 @@ local STRINGS = {
         cls_advanced       = "Advanced",
         cls_semipro        = "Semi-Pro",
         cls_pro            = "Pro",
-        cls_superpro       = "Super-Pro",
-        cls_superpro_fb    = "Super-Pro (-> Pro)",
+        cls_superpro       = "Super Pro",
         pool_stock         = "Tylko oryginalne",
         pool_custom        = "Oryginalne + Custom",
         badge_normal_dir   = "[NORMALNY KIER.]",
@@ -767,7 +765,7 @@ local App = {
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..20 = forced
     opt_scheme_idx      = 1,
     opt_pickups         = true,
-    opt_cpu_class_idx     = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super-Pro
+    opt_cpu_class_idx     = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro
     opt_allow_custom      = false,
     has_superpro_cpu_cars = false,
 
@@ -844,6 +842,14 @@ local function has_cpu_selectable_rating(rating, allow_custom)
     return false
 end
 
+local function is_superpro_class_available()
+    return App.opt_allow_custom == true and App.has_superpro_cpu_cars == true
+end
+
+local function get_available_cpu_class_count()
+    return is_superpro_class_available() and #CPU_CLASS_MODES or (#CPU_CLASS_MODES - 1)
+end
+
 local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_players, allow_custom, has_superpro)
     local targets = {}
     if cpu_count <= 0 then return targets, false end
@@ -852,8 +858,8 @@ local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_
     if forced_rating ~= nil then
         local effective_rating = forced_rating
         if forced_rating == 5 and ((not allow_custom) or (not has_superpro)) then
-            effective_rating = 4 -- Fallback Super-Pro -> Pro
-            log_info(string.format("CPU Car Class Super-Pro falling back to Pro (allow_custom=%s, has_superpro=%s)",
+            effective_rating = 4 -- Fallback Super Pro -> Pro
+            log_info(string.format("CPU Car Class Super Pro falling back to Pro (allow_custom=%s, has_superpro=%s)",
                 tostring(allow_custom), tostring(has_superpro)))
         end
         for i = 1, cpu_count do
@@ -976,7 +982,7 @@ function RosterManager.build()
                 pool = collect_pool(target_rating, true)
                 if #pool > 0 then return pool[math.random(1, #pool)] end
             end
-            -- 3. Nearby ratings, unique (prefer lower rating first, e.g. Super-Pro -> Pro)
+            -- 3. Nearby ratings, unique (prefer lower rating first, e.g. Super Pro -> Pro)
             if target_rating >= 0 then
                 for dist = 1, 5 do
                     for _, sign in ipairs({ -1, 1 }) do
@@ -2342,6 +2348,11 @@ function UI.draw_prestart_settings()
 
     local pickups_val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off")
 
+    local max_cls = get_available_cpu_class_count()
+    if App.opt_cpu_class_idx > max_cls then
+        App.opt_cpu_class_idx = max_cls
+    end
+
     local cls_labels = {
         Locale.t("cls_cup"),
         Locale.t("cls_players"),
@@ -2351,9 +2362,7 @@ function UI.draw_prestart_settings()
         Locale.t("cls_advanced"),
         Locale.t("cls_semipro"),
         Locale.t("cls_pro"),
-        (App.opt_allow_custom and App.has_superpro_cpu_cars)
-            and Locale.t("cls_superpro")
-            or Locale.t("cls_superpro_fb"),
+        Locale.t("cls_superpro"),
     }
     local cls_val = cls_labels[App.opt_cpu_class_idx] or cls_labels[1]
 
@@ -2703,9 +2712,14 @@ local function handle_prestart_key(key, action)
         elseif c == 4 then
             App.opt_pickups = not App.opt_pickups
         elseif c == 5 then
-            App.opt_cpu_class_idx = ((App.opt_cpu_class_idx - 1 + dir) % #CPU_CLASS_MODES) + 1
+            local cls_count = get_available_cpu_class_count()
+            App.opt_cpu_class_idx = ((App.opt_cpu_class_idx - 1 + dir) % cls_count) + 1
         elseif c == 6 then
             App.opt_allow_custom = not App.opt_allow_custom
+            local max_cls = get_available_cpu_class_count()
+            if App.opt_cpu_class_idx > max_cls then
+                App.opt_cpu_class_idx = max_cls -- Fall back Super Pro -> Pro when switching to Stock Only
+            end
         end
         ml.play_2d_sound(SFX.NAV, 100)
         return
