@@ -44,14 +44,14 @@ local PLAYER_COLORS = {
     [1] = "{55CCFF}", -- P1 Cyan
     [2] = "{FFCC44}", -- P2 Gold
     [3] = "{66FF77}", -- P3 Green
-    [4] = "{FF77AA}", -- P4 Pink
+    [4] = "{FF7777}", -- P4 Redish
 }
 
 local PLAYER_RGB = {
     [1] = {  85, 204, 255 },
     [2] = { 255, 204,  68 },
     [3] = { 102, 255, 119 },
-    [4] = { 255, 119, 170 },
+    [4] = { 255, 119, 119 },
 }
 
 local RATING_NAMES = {
