@@ -54,7 +54,17 @@ local PLAYER_RGB = {
     [4] = { 255, 119, 119 },
 }
 
+local CLOCKWORK_CARNAGE_RATING = -221
+
+local DEFAULT_CLOCKWORK_FOLDERS = {
+    wincar  = true,
+    wincar2 = true,
+    wincar3 = true,
+    wincar4 = true,
+}
+
 local RATING_NAMES = {
+    [CLOCKWORK_CARNAGE_RATING] = "Clockwork Carnage",
     [0] = "Rookie",
     [1] = "Amateur",
     [2] = "Advanced",
@@ -73,6 +83,7 @@ local CPU_CLASS_MODES = {
     "RATING_SEMIPRO",
     "RATING_PRO",
     "RATING_SUPERPRO",
+    "RATING_CLOCKWORK",
 }
 
 local FORCED_CLASS_RATING = {
@@ -255,6 +266,7 @@ local STRINGS = {
         cls_semipro        = "Semi-Pro",
         cls_pro            = "Pro",
         cls_superpro       = "Super Pro",
+        cls_clockwork      = "Clockwork Carnage",
         pool_stock         = "Stock Only",
         pool_custom        = "Stock + Custom",
         badge_normal_dir   = "[NORMAL DIR]",
@@ -331,6 +343,7 @@ local STRINGS = {
         cls_semipro        = "Semi-Pro",
         cls_pro            = "Pro",
         cls_superpro       = "Super Pro",
+        cls_clockwork      = "Clockwork Carnage",
         pool_stock         = "Tylko oryginalne",
         pool_custom        = "Oryginalne + Custom",
         badge_normal_dir   = "[NORMALNY KIER.]",
@@ -765,9 +778,10 @@ local App = {
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..20 = forced
     opt_scheme_idx      = 1,
     opt_pickups         = true,
-    opt_cpu_class_idx     = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro
-    opt_allow_custom      = false,
-    has_superpro_cpu_cars = false,
+    opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage
+    opt_allow_custom           = false,
+    has_superpro_cpu_cars      = false,
+    has_clockwork_carnage_cars = false,
 
     -- Active Championship Runtime
     cup_name            = "",
@@ -830,24 +844,129 @@ function RosterManager.sort_standings_copy(roster)
     return copy
 end
 
-local function has_cpu_selectable_rating(rating, allow_custom)
-    local total_models = ml.get_total_car_models_count() or 0
-    for mid = 0, total_models - 1 do
-        if (allow_custom or mid <= STOCK_MAX_MODEL_ID)
-            and ml.is_car_model_cpu_selectable(mid) == true
-            and ml.get_car_model_rating(mid) == rating then
-            return true
+local CarCatalogCache = {
+    total_models         = -1,
+    has_superpro_cpu     = false,
+    has_clockwork_rating = false,
+    clockwork_custom     = {},
+    clockwork_default    = {},
+    clockwork_set        = {},
+}
+
+local function normalize_car_folder(folder)
+    if not folder or folder == "" then return nil end
+    local s = folder:gsub("\\", "/"):gsub("/+$", "")
+    local leaf = s:match("([^/]+)$") or s
+    return string.lower(leaf)
+end
+
+local function get_car_parameters_path(raw_folder)
+    if not raw_folder or raw_folder == "" then return nil end
+    local clean = raw_folder:gsub("\\", "/"):gsub("/+$", "")
+    local lower = string.lower(clean)
+    local base = (lower:sub(1, 5) == "cars/") and clean or ("cars/" .. clean)
+    local p = base .. "/parameters.txt"
+    if ml.file_exists(p) then return p end
+    local leaf = normalize_car_folder(clean)
+    if leaf then
+        local p2 = "cars/" .. leaf .. "/parameters.txt"
+        if ml.file_exists(p2) then return p2 end
+    end
+    return nil
+end
+
+local function read_car_param_rating(raw_folder)
+    local path = get_car_parameters_path(raw_folder)
+    if not path then return nil end
+    local content = ml.read_file(path)
+    if not content or content == "" then return nil end
+    content = content:gsub("\r\n", "\n")
+    for raw_line in content:gmatch("[^\n]+") do
+        local line = trim(raw_line:gsub(";.*$", ""))
+        if line ~= "" then
+            local key, val = line:match("^(%S+)%s+(%-?%d+)")
+            if key and string.lower(key) == "rating" then
+                return tonumber(val)
+            end
         end
     end
-    return false
+    return nil
+end
+
+local function ensure_car_catalog_scanned()
+    local total_models = ml.get_total_car_models_count() or 0
+    if CarCatalogCache.total_models == total_models then
+        return CarCatalogCache
+    end
+
+    local has_superpro         = false
+    local has_clockwork_rating = false
+    local cw_custom            = {}
+    local cw_default           = {}
+    local cw_set               = {}
+
+    for mid = 0, total_models - 1 do
+        local api_rating = ml.get_car_model_rating(mid)
+        if api_rating == 5 and ml.is_car_model_cpu_selectable(mid) == true then
+            has_superpro = true
+        end
+
+        local raw_folder  = ml.get_car_folder_from_model and ml.get_car_folder_from_model(mid) or nil
+        local norm_folder = normalize_car_folder(raw_folder)
+        local is_def_cw   = (norm_folder ~= nil and DEFAULT_CLOCKWORK_FOLDERS[norm_folder] == true)
+
+        local is_cw_rating = (api_rating == CLOCKWORK_CARNAGE_RATING)
+        if not is_cw_rating and raw_folder then
+            -- Fallback to parameters.txt in case RVGL clamps negative custom ratings in memory
+            local file_rating = read_car_param_rating(raw_folder)
+            if file_rating == CLOCKWORK_CARNAGE_RATING then
+                is_cw_rating = true
+            end
+        end
+
+        if is_cw_rating then
+            has_clockwork_rating = true
+        end
+
+        if is_def_cw then
+            cw_default[#cw_default + 1] = mid
+            cw_set[mid] = true
+        elseif is_cw_rating then
+            cw_custom[#cw_custom + 1] = mid
+            cw_set[mid] = true
+        end
+    end
+
+    CarCatalogCache.total_models         = total_models
+    CarCatalogCache.has_superpro_cpu     = has_superpro
+    CarCatalogCache.has_clockwork_rating = has_clockwork_rating
+    CarCatalogCache.clockwork_custom     = cw_custom
+    CarCatalogCache.clockwork_default    = cw_default
+    CarCatalogCache.clockwork_set        = cw_set
+
+    log_info(string.format(
+        "Car catalog scan: total=%d, has_superpro_cpu=%s, clockwork_rating(-221)=%d, default_wincars=%d",
+        total_models, tostring(has_superpro), #cw_custom, #cw_default))
+    return CarCatalogCache
 end
 
 local function is_superpro_class_available()
     return App.opt_allow_custom == true and App.has_superpro_cpu_cars == true
 end
 
-local function get_available_cpu_class_count()
-    return is_superpro_class_available() and #CPU_CLASS_MODES or (#CPU_CLASS_MODES - 1)
+local function is_clockwork_class_available()
+    return App.has_clockwork_carnage_cars == true
+end
+
+local function get_available_cpu_class_indices()
+    local list = { 1, 2, 3, 4, 5, 6, 7, 8 }
+    if is_superpro_class_available() then
+        list[#list + 1] = 9
+    end
+    if is_clockwork_class_available() then
+        list[#list + 1] = 10
+    end
+    return list
 end
 
 local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_players, allow_custom, has_superpro)
@@ -943,13 +1062,33 @@ function RosterManager.build()
 
     local cpu_count = clamp(App.opt_cpu_count or 0, 0, 16 - App.player_count)
     if cpu_count > 0 and total_models > 0 then
+        local catalog      = ensure_car_catalog_scanned()
         local allow_custom = App.opt_allow_custom == true
         local class_mode   = CPU_CLASS_MODES[App.opt_cpu_class_idx] or "CUP_CLASSES"
         local cup_classes  = App.cup_data and App.cup_data.classes or nil
-        local has_superpro = has_cpu_selectable_rating(5, true)
+        local has_superpro = catalog.has_superpro_cpu
         local targets, strict_rating = compute_target_ratings(
             cpu_count, class_mode, cup_classes, App.human_players, allow_custom, has_superpro
         )
+
+        local clockwork_pool = nil
+        if class_mode == "RATING_CLOCKWORK" then
+            clockwork_pool = {}
+            for _, mid in ipairs(catalog.clockwork_default) do
+                clockwork_pool[#clockwork_pool + 1] = mid
+            end
+            if allow_custom then
+                for _, mid in ipairs(catalog.clockwork_custom) do
+                    clockwork_pool[#clockwork_pool + 1] = mid
+                end
+            end
+            if #clockwork_pool == 0 then
+                for _, mid in ipairs(catalog.clockwork_custom) do
+                    clockwork_pool[#clockwork_pool + 1] = mid
+                end
+            end
+            strict_rating = true
+        end
 
         local function is_allowed(mid)
             if not allow_custom and mid > STOCK_MAX_MODEL_ID then return false end
@@ -970,6 +1109,26 @@ function RosterManager.build()
         end
 
         local function pick_cpu_model(target_rating)
+            if clockwork_pool ~= nil then
+                -- Clockwork Carnage pool: includes -221 cars (when Stock + Custom) + default wincar1..4, ignoring CPUSelectable
+                local uniq = {}
+                for _, mid in ipairs(clockwork_pool) do
+                    if not used_models[mid] then
+                        uniq[#uniq + 1] = mid
+                    end
+                end
+                if #uniq > 0 then
+                    local mid = uniq[math.random(1, #uniq)]
+                    used_models[mid] = true
+                    return mid
+                end
+                if #clockwork_pool > 0 then
+                    return clockwork_pool[math.random(1, #clockwork_pool)]
+                end
+                local fallback_pool = collect_pool(-1, true)
+                if #fallback_pool > 0 then return fallback_pool[math.random(1, #fallback_pool)] end
+                return 0
+            end
             -- 1. Exact rating, unique
             local pool = collect_pool(target_rating, false)
             if #pool > 0 then
@@ -1019,8 +1178,10 @@ function RosterManager.build()
                 display_name = base_name .. " #" .. tostring(name_counts[base_name])
             end
             local picked_r = ml.get_car_model_rating(mid)
-            chosen_summary[#chosen_summary + 1] = string.format("%s[%s]",
-                display_name, (picked_r and RATING_NAMES[picked_r]) or tostring(picked_r))
+            local r_label = (class_mode == "RATING_CLOCKWORK" and catalog.clockwork_set[mid])
+                and "Clockwork Carnage"
+                or ((picked_r and RATING_NAMES[picked_r]) or tostring(picked_r))
+            chosen_summary[#chosen_summary + 1] = string.format("%s[%s]", display_name, r_label)
 
             roster[#roster + 1] = {
                 slot       = slot,
@@ -1892,9 +2053,11 @@ function MenuFlow.open_prestart_from_gui6()
     App.opt_cpu_count     = math.max(0, default_total - App.player_count)
     App.opt_laps_override = 0
     App.opt_pickups       = (cup and cup.pickups ~= false)
-    App.opt_cpu_class_idx     = 1
-    App.opt_allow_custom      = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
-    App.has_superpro_cpu_cars = has_cpu_selectable_rating(5, true)
+    local catalog = ensure_car_catalog_scanned()
+    App.opt_cpu_class_idx          = 1
+    App.opt_allow_custom           = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
+    App.has_superpro_cpu_cars      = catalog.has_superpro_cpu
+    App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
     App.point_schemes     = PointSchemes.build_list(cup and cup.points or nil)
     App.opt_scheme_idx    = 1
     App.prestart_cursor   = 1
@@ -2348,9 +2511,10 @@ function UI.draw_prestart_settings()
 
     local pickups_val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off")
 
-    local max_cls = get_available_cpu_class_count()
-    if App.opt_cpu_class_idx > max_cls then
-        App.opt_cpu_class_idx = max_cls
+    if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
+        App.opt_cpu_class_idx = 8
+    elseif App.opt_cpu_class_idx == 10 and not is_clockwork_class_available() then
+        App.opt_cpu_class_idx = 1
     end
 
     local cls_labels = {
@@ -2363,6 +2527,7 @@ function UI.draw_prestart_settings()
         Locale.t("cls_semipro"),
         Locale.t("cls_pro"),
         Locale.t("cls_superpro"),
+        Locale.t("cls_clockwork"),
     }
     local cls_val = cls_labels[App.opt_cpu_class_idx] or cls_labels[1]
 
@@ -2712,13 +2877,20 @@ local function handle_prestart_key(key, action)
         elseif c == 4 then
             App.opt_pickups = not App.opt_pickups
         elseif c == 5 then
-            local cls_count = get_available_cpu_class_count()
-            App.opt_cpu_class_idx = ((App.opt_cpu_class_idx - 1 + dir) % cls_count) + 1
+            local avail = get_available_cpu_class_indices()
+            local pos = 1
+            for i = 1, #avail do
+                if avail[i] == App.opt_cpu_class_idx then
+                    pos = i
+                    break
+                end
+            end
+            local next_pos = ((pos - 1 + dir) % #avail) + 1
+            App.opt_cpu_class_idx = avail[next_pos]
         elseif c == 6 then
             App.opt_allow_custom = not App.opt_allow_custom
-            local max_cls = get_available_cpu_class_count()
-            if App.opt_cpu_class_idx > max_cls then
-                App.opt_cpu_class_idx = max_cls -- Fall back Super Pro -> Pro when switching to Stock Only
+            if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
+                App.opt_cpu_class_idx = 8 -- Fall back Super Pro -> Pro when switching to Stock Only
             end
         end
         ml.play_2d_sound(SFX.NAV, 100)
