@@ -18,7 +18,7 @@ Po zatwierdzeniu auta przez ostatniego gracza otwiera się panel podsumowania pu
 - **Laps** — domyślna liczba okrążeń z pucharu (dla każdego toru osobno) lub wymuszona stała wartość (`1–20`).
 - **Point System** — `Cup Default`, `Classic Re-Volt`, `Extended 12-Car`, `F1-Style` oraz własne schematy z `mods/splitscreen_championship_data/point_schemes.txt`.
 - **Pickups** — włączenie/wyłączenie broni.
-- **CPU Car Class** — `Cup Classes` (klasy z pliku pucharu), `Match Players` (dopasowane do graczy) lub `Any Rating (Wildcard)`.
+- **CPU Car Class** — `Cup Classes` (klasy z pliku pucharu), `Match Players` (dopasowane do graczy), `Any Rating (Wildcard)` albo wymuszenie konkretnej klasy: `Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`, `Super-Pro` (z automatycznym fallbackiem na `Pro`, gdy wybrano `Stock Only` lub w grze brak aut `Super-Pro`).
 - **CPU Car Pool** — `Stock Only` lub `Stock + Custom`.
 - **Start Championship** — uruchamia pierwszy wyścig.
 

@@ -60,10 +60,29 @@ local RATING_NAMES = {
     [2] = "Advanced",
     [3] = "Semi-Pro",
     [4] = "Pro",
-    [5] = "Super Pro",
+    [5] = "Super-Pro",
 }
 
-local CPU_CLASS_MODES = { "CUP_CLASSES", "MATCH_PLAYERS", "WILDCARD" }
+local CPU_CLASS_MODES = {
+    "CUP_CLASSES",
+    "MATCH_PLAYERS",
+    "WILDCARD",
+    "RATING_ROOKIE",
+    "RATING_AMATEUR",
+    "RATING_ADVANCED",
+    "RATING_SEMIPRO",
+    "RATING_PRO",
+    "RATING_SUPERPRO",
+}
+
+local FORCED_CLASS_RATING = {
+    RATING_ROOKIE   = 0,
+    RATING_AMATEUR  = 1,
+    RATING_ADVANCED = 2,
+    RATING_SEMIPRO  = 3,
+    RATING_PRO      = 4,
+    RATING_SUPERPRO = 5,
+}
 
 local STOCK_MAX_MODEL_ID = 27
 local DEBOUNCE_SECONDS   = 0.60
@@ -230,6 +249,13 @@ local STRINGS = {
         cls_cup            = "Cup Classes",
         cls_players        = "Match Players",
         cls_wildcard       = "Any Rating (Wildcard)",
+        cls_rookie         = "Rookie",
+        cls_amateur        = "Amateur",
+        cls_advanced       = "Advanced",
+        cls_semipro        = "Semi-Pro",
+        cls_pro            = "Pro",
+        cls_superpro       = "Super-Pro",
+        cls_superpro_fb    = "Super-Pro (-> Pro)",
         pool_stock         = "Stock Only",
         pool_custom        = "Stock + Custom",
         badge_normal_dir   = "[NORMAL DIR]",
@@ -300,6 +326,13 @@ local STRINGS = {
         cls_cup            = "Klasy pucharu",
         cls_players        = "Dopasuj do graczy",
         cls_wildcard       = "Dowolna klasa",
+        cls_rookie         = "Rookie",
+        cls_amateur        = "Amateur",
+        cls_advanced       = "Advanced",
+        cls_semipro        = "Semi-Pro",
+        cls_pro            = "Pro",
+        cls_superpro       = "Super-Pro",
+        cls_superpro_fb    = "Super-Pro (-> Pro)",
         pool_stock         = "Tylko oryginalne",
         pool_custom        = "Oryginalne + Custom",
         badge_normal_dir   = "[NORMALNY KIER.]",
@@ -734,8 +767,9 @@ local App = {
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..20 = forced
     opt_scheme_idx      = 1,
     opt_pickups         = true,
-    opt_cpu_class_idx   = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD
-    opt_allow_custom    = false,
+    opt_cpu_class_idx     = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super-Pro
+    opt_allow_custom      = false,
+    has_superpro_cpu_cars = false,
 
     -- Active Championship Runtime
     cup_name            = "",
@@ -798,13 +832,39 @@ function RosterManager.sort_standings_copy(roster)
     return copy
 end
 
-local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_players)
+local function has_cpu_selectable_rating(rating, allow_custom)
+    local total_models = ml.get_total_car_models_count() or 0
+    for mid = 0, total_models - 1 do
+        if (allow_custom or mid <= STOCK_MAX_MODEL_ID)
+            and ml.is_car_model_cpu_selectable(mid) == true
+            and ml.get_car_model_rating(mid) == rating then
+            return true
+        end
+    end
+    return false
+end
+
+local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_players, allow_custom, has_superpro)
     local targets = {}
-    if cpu_count <= 0 then return targets end
+    if cpu_count <= 0 then return targets, false end
+
+    local forced_rating = FORCED_CLASS_RATING[class_mode]
+    if forced_rating ~= nil then
+        local effective_rating = forced_rating
+        if forced_rating == 5 and ((not allow_custom) or (not has_superpro)) then
+            effective_rating = 4 -- Fallback Super-Pro -> Pro
+            log_info(string.format("CPU Car Class Super-Pro falling back to Pro (allow_custom=%s, has_superpro=%s)",
+                tostring(allow_custom), tostring(has_superpro)))
+        end
+        for i = 1, cpu_count do
+            targets[i] = effective_rating
+        end
+        return targets, true
+    end
 
     if class_mode == "WILDCARD" then
         for i = 1, cpu_count do targets[i] = -1 end
-        return targets
+        return targets, false
     end
 
     if class_mode == "CUP_CLASSES" and cup_classes then
@@ -833,7 +893,7 @@ local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_
                 assigned = assigned + 1
                 idx = (idx % #remainders) + 1
             end
-            return targets
+            return targets, false
         end
     end
 
@@ -847,7 +907,7 @@ local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_
     for i = 1, cpu_count do
         targets[i] = player_ratings[((i - 1) % #player_ratings) + 1]
     end
-    return targets
+    return targets, false
 end
 
 function RosterManager.build()
@@ -880,7 +940,10 @@ function RosterManager.build()
         local allow_custom = App.opt_allow_custom == true
         local class_mode   = CPU_CLASS_MODES[App.opt_cpu_class_idx] or "CUP_CLASSES"
         local cup_classes  = App.cup_data and App.cup_data.classes or nil
-        local targets      = compute_target_ratings(cpu_count, class_mode, cup_classes, App.human_players)
+        local has_superpro = has_cpu_selectable_rating(5, true)
+        local targets, strict_rating = compute_target_ratings(
+            cpu_count, class_mode, cup_classes, App.human_players, allow_custom, has_superpro
+        )
 
         local function is_allowed(mid)
             if not allow_custom and mid > STOCK_MAX_MODEL_ID then return false end
@@ -908,7 +971,12 @@ function RosterManager.build()
                 used_models[mid] = true
                 return mid
             end
-            -- 2. Nearby ratings, unique
+            -- 2. Strict forced rating: prefer duplicates of the forced rating over leaking into other ratings
+            if strict_rating and target_rating >= 0 then
+                pool = collect_pool(target_rating, true)
+                if #pool > 0 then return pool[math.random(1, #pool)] end
+            end
+            -- 3. Nearby ratings, unique (prefer lower rating first, e.g. Super-Pro -> Pro)
             if target_rating >= 0 then
                 for dist = 1, 5 do
                     for _, sign in ipairs({ -1, 1 }) do
@@ -924,16 +992,17 @@ function RosterManager.build()
                     end
                 end
             end
-            -- 3. Allow duplicates in target rating
+            -- 4. Allow duplicates in target rating
             pool = collect_pool(target_rating, true)
             if #pool > 0 then return pool[math.random(1, #pool)] end
-            -- 4. Any allowed car
+            -- 5. Any allowed car
             pool = collect_pool(-1, true)
             if #pool > 0 then return pool[math.random(1, #pool)] end
             return 0
         end
 
         local name_counts = {}
+        local chosen_summary = {}
         for i = 1, cpu_count do
             local slot = App.player_count + i
             local mid  = pick_cpu_model(targets[i] or -1)
@@ -943,6 +1012,9 @@ function RosterManager.build()
             if name_counts[base_name] > 1 then
                 display_name = base_name .. " #" .. tostring(name_counts[base_name])
             end
+            local picked_r = ml.get_car_model_rating(mid)
+            chosen_summary[#chosen_summary + 1] = string.format("%s[%s]",
+                display_name, (picked_r and RATING_NAMES[picked_r]) or tostring(picked_r))
 
             roster[#roster + 1] = {
                 slot       = slot,
@@ -958,6 +1030,8 @@ function RosterManager.build()
                 last_place = 99,
             }
         end
+        log_info(string.format("Built CPU roster (mode=%s, allow_custom=%s, strict=%s, count=%d): %s",
+            class_mode, tostring(allow_custom), tostring(strict_rating), cpu_count, table.concat(chosen_summary, ", ")))
     end
 
     App.roster = roster
@@ -1183,7 +1257,7 @@ function Persistence.load()
         laps_override     = tonumber(kv.laps_override) or 0,
         point_scheme_name = kv.point_scheme_name or "",
         active_points     = pts,
-        cpu_class_idx     = tonumber(kv.cpu_class_idx) or 1,
+        cpu_class_idx     = clamp(tonumber(kv.cpu_class_idx) or 1, 1, #CPU_CLASS_MODES),
         allow_custom      = (kv.allow_custom == "true"),
         stages            = stages,
         roster            = roster,
@@ -1812,8 +1886,9 @@ function MenuFlow.open_prestart_from_gui6()
     App.opt_cpu_count     = math.max(0, default_total - App.player_count)
     App.opt_laps_override = 0
     App.opt_pickups       = (cup and cup.pickups ~= false)
-    App.opt_cpu_class_idx = 1
-    App.opt_allow_custom  = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
+    App.opt_cpu_class_idx     = 1
+    App.opt_allow_custom      = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
+    App.has_superpro_cpu_cars = has_cpu_selectable_rating(5, true)
     App.point_schemes     = PointSchemes.build_list(cup and cup.points or nil)
     App.opt_scheme_idx    = 1
     App.prestart_cursor   = 1
@@ -2267,7 +2342,19 @@ function UI.draw_prestart_settings()
 
     local pickups_val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off")
 
-    local cls_labels = { Locale.t("cls_cup"), Locale.t("cls_players"), Locale.t("cls_wildcard") }
+    local cls_labels = {
+        Locale.t("cls_cup"),
+        Locale.t("cls_players"),
+        Locale.t("cls_wildcard"),
+        Locale.t("cls_rookie"),
+        Locale.t("cls_amateur"),
+        Locale.t("cls_advanced"),
+        Locale.t("cls_semipro"),
+        Locale.t("cls_pro"),
+        (App.opt_allow_custom and App.has_superpro_cpu_cars)
+            and Locale.t("cls_superpro")
+            or Locale.t("cls_superpro_fb"),
+    }
     local cls_val = cls_labels[App.opt_cpu_class_idx] or cls_labels[1]
 
     local pool_val = App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")
