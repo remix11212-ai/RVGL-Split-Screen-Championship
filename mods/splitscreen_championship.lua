@@ -84,6 +84,8 @@ local CPU_CLASS_MODES = {
     "RATING_PRO",
     "RATING_SUPERPRO",
     "RATING_CLOCKWORK",
+    "RATING_UFO",
+    "RATING_TROLLEY",
 }
 
 local FORCED_CLASS_RATING = {
@@ -267,6 +269,8 @@ local STRINGS = {
         cls_pro            = "Pro",
         cls_superpro       = "Super Pro",
         cls_clockwork      = "Clockwork Carnage",
+        cls_ufo            = "Ufo",
+        cls_trolley        = "Trolley",
         pool_stock         = "Stock Only",
         pool_custom        = "Stock + Custom",
         badge_normal_dir   = "[NORMAL DIR]",
@@ -344,6 +348,8 @@ local STRINGS = {
         cls_pro            = "Pro",
         cls_superpro       = "Super Pro",
         cls_clockwork      = "Clockwork Carnage",
+        cls_ufo            = "Ufo",
+        cls_trolley        = "Trolley",
         pool_stock         = "Tylko oryginalne",
         pool_custom        = "Oryginalne + Custom",
         badge_normal_dir   = "[NORMALNY KIER.]",
@@ -778,10 +784,12 @@ local App = {
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..20 = forced
     opt_scheme_idx      = 1,
     opt_pickups         = true,
-    opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage
+    opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage, 11=Ufo, 12=Trolley
     opt_allow_custom           = false,
     has_superpro_cpu_cars      = false,
     has_clockwork_carnage_cars = false,
+    ufo_model_id               = nil,
+    trolley_model_id           = nil,
 
     -- Active Championship Runtime
     cup_name            = "",
@@ -851,6 +859,8 @@ local CarCatalogCache = {
     clockwork_custom     = {},
     clockwork_default    = {},
     clockwork_set        = {},
+    ufo_model_id         = nil,
+    trolley_model_id     = nil,
 }
 
 local function normalize_car_folder(folder)
@@ -904,6 +914,8 @@ local function ensure_car_catalog_scanned()
     local cw_custom            = {}
     local cw_default           = {}
     local cw_set               = {}
+    local ufo_mid              = nil
+    local trolley_mid          = nil
 
     for mid = 0, total_models - 1 do
         local api_rating = ml.get_car_model_rating(mid)
@@ -914,6 +926,12 @@ local function ensure_car_catalog_scanned()
         local raw_folder  = ml.get_car_folder_from_model and ml.get_car_folder_from_model(mid) or nil
         local norm_folder = normalize_car_folder(raw_folder)
         local is_def_cw   = (norm_folder ~= nil and DEFAULT_CLOCKWORK_FOLDERS[norm_folder] == true)
+
+        if norm_folder == "ufo" and ufo_mid == nil then
+            ufo_mid = mid
+        elseif norm_folder == "trolley" and trolley_mid == nil then
+            trolley_mid = mid
+        end
 
         local is_cw_rating = (api_rating == CLOCKWORK_CARNAGE_RATING)
         if not is_cw_rating and raw_folder then
@@ -943,10 +961,12 @@ local function ensure_car_catalog_scanned()
     CarCatalogCache.clockwork_custom     = cw_custom
     CarCatalogCache.clockwork_default    = cw_default
     CarCatalogCache.clockwork_set        = cw_set
+    CarCatalogCache.ufo_model_id         = ufo_mid
+    CarCatalogCache.trolley_model_id     = trolley_mid
 
     log_info(string.format(
-        "Car catalog scan: total=%d, has_superpro_cpu=%s, clockwork_rating(-221)=%d, default_wincars=%d",
-        total_models, tostring(has_superpro), #cw_custom, #cw_default))
+        "Car catalog scan: total=%d, has_superpro_cpu=%s, clockwork_rating(-221)=%d, default_wincars=%d, ufo=%s, trolley=%s",
+        total_models, tostring(has_superpro), #cw_custom, #cw_default, tostring(ufo_mid), tostring(trolley_mid)))
     return CarCatalogCache
 end
 
@@ -958,6 +978,14 @@ local function is_clockwork_class_available()
     return App.has_clockwork_carnage_cars == true
 end
 
+local function is_ufo_class_available()
+    return App.ufo_model_id ~= nil
+end
+
+local function is_trolley_class_available()
+    return App.trolley_model_id ~= nil
+end
+
 local function get_available_cpu_class_indices()
     local list = { 1, 2, 3, 4, 5, 6, 7, 8 }
     if is_superpro_class_available() then
@@ -965,6 +993,12 @@ local function get_available_cpu_class_indices()
     end
     if is_clockwork_class_available() then
         list[#list + 1] = 10
+    end
+    if is_ufo_class_available() then
+        list[#list + 1] = 11
+    end
+    if is_trolley_class_available() then
+        list[#list + 1] = 12
     end
     return list
 end
@@ -1071,22 +1105,32 @@ function RosterManager.build()
             cpu_count, class_mode, cup_classes, App.human_players, allow_custom, has_superpro
         )
 
-        local clockwork_pool = nil
+        local forced_pool = nil
+        local forced_pool_label = nil
         if class_mode == "RATING_CLOCKWORK" then
-            clockwork_pool = {}
+            forced_pool = {}
             for _, mid in ipairs(catalog.clockwork_default) do
-                clockwork_pool[#clockwork_pool + 1] = mid
+                forced_pool[#forced_pool + 1] = mid
             end
             if allow_custom then
                 for _, mid in ipairs(catalog.clockwork_custom) do
-                    clockwork_pool[#clockwork_pool + 1] = mid
+                    forced_pool[#forced_pool + 1] = mid
                 end
             end
-            if #clockwork_pool == 0 then
+            if #forced_pool == 0 then
                 for _, mid in ipairs(catalog.clockwork_custom) do
-                    clockwork_pool[#clockwork_pool + 1] = mid
+                    forced_pool[#forced_pool + 1] = mid
                 end
             end
+            forced_pool_label = "Clockwork Carnage"
+            strict_rating = true
+        elseif class_mode == "RATING_UFO" and catalog.ufo_model_id ~= nil then
+            forced_pool = { catalog.ufo_model_id }
+            forced_pool_label = "Ufo"
+            strict_rating = true
+        elseif class_mode == "RATING_TROLLEY" and catalog.trolley_model_id ~= nil then
+            forced_pool = { catalog.trolley_model_id }
+            forced_pool_label = "Trolley"
             strict_rating = true
         end
 
@@ -1109,10 +1153,10 @@ function RosterManager.build()
         end
 
         local function pick_cpu_model(target_rating)
-            if clockwork_pool ~= nil then
-                -- Clockwork Carnage pool: includes -221 cars (when Stock + Custom) + default wincar1..4, ignoring CPUSelectable
+            if forced_pool ~= nil then
+                -- Forced special pool (Clockwork Carnage / Ufo / Trolley), ignoring CPUSelectable
                 local uniq = {}
-                for _, mid in ipairs(clockwork_pool) do
+                for _, mid in ipairs(forced_pool) do
                     if not used_models[mid] then
                         uniq[#uniq + 1] = mid
                     end
@@ -1122,8 +1166,8 @@ function RosterManager.build()
                     used_models[mid] = true
                     return mid
                 end
-                if #clockwork_pool > 0 then
-                    return clockwork_pool[math.random(1, #clockwork_pool)]
+                if #forced_pool > 0 then
+                    return forced_pool[math.random(1, #forced_pool)]
                 end
                 local fallback_pool = collect_pool(-1, true)
                 if #fallback_pool > 0 then return fallback_pool[math.random(1, #fallback_pool)] end
@@ -1178,8 +1222,7 @@ function RosterManager.build()
                 display_name = base_name .. " #" .. tostring(name_counts[base_name])
             end
             local picked_r = ml.get_car_model_rating(mid)
-            local r_label = (class_mode == "RATING_CLOCKWORK" and catalog.clockwork_set[mid])
-                and "Clockwork Carnage"
+            local r_label = forced_pool_label
                 or ((picked_r and RATING_NAMES[picked_r]) or tostring(picked_r))
             chosen_summary[#chosen_summary + 1] = string.format("%s[%s]", display_name, r_label)
 
@@ -2058,6 +2101,8 @@ function MenuFlow.open_prestart_from_gui6()
     App.opt_allow_custom           = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
     App.has_superpro_cpu_cars      = catalog.has_superpro_cpu
     App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
+    App.ufo_model_id               = catalog.ufo_model_id
+    App.trolley_model_id           = catalog.trolley_model_id
     App.point_schemes     = PointSchemes.build_list(cup and cup.points or nil)
     App.opt_scheme_idx    = 1
     App.prestart_cursor   = 1
@@ -2513,7 +2558,9 @@ function UI.draw_prestart_settings()
 
     if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
         App.opt_cpu_class_idx = 8
-    elseif App.opt_cpu_class_idx == 10 and not is_clockwork_class_available() then
+    elseif (App.opt_cpu_class_idx == 10 and not is_clockwork_class_available())
+        or (App.opt_cpu_class_idx == 11 and not is_ufo_class_available())
+        or (App.opt_cpu_class_idx == 12 and not is_trolley_class_available()) then
         App.opt_cpu_class_idx = 1
     end
 
@@ -2528,6 +2575,8 @@ function UI.draw_prestart_settings()
         Locale.t("cls_pro"),
         Locale.t("cls_superpro"),
         Locale.t("cls_clockwork"),
+        Locale.t("cls_ufo"),
+        Locale.t("cls_trolley"),
     }
     local cls_val = cls_labels[App.opt_cpu_class_idx] or cls_labels[1]
 

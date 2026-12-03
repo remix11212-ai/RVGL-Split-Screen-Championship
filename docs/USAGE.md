@@ -1,40 +1,104 @@
-# Obsługa Mistrzostw Split-Screen
+# Usage Guide
 
-## 1. Rozpoczęcie mistrzostw
+## 1. Starting a Split-Screen Championship
 
-1. W menu głównym przejdź przez:  
-   `Start Race → Multi-Player → Split-Screen → Liczba graczy (2–4) → Rodzaj gry`
-2. Wybierz natywną opcję **Championship / Mistrzostwa** na liście trybów.
-   - Jeśli istnieje niedokończony zapis dla aktywnego profilu, pojawi się pytanie o **Wznowienie** lub rozpoczęcie **Nowego pucharu**.
-   - Uwaga: przy wznawianiu wybrana liczba graczy Split-Screen musi zgadzać się z liczbą graczy z zapisu.
-3. Wybierz dowolny puchar (Vanilla lub Custom z folderu `cups/`) na natywnym ekranie wyboru pucharu. Puchary z brakującymi torami pozostają zablokowane.
-4. Przejdź przez natywny wybór trudności, nazw graczy oraz pojazdów (dla każdego z 2–4 graczy).
+1. From the RVGL Main Menu, navigate to:
+   `Start Race → Multi-Player → Split-Screen → [2–4 Players]`
+2. On the Split-Screen mode menu (`GUI 20`), select the native **Championship** option (localized automatically to your RVGL language, e.g. **Mistrzostwa** in Polish).
+   - **If an unfinished save exists for the active profile:** RVGL displays a native confirmation prompt (`GUI 21`) showing the saved cup name and stage (`Resume <Cup> (Stage X/Y)?`) with **Resume** and **New Cup** options:
+     - **Resume:** Loads the saved roster, standings, settings, and launches the saved stage immediately. If the currently selected Split-Screen player count does not match the saved cup's player count, an info box (`GUI 23`) instructs you to select the matching player count first.
+     - **New Cup:** Clears the saved checkpoint and proceeds to Cup Selection.
+     - **`Esc`:** Returns to the Split-Screen mode menu (`GUI 20`) without modifying the save.
+3. **Cup Selection (`GUI 17`):** Choose any Vanilla or Custom cup from `cups/`.
+   - All complete cups are temporarily unlocked so you can play any cup in Split-Screen; your profile's original unlock flags are restored immediately upon leaving Cup Selection.
+   - Cups with missing tracks remain locked and cannot be started (if forced via `-dev` or `RVCHAMPION`, a warning lists the missing tracks and keeps you on `GUI 17`).
+4. **Native RVGL Setup:** Proceed through RVGL's built-in **Difficulty** (`GUI 3`), **Player Names** (`GUI 4`), and **Car / Skin Selection** (`GUI 5` / `24`) screens for each of the 2–4 local players.
 
-## 2. Ekran zasad przed startem (Pre-Start Settings)
+---
 
-Po zatwierdzeniu auta przez ostatniego gracza otwiera się panel podsumowania pucharu i ustawień (wszystkie wartości wstępnie wypełnione z danych pucharu):
+## 2. Pre-Start Championship Setup Screen
 
-- **CPU Opponents** — liczba rywali komputerowych (`0` do `16 - liczba graczy`).
-- **Laps** — domyślna liczba okrążeń z pucharu (dla każdego toru osobno) lub wymuszona stała wartość (`1–20`).
-- **Point System** — `Cup Default`, `Classic Re-Volt`, `Extended 12-Car`, `F1-Style` oraz własne schematy z `mods/splitscreen_championship_data/point_schemes.txt`.
-- **Pickups** — włączenie/wyłączenie broni.
-- **CPU Car Class** — `Cup Classes` (klasy z pliku pucharu), `Match Players` (dopasowane do graczy), `Any Rating (Wildcard)` albo wymuszenie konkretnej klasy: `Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`, opcjonalnie `Super Pro` (widoczne tylko przy `Stock + Custom` i obecności aut `Super Pro` w grze) oraz `Clockwork Carnage` (widoczne tylko, gdy w grze istnieje przynajmniej jedno auto z `Rating -221`; dla `Stock Only` losuje z 4 domyślnych `wincar`–`wincar4`, a dla `Stock + Custom` z wszystkich aut `-221` oraz `wincar`–`wincar4`, również z `CPUSelectable FALSE`).
-- **CPU Car Pool** — `Stock Only` lub `Stock + Custom`.
-- **Start Championship** — uruchamia pierwszy wyścig.
+Once the last player confirms their car, the **Championship Setup** screen opens automatically (intercepting RVGL's track selection screen).
 
-Sterowanie: `Góra/Dół` (wybór), `Lewo/Prawo` (zmiana wartości), `Enter` / `FIRE` (zatwierdzenie), `Esc` (powrót do wyboru aut).
+- **Left Panel — Cup Summary:**
+  - Displays the cup name, complete stage list with effective lap counts, and each player's car icon, name, and chosen car.
+  - Stages marked as `mirrored` or `reversed` in the cup file show a `[NORMAL DIR]` badge and note explaining that they run in Normal direction.
+- **Right Panel — Championship Rules** (pre-filled from the cup's `NUMCARS`, `POINTS`, `CLASSES`, and `PICKUPS` values):
+  - **CPU Opponents:** `0` up to `16 - player_count`.
+  - **Laps:** `Cup Default (Per Stage)` or a fixed override from `1` to `20` laps for every stage.
+  - **Point System:**
+    - `Cup Default` (from `cups/<folder>.txt`, defaulting to `10, 6, 4, 3, 2, 1`)
+    - `Classic Re-Volt` (`10, 6, 4, 3, 2, 1`)
+    - `Extended 12-Car` (`15, 12, 10, 8, 6, 5, 4, 3, 2, 1`)
+    - `F1-Style` (`25, 18, 15, 12, 10, 8, 6, 4, 2, 1`)
+    - Any custom schemes defined in `mods/splitscreen_championship_data/point_schemes.txt`
+    - A live **Points** preview strip below the list displays the active point distribution.
+  - **Pickups:** `ON` or `OFF`.
+  - **CPU Car Class:**
+    - `Cup Classes` — distributes CPU ratings proportionally to the cup's `CLASSES` definition (with vanilla Bronze/Silver/Gold/Platinum fallbacks).
+    - `Match Players` — assigns CPU car ratings matching the human players' selected cars.
+    - `Any Rating (Wildcard)` — picks from any CPU-selectable rating.
+    - **Forced Ratings:** `Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`.
+    - **`Super Pro`** *(conditional)* — shown only when `CPU Car Pool` is `Stock + Custom` and at least one CPU-selectable `Super Pro` car is installed. Switching back to `Stock Only` automatically clamps `Super Pro` down to `Pro`.
+    - **`Clockwork Carnage`** *(conditional)* — shown only when at least one installed car has `Rating -221`. Uses the 4 stock `wincar`–`wincar4` models under `Stock Only`, and all `Rating -221` cars plus `wincar`–`wincar4` under `Stock + Custom` (bypassing `CPUSelectable`).
+    - **`Ufo`** *(conditional)* — all CPUs drive `cars/ufo` (shown when installed, bypassing `CPUSelectable`).
+    - **`Trolley`** *(conditional)* — all CPUs drive `cars/trolley` (shown when installed, bypassing `CPUSelectable`).
+  - **CPU Car Pool:** `Stock Only` (model IDs `0–27`) or `Stock + Custom` (defaults to RVGL's Championship Custom Cars setting).
+  - **START CHAMPIONSHIP:** Locks in the roster and launches Stage 1.
 
-## 3. Przebieg wyścigu i menu pauzy
+### Pre-Start Controls
 
-- Od 2. wyścigu kolejność startowa na polach jest **odwrócona względem klasyfikacji generalnej** (lider startuje z tyłu).
-- **Restart** w menu pauzy jest nielimitowany i zachowuje tę samą listę rywali oraz punkty sprzed wyścigu.
-- **Skip Track / Pomiń tor** (zamiast `Next Track`) po potwierdzeniu przyznaje wszystkim uczestnikom `+0` punktów i przechodzi do tabeli przed kolejnym torem.
-- **Quit to Main Menu** podczas wyścigu nie nalicza punktów za przerwany wyścig i zachowuje ostatni zapisany punkt kontrolny.
+| Input (Keyboard / Gamepad) | Action |
+| :--- | :--- |
+| `Up` / `Down` or `ACCELERATE` / `REVERSE` | Move selection cursor |
+| `Left` / `Right` or `LEFT` / `RIGHT` | Change selected option value |
+| `Enter` / `FIRE` | Advance cursor toward Start, or launch when **START CHAMPIONSHIP** is highlighted |
+| `Esc` / `PAUSE` | Return to **Difficulty (`GUI 3`)** so you can adjust difficulty, names, or cars |
 
-## 4. Meta, animowana tabela i podium
+---
 
-1. Gdy wszyscy gracze ukończą wyścig, widoczna jest standardowa tabela wyników RVGL.
-2. Naciśnięcie `Enter` lub przycisku `FIRE` dowolnego gracza (po krótkim opóźnieniu zabezpieczającym) zatrzymuje ewentualne nieukończone CPU na aktualnych pozycjach (z estymowanym czasem) i otwiera tabelę mistrzostw.
-3. Tabela pokazuje najpierw **poprzednie punkty** oraz punkty do przyznania (`+PTS`).
-4. Kolejne naciśnięcie `Enter` / `FIRE` uruchamia **animowane naliczanie punktów na żywo** wraz ze zmianą pozycji w tabeli (ponowne naciśnięcie przyspiesza koniec animacji).
-5. Ostatnie naciśnięcie `Enter` / `FIRE` uruchamia kolejny tor — albo wraca do menu głównego na **ceremonię podium** (podium 3D na domyślnym frontendzie lub 2D na własnych frontendach + pełna tabela końcowa).
+## 3. Racing, Starting Grid & Pause Menu
+
+- **Persistent Roster:** CPU opponents are selected once when the championship begins and keep their exact car models and display names across all stages and restarts.
+- **Reverse Championship Grid (Stage 2+):** From the second stage onward, starting grid slots are reversed relative to the current championship standings — the championship leader starts at the very back, and last place starts on pole.
+- **Pause Menu (`GUI 1`):**
+  - **Restart:** Unlimited restarts. Reloads the current stage with the exact same roster, lap count, and reverse grid without awarding points for the aborted attempt.
+  - **Skip Track** *(replaces `Next Track`)*: Opens a native confirmation dialog (`GUI 21`). Choosing **Yes** awards `+0` points to every racer (humans and CPUs) and opens the Cup Standings screen marked `TRACK SKIPPED (+0 PTS TO ALL)`. Choosing **No** or pressing `Esc` re-opens the Pause Menu so the race stays paused.
+  - **Quit to Main Menu:** Exits cleanly to the frontend **without** scoring the unfinished race and preserves your last saved checkpoint so you can resume the stage later.
+
+---
+
+## 4. Finish Line, Animated Standings & Tie-Breakers
+
+1. **Native Race Results Hold:** Once all human players cross the finish line, RVGL's native end-of-race table remains visible while a bottom banner prompts you to continue:
+   - If some CPUs are still racing: `Press ENTER / FIRE to finish CPUs & view Cup Standings`
+   - Once all cars have finished: `All racers finished! Press ENTER / FIRE for Cup Standings`
+2. **Locking Results (`Enter` / `FIRE`, after a `0.60s` debounce):**
+   - Finished cars keep their exact crossing order and official RVGL leaderboard times.
+   - Any unfinished CPUs are ranked behind finished cars by live race position / track progress, with monotonic estimated finish times prefixed by `~` (e.g. `~02:41.350`).
+3. **3-Phase Cup Standings Screen:**
+   - **Phase 1 — Pre-Tally:** Displays previous championship standings, this race's finish rank (`#1`, `#2`, ...), finish time, previous points, and pending points (`+PTS`). Press `Enter` / `FIRE` to start awarding points.
+   - **Phase 2 — Live Tallying:** Transfers `+1` point per tick (`0.30s`) from `+PTS` into `PTS` with live rank-delta indicators (`+N` / `-N`) and smooth vertical row reordering as racers overtake each other in the standings. Press `Enter` / `FIRE` at any time to skip straight to the final totals.
+   - **Phase 3 — Final Standings:** Saves championship progress (or clears the save after the final stage). Press `Enter` / `FIRE` to trigger a `1.0s` fade into the next stage — or into the Final Podium after the last stage.
+
+### Tie-Breaker Order
+
+When two racers have the same total points, standings are broken in the following order:
+
+1. **Total Points** (highest first)
+2. **Race Wins** (`1st` place finishes, highest first)
+3. **Best Single-Race Finish** (lowest rank number first)
+4. **Most Recent Race Finish** (lowest rank number first)
+5. **Roster Slot** (deterministic fallback)
+
+---
+
+## 5. Final Podium Ceremony
+
+After the final stage's standings screen:
+
+- RVGL returns to the frontend (`levels/frontend`).
+- **Default Frontend (3D Podium):** Places the Top 3 finishers' cars and skins onto the frontend wincars (`car_id = 0..2`), rotates them under a live showcase camera (hiding unused pedestals when there are fewer than 3 total racers), and plays the fanfare.
+- **Custom Frontend (2D Fallback):** Automatically renders 2D Gold / Silver / Bronze podium cards with carboxes, names, and point totals.
+- **Final Standings Overlay:** Displays the complete championship table (1 column for up to 8 racers, 2 columns for 9–16 racers) with total points and win counts.
+- Press `Enter`, `FIRE`, `Esc`, or `PAUSE` (after the debounce window) to restore the frontend scene and return to the RVGL Main Menu.

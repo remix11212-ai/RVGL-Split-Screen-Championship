@@ -1,54 +1,83 @@
 # RVGL Split-Screen Championship
 
-Modyfikacja Lua dla **RVGL 23.1030a1 (win64)**, która dodaje pełny tryb wieloetapowych mistrzostw (Cup) dla lokalnego trybu **Split-Screen (2–4 graczy)** jako serię wyścigów Single Race z pełną integracją z natywnym interfejsem RVGL.
+A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **Championship (Cup)** mode to local **Split-Screen (2–4 players)**. Because RVGL restricts its built-in Championship mode to Single Player, this mod runs championships as a seamlessly chained series of Split-Screen Single Races (`game_mode = 15`) with native RVGL menu integration, persistent opponents, animated point standings, per-profile saves, and a final podium ceremony.
 
-## Funkcje
+---
 
-- **Natywna integracja z menu RVGL:** Opcja **Championship / Mistrzostwa** dodawana bezpośrednio do ekranu wyboru trybu Split-Screen (`GUI 20`), bez konfliktów z innymi modami (np. `CargameMode`).
-- **Puchary Vanilla oraz Custom Cups (`cups/`):** Korzysta z oryginalnego ekranu wyboru pucharu (`GUI 17`), tymczasowo odblokowując dostępne kompletne puchary i blokując puchary z brakującymi torami.
-- **Natywny wybór trudności, nazw i pojazdów:** Pełny przepływ RVGL dla 2–4 graczy (włącznie ze skinami).
-- **Ekran zasad przed startem (Pre-Start Settings):** Wypełniany domyślnymi danymi z pucharu (`NumCars`, `Points`, `Classes`, `Pickups`) z możliwością nadpisania liczby CPU, okrążeń, systemu punktacji (w tym własnych schematów z `mods/splitscreen_championship_data/point_schemes.txt`), broni, klasy aut CPU oraz puli `Stock Only` / `Stock + Custom`.
-- **Stała lista rywali i odwrócona kolejność startowa:** Pojazdy CPU są losowane raz na cały puchar i zachowywane pomiędzy wyścigami (oraz przy restarcie); od 2. wyścigu kolejność na polach startowych jest odwrócona względem klasyfikacji generalnej.
-- **Płynny ekran po wyścigu i animowane naliczanie punktów:** Natywne wyniki wyścigu z możliwością zakończenia nieukończonych CPU przyciskiem `Enter` / `FIRE` (z estymacją czasu), a następnie ekran klasyfikacji generalnej w stylu `CustomGuiUtility` z animowanym dodawaniem punktów i zmianą pozycji na żywo.
-- **Zmodyfikowane menu pauzy:** Nielimitowany `Restart` oraz zamiana `Next Track` na `Skip Track` / `Pomiń tor` z potwierdzeniem (+0 pkt dla wszystkich).
-- **Ceremonia podium:** Podium 3D na domyślnym frontendzie (`levels/frontend`) z użyciem 3 wincarów i kamerą + automatyczny tryb 2D (`CustomGuiUtility`) na niestandardowych frontendach oraz pełna tabela końcowa.
-- **Zapis i wznawianie per profil:** Automatyczny zapis postępu w `mods/splitscreen_championship_data/save_state_<profil>.txt` z weryfikacją liczby graczy przy wznawianiu.
+## Features
 
-## Wymagania i potrzebne narzędzia (Needed Utilities)
+- **Native RVGL Menu Integration:** Adds the native **Championship** button directly into the Split-Screen mode selection screen (`GUI 20`) by borrowing RVGL's built-in Championship button from `GUI 2` — auto-localized and compatible with other menu-extending mods (such as `CargameMode`).
+- **Vanilla & Custom Cups (`cups/`):** Uses RVGL's native Cup Selection screen (`GUI 17`). All valid, complete cups are temporarily unlocked for split-screen play (and original profile unlock flags are restored immediately upon leaving `GUI 17`), while cups with missing tracks are kept locked and blocked with a warning.
+- **Full Native Setup Flow (2–4 Players):** Uses RVGL's standard Difficulty (`GUI 3`), Player Names (`GUI 4`), and Car/Skin Selection (`GUI 5`/`24`) screens for all local players.
+- **Pre-Start Championship Setup Screen:** Always shown before Stage 1 and pre-filled from the selected cup's defaults (`NUMCARS`, `POINTS`, `CLASSES`, `PICKUPS`), allowing you to review stages and override:
+  - **CPU Opponents:** `0` to `16 - player_count`
+  - **Laps:** Cup Default (per stage) or a fixed override (`1–20`)
+  - **Point System:** `Cup Default`, `Classic Re-Volt`, `Extended 12-Car`, `F1-Style`, plus custom schemes from `mods/splitscreen_championship_data/point_schemes.txt`
+  - **Pickups:** `ON` / `OFF`
+  - **CPU Car Class:** `Cup Classes`, `Match Players`, `Any Rating (Wildcard)`, forced ratings (`Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`), conditional `Super Pro` (available when `Stock + Custom` is enabled and CPU-selectable `Super Pro` cars exist), conditional `Clockwork Carnage` (available when at least one `Rating -221` car is installed; uses `wincar`–`wincar4` on `Stock Only` and all `-221` cars + `wincar`–`wincar4` on `Stock + Custom`), and conditional single-model modes `Ufo` (`cars/ufo`) and `Trolley` (`cars/trolley`)
+  - **CPU Car Pool:** `Stock Only` or `Stock + Custom`
+- **Persistent Roster & Reverse Championship Grid:** Human and CPU cars/skins are locked in once per cup and preserved across every stage and race restart. Starting from Stage 2, the starting grid is arranged in **reverse championship standings order** (cup leader starts at the back, last place starts on pole).
+- **Accurate Post-Race Results & Animated Standings:** Holds on RVGL's native race results after all human players finish. Pressing `Enter` / `FIRE` finishes any remaining CPUs with monotonic progress-based time estimates (while finished cars keep exact crossing order and official RVGL leaderboard times) and opens a 3-phase `CustomGuiUtility` Cup Standings screen (`Pre-Tally` → live `+1` point `Tallying` with smooth row reordering → `Final`), followed by a `1.0s` stage transition fade.
+- **Championship-Aware Pause Menu:** Unlimited `Restart` (preserves roster, lap count, and pre-race standings), `Skip Track` replacing `Next Track` (with `GUI 21` confirmation, awarding `+0` points to all racers), and safe mid-race `Quit` (preserves the last saved checkpoint without scoring the abandoned race).
+- **Final Podium Ceremony:** Returns to `levels/frontend` for a 3D podium showcase using frontend wincars (`car_id = 0..2`) with rotating presentation and full final standings overlay, automatically falling back to 2D Gold/Silver/Bronze cards on custom frontends.
+- **Per-Profile Auto-Save & Resume:** Automatically checkpoints progress to `mods/splitscreen_championship_data/save_state_<profile>.txt` with a native Resume prompt (`GUI 21`), player-count mismatch guard (`GUI 23`), and clean profile-switch isolation (`on_profile_change`).
+- **Built-in Localization:** English (`English`) and Polish (`Polski`) UI text selected automatically from RVGL's language setting.
 
-1. **RVGL Build `23.1030a1` (win64)**
-2. **[RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/)** (zainstalowany przed modem)
-3. **Obowiązkowe narzędzie (Mandatory Utility): `CustomGuiUtility`**
-   - Musi być zainstalowane osobno jako mod Lua w katalogu `mods/` RVGL (`mods/custom_gui_utility.lua` oraz `mods/images/spruwire_white.png`).
+---
 
-## Instalacja
+## Requirements
 
-1. Zainstaluj RVGL `23.1030a1` (win64), `RVGL Lua Modloader` oraz `CustomGuiUtility`.
-2. Skopiuj `mods/splitscreen_championship.lua` bezpośrednio do folderu `mods/` gry RVGL — lub użyj skryptu pomocniczego:
+1. **Standalone RVGL Build `23.1030a1` (win64)**
+   > **Important:** Standalone RVGL installation only. **RVGL Launcher** (`packs/` virtual filesystem) is not compatible with RVGL Lua Modloader file/asset lookups (`gfx/font.bmp`, carboxes, `cups/*.txt`).
+2. **[RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/)** installed in the RVGL directory (`SDL2.dll` + `SDL2_real.dll`).
+3. **Mandatory Utility Dependency: `CustomGuiUtility`**
+   - Must be installed separately in RVGL's `mods/` directory:
+     - `mods/custom_gui_utility.lua`
+     - `mods/images/spruwire_white.png`
+
+---
+
+## Quick Start Installation
+
+1. Ensure Standalone RVGL `23.1030a1` (win64), RVGL Lua Modloader, and `CustomGuiUtility` are installed.
+2. Copy `mods/splitscreen_championship.lua` into `<RVGL>/mods/`, or deploy via the included PowerShell script:
    ```powershell
-   .\scripts\deploy.ps1 -RvglDir "SCIEZKA_DO_RVGL" -RemoveLegacyMain
+   .\scripts\deploy.ps1 -RvglDir "D:\Path\To\RVGL"
    ```
-3. Usuń ewentualną starą kopię `mods/main.lua`, jeśli była wcześniej zainstalowana.
+3. Launch RVGL and navigate to `Start Race → Multi-Player → Split-Screen → [2–4 Players] → Championship`.
 
-Szczegóły instalacji: [docs/INSTALLATION.md](docs/INSTALLATION.md)  
-Instrukcja obsługi: [docs/USAGE.md](docs/USAGE.md)  
-Plan techniczny: [docs/MODIFICATION_PLAN.md](docs/MODIFICATION_PLAN.md)
+---
 
-## Struktura projektu
+## Documentation
+
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Detailed requirements, installation, custom point schemes (`point_schemes.txt`), and `-dev` hot-reload workflow.
+- [docs/USAGE.md](docs/USAGE.md) — Complete gameplay walkthrough, Pre-Start options, controls, pause menu behavior, scoring, tie-breakers, and Save/Resume.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Complete technical documentation of `mods/splitscreen_championship.lua` (modules, state machine, data formats, Modloader callbacks, and engine invariants).
+- [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) — Current development status, verified tests, known issues, and remaining roadmap tasks.
+
+---
+
+## Repository Structure
 
 ```text
-mods/
-  splitscreen_championship.lua
-scripts/
-  deploy.ps1
-docs/
-  INSTALLATION.md
-  USAGE.md
-  MODIFICATION_PLAN.md
+RVGL-Split-Screen-Championship/
+├── mods/
+│   └── splitscreen_championship.lua   # Complete single-file Lua mod
+├── scripts/
+│   └── deploy.ps1                     # Deployment & prerequisite check script
+├── docs/
+│   ├── INSTALLATION.md                # Setup, dependencies & custom point schemes
+│   ├── USAGE.md                       # End-user gameplay guide
+│   ├── ARCHITECTURE.md                # Technical code documentation
+│   └── PROJECT_STATE.md               # Development status & roadmap
+└── README.md
 ```
 
-## Ograniczenia
+---
 
-- Tryb sieciowy nie jest obsługiwany (ograniczenie Modloadera).
-- Etapy pucharów oznaczone jako `mirrored` lub `reversed` uruchamiają się w normalnym kierunku (brak odpowiednich parametrów w `ml.start_race()` Modloadera) — w podsumowaniu przed startem wyświetlana jest stosowna informacja.
-- Przy wznawianiu zapisanego pucharu należy wybrać w menu Split-Screen taką samą liczbę graczy jak w zapisanym pucharze.
+## Limitations
+
+- **Local Split-Screen Only:** Online multiplayer is not supported (RVGL Lua Modloader restriction).
+- **Standalone RVGL Only:** Not compatible with RVGL Launcher's split `packs/` directory layout.
+- **Mirrored / Reversed Stages:** `ml.start_race()` does not expose mirrored or reversed track flags. Cup stages flagged as mirrored or reversed run in **Normal** direction and are clearly labeled `[NORMAL DIR]` in the Pre-Start Cup Summary.
+- **Player Count on Resume:** Because Modloader cannot change the active split-screen player count programmatically, resuming a saved championship requires entering Split-Screen with the same number of players (`2–4`) that started the cup.

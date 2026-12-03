@@ -1,45 +1,91 @@
-# Instalacja
+# Installation Guide
 
-## Wymagania
+## Prerequisites
 
-- **RVGL Build `23.1030a1`** (win64).
-- **[RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/)** zainstalowany w katalogu gry.
-- **Obowiązkowe narzędzie (Mandatory Utility): `CustomGuiUtility`**:
-  - `mods/custom_gui_utility.lua`
-  - `mods/images/spruwire_white.png`
+1. **Standalone RVGL Build `23.1030a1` (win64)**
+   > **Warning — Standalone RVGL Only:** This mod (and RVGL Lua Modloader) is **not compatible with RVGL Launcher** installations that split game assets across `packs/`. Modloader functions such as `ml.draw_game_sprite_text()`, `ml.draw_image()`, and `ml.read_file()` resolve paths strictly relative to `rvgl.exe`'s directory. Running under RVGL Launcher causes invisible sprite text (`gfx/font.bmp` not found), missing carboxes, and unreadable `cups/*.txt` metadata.
+2. **[RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/)**
+   - Installed into the standalone RVGL root directory (`SDL2.dll` proxy alongside `SDL2_real.dll`).
+3. **Mandatory Utility Dependency: `CustomGuiUtility`**
+   - Must be installed separately in `<RVGL>/mods/`:
+     - `<RVGL>/mods/custom_gui_utility.lua`
+     - `<RVGL>/mods/images/spruwire_white.png`
+   - `CustomGuiUtility` is a shared utility used across RVGL Lua mods and is loaded at runtime via `--@require custom_gui_utility.lua` and `ml.get_shared_function(...)`. It is not bundled inside this repository.
 
-> `CustomGuiUtility` jest osobnym narzędziem współdzielonym przez inne mody Lua — nie jest kopiowane do tego repozytorium i musi być zainstalowane w folderze `mods/` gry.
+---
 
-## Instalacja ręczna
+## Manual Installation
 
-1. Upewnij się, że w folderze gry działają `RVGL Lua Modloader` oraz `CustomGuiUtility`.
-2. Skopiuj plik `mods/splitscreen_championship.lua` do katalogu `<RVGL>/mods/`.
-3. Jeśli wcześniej instalowałeś starszą wersję moda, usuń `<RVGL>/mods/main.lua`, aby uniknąć konfliktów.
+1. Verify that **RVGL Lua Modloader** and **CustomGuiUtility** are installed and working in your standalone RVGL directory.
+2. Copy `mods/splitscreen_championship.lua` into `<RVGL>/mods/`.
+3. Launch RVGL. On startup, `modloader.log` should contain:
+   ```text
+   [splitscreen_championship] Split-Screen Championship loaded cleanly (CustomGuiUtility ready).
+   ```
 
-## Instalacja / aktualizacja skryptem pomocniczym (PowerShell)
+---
+
+## PowerShell Deployment Helper
+
+You can deploy the script and automatically verify prerequisites (`SDL2.dll`, `SDL2_real.dll`, and `CustomGuiUtility`) using `scripts/deploy.ps1`:
 
 ```powershell
-.\scripts\deploy.ps1 -RvglDir "D:\Sciezka\Do\RVGL" -RemoveLegacyMain
+.\scripts\deploy.ps1 -RvglDir "D:\Path\To\RVGL"
 ```
 
-Skrypt sprawdza obecność Modloadera i `CustomGuiUtility`, opcjonalnie usuwa stare `main.lua` i kopiuje `splitscreen_championship.lua`.
+If an older conflicting `mods/main.lua` exists in the target RVGL folder, the script warns you and supports `-RemoveLegacyMain` to clean it up:
 
-## Własne schematy punktacji (opcjonalne)
+```powershell
+.\scripts\deploy.ps1 -RvglDir "D:\Path\To\RVGL" -RemoveLegacyMain
+```
 
-Możesz dodać własne schematy punktowe, tworząc plik:
+---
+
+## Optional: Custom Point Schemes
+
+You can define additional custom point tables that appear alongside the built-in presets in the Pre-Start **Point System** selector.
+
+Create the file:
 
 ```text
 <RVGL>/mods/splitscreen_championship_data/point_schemes.txt
 ```
 
-Format pliku (jedna linia na schemat, komentarze `#` lub `;`):
+### File Format
+
+- One scheme per line in the format `Scheme Name=p1,p2,p3,...`
+- Empty lines and comments starting with `#`, `;`, or `--` are ignored.
+- Any positive or negative integers separated by commas (or whitespace) are parsed into rank points (`1st`, `2nd`, `3rd`, ...). Positions beyond the list receive `0` points.
+
+### Example
 
 ```text
-# Nazwa=pkt1,pkt2,pkt3,...
-Moje Punkty=12,9,7,5,4,3,2,1
-Prosty Top 3=5,3,1
+# Custom point schemes (Name=1st,2nd,3rd,...)
+Grand Prix 8=12,9,7,5,4,3,2,1
+Podium Only=5,3,1
+Endurance 16=20,17,15,13,11,10,9,8,7,6,5,4,3,2,1,0
 ```
 
-## Tryb deweloperski (`-dev`)
+---
 
-Uruchom `rvgl.exe -dev`. Po każdej podmianie pliku skryptu naciśnij `Ctrl + M` w grze, aby przeładować mody bez restartu RVGL. Logi diagnostyczne zapisują się w `<RVGL>/modloader.log`.
+## Runtime Data Files
+
+At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship_data/` (created automatically when saving):
+
+| File | Purpose |
+| :--- | :--- |
+| `save_state_<profile>.txt` | Automatic per-profile championship checkpoint (cleared upon completion or when starting a New Cup). |
+| `point_schemes.txt` | Optional user-defined point systems. |
+
+---
+
+## Development & Hot-Reload (`-dev`)
+
+For development and testing:
+
+1. Launch RVGL with the `-dev` flag:
+   ```powershell
+   .\rvgl.exe -dev
+   ```
+2. After updating `<RVGL>/mods/splitscreen_championship.lua` (e.g. via `scripts/deploy.ps1`), press **`Ctrl + M`** in-game to hot-reload Lua scripts without restarting RVGL.
+3. Inspect `<RVGL>/modloader.log` for diagnostic output prefixed with `[splitscreen_championship]`.
