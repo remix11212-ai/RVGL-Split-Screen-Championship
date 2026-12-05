@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~3,222 lines).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~3,843 lines).
 
 ---
 
@@ -69,6 +69,8 @@ flowchart TD
 
 Located at the top of `mods/splitscreen_championship.lua`:
 
+- **User-Configurable Settings (top of file):**
+  - `MAX_LAPS_OVERRIDE = 50` — maximum selectable fixed lap count in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"`
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
@@ -84,7 +86,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `CLOCKWORK_CARNAGE_RATING = -221`, `DEFAULT_CLOCKWORK_FOLDERS = { wincar, wincar2, wincar3, wincar4 }`.
   - `RATING_NAMES`: Maps `-221` (`Clockwork Carnage`) and `0..5` (`Rookie` through `Super Pro`).
   - `CPU_CLASS_MODES` (12 ordered mode identifiers) & `FORCED_CLASS_RATING` (maps `RATING_ROOKIE`..`RATING_SUPERPRO` to `0..5`).
-  - `STOCK_MAX_MODEL_ID = 27`, `DEBOUNCE_SECONDS = 0.60`, `TALLY_TICK_SECONDS = 0.30`, `FADE_SECONDS = 2.00`, `FADE_TEXT_IN_SECONDS = 0.50`, `FADE_TEXT_OUT_SECONDS = 0.50`.
+  - `STOCK_MAX_MODEL_ID = 27`, `MAX_NATIVE_CARS = 16`, `MAX_TOTAL_CARS = 30`, `DEBOUNCE_SECONDS = 0.60`, `TALLY_TICK_SECONDS = 0.30`, `FADE_SECONDS = 2.00`, `FADE_TEXT_IN_SECONDS = 0.50`, `FADE_TEXT_OUT_SECONDS = 0.50`.
 - **Compatibility Helpers:**
   - `get_gui_button_str_id(gui_id, button_id)`: Wraps `ml.get_gui_button_string_id` with fallback to `ml.get_gui_button_text`.
   - `safe_atan2(y, x)`: Lua 5.4 compatibility (`math.atan2` was removed in Lua 5.4; falls back to two-argument `math.atan(y, x)`).
@@ -113,7 +115,7 @@ Responsible for inspecting both RVGL's loaded championship API and the raw `cups
 - `CupParser.parse(cup_id)`:
   1. Iterates `0 .. ml.get_championship_stage_count(cup_id) - 1`, calling `ml.get_championship_stage_info(cup_id, s)` to gather `level_id`, `name`, `folder`, `laps`, `mirrored`, `reversed`, and flags any unresolved stage in `missing_tracks`.
   2. Parses `cups/<folder>.txt` (stripping `;` comments) for:
-     - `NUMCARS` (clamped `1..16`, default `8`)
+     - `NUMCARS` (clamped `1..30`, default `8`)
      - `POINTS` (integer list, default `{ 10, 6, 4, 3, 2, 1 }`)
      - `CLASSES` (6-rating distribution `{ Rookie, Amateur, Advanced, SemiPro, Pro, SuperPro }`)
      - `PICKUPS` (`true`/`false`/`1`/`0`/`on`/`off`/`yes`/`no`, default `true`)
@@ -123,7 +125,7 @@ Responsible for inspecting both RVGL's loaded championship API and the raw `cups
 ### Module 3 — `PointSchemes`
 
 - `PointSchemes.build_list(cup_points)`:
-  - Builds the 4 built-in schemes: `CUP_DEFAULT`, `CLASSIC` (`10,6,4,3,2,1`), `EXTENDED_12` (`15,12,10,8,6,5,4,3,2,1`), and `F1_STYLE` (`25,18,15,12,10,8,6,4,2,1`).
+  - Builds the 5 built-in schemes: `CUP_DEFAULT`, `CLASSIC` (`10,6,4,3,2,1`), `EXTENDED_12` (`15,12,10,8,6,5,4,3,2,1`), `EXTENDED_20` (`25,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1`), and `F1_STYLE` (`25,18,15,12,10,8,6,4,2,1`).
   - If `mods/splitscreen_championship_data/point_schemes.txt` exists, parses every non-comment (`#`, `;`, `--`) `Name=values` line into `CUSTOM_<n>` schemes.
 
 ### Module 4 — `SettingsBackup`
@@ -174,11 +176,14 @@ Manages car catalog scanning, CPU roster construction, standings sorting, in-rac
   - Deduplicates identical CPU car names by appending `#2`, `#3`, etc.
 - **`RosterManager.sort_standings_copy(roster)`:**
   - Returns a sorted copy using tie-breakers: `points DESC` → `wins DESC` → `best_place ASC` → `last_place ASC` → `slot ASC`.
+- **`RosterManager.spawn_extended_cars()`:**
+  - Runs in `on_race_start()` whenever `#App.roster > 16`.
+  - Snapshots RVGL's native 16-car starting grid to derive track-aligned backward/lateral unit vectors, pole line, grid width, and elevation slope (`slope_y`), then computes `N` ordered slots (`4` columns for `17–24` cars, `5` columns for `25–30` cars) and dynamically spawns roster entries `17..N` via `ml.spawn_car(model_id, skin_id, x, y, z)` + `ml.set_car_controller(new_cid, 5)`.
 - **`RosterManager.enforce_in_race()`:**
-  - Called in `on_race_start()`. Verifies every car's `model_id` and `skin_id`, calls `ml.refresh_car(cid)` only when mismatched, restores human player names via `ml.set_player_name`, and logs a warning if a human slot's controller mismatches `entry.player_id`.
-- **`RosterManager.apply_reverse_grid()`:**
-  - Runs on `App.stage_index > 1` right after `enforce_in_race()`.
-  - Snapshots every car's initial `(x, y, z, yaw, pitch, roll)` and initial `rank`, sorts grid slots ascending (`1 = pole` to `N = back`), reverses `RosterManager.sort_standings_copy(App.roster)`, and repositions each car so last place starts on pole and the championship leader starts at the back.
+  - Called in `on_race_start()` right after `spawn_extended_cars()`. Verifies every active roster car's `model_id` and `skin_id`, calls `ml.refresh_car(cid)` only when mismatched, restores human player names via `ml.set_player_name`, and logs a warning if a human slot's controller mismatches `entry.player_id`.
+- **`RosterManager.apply_starting_grid(extended_slots)`:**
+  - For extended `17–30` car grids: on Stage 1 places CPUs ahead and human players at the back of the full `17–30` car grid; on Stage 2+ maps reversed championship standings onto `extended_slots[1..N]`.
+  - For native `<= 16` car grids: leaves Stage 1 untouched and applies Reverse Championship Grid on `App.stage_index > 1` using RVGL's native grid slots.
 
 ### Module 6 — `Persistence`
 
@@ -198,11 +203,12 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
 
 - **`start_current_stage()`:**
   - Resets per-race tracking buffers (`race_finish_times`, `race_finish_order`, `race_finish_ranks`, `race_finish_src`, `race_finish_seq`, `race_max_zone`, `race_last_zone`, `race_processed`, `all_cars_finished`).
-  - Applies persistent RVGL settings (`laps`, `cars`, `pickups`, `multiplayer_cpu`, `difficulty`) so Pause → Restart preserves identical rules.
+  - Applies persistent RVGL settings (`laps`, `cars = min(total_cars, 16)`, `pickups`, `multiplayer_cpu`, `difficulty`) so Pause → Restart preserves identical rules and `on_race_start()` re-spawns any extra `17..30` cars automatically.
   - Updates frontend selected carbox/skin only when `not ml.is_in_race()` (calling frontend selection setters mid-race errors in Modloader).
-  - Saves progress via `Persistence.save()` and invokes `ml.start_race({ game_mode = 15, ... })` with `car_model_id_list`.
-- **`record_car_finish(car_id, source)` & `poll_newly_finished_cars()`:**
+  - Saves progress via `Persistence.save()` and invokes `ml.start_race({ game_mode = 15, ... })` with `cars = native_cars` (`<= 16`) and `car_model_id_list` for the first `native_cars` entries.
+- **`record_car_finish(car_id, source)`, `poll_newly_finished_cars()`, & `are_all_roster_cars_finished()`:**
   - Freezes a car's crossing sequence (`race_finish_seq`), exact `ml.get_race_time()`, and `ml.get_car_ranking_position(car_id)` the instant it crosses the final lap — triggered both from `on_car_lap_complete` (`source = "lap_cb"`) and per-frame polling (`source = "poll"`).
+  - `are_all_roster_cars_finished()` verifies all active roster `car_id`s (`0..29`) directly instead of relying solely on RVGL's native `ml.is_race_finished(true)` when `#App.roster > 16`.
   - Prevents post-finish rank corruption caused by RVGL AI continuing to drive cars past the finish line.
 - **`compute_standings_rows_and_open_pre_tally(was_skipped)`:**
   - **Skipped stage (`was_skipped == true`):** Awards `0` points to all racers, increments `App.stage_index`, saves/clears progress, and jumps straight to `POST_RACE_FINAL`.
@@ -253,9 +259,9 @@ Handles all native RVGL menu integration and navigation guards.
 | :--- | :--- | :--- |
 | `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout: Cup Summary + Stage list + Player carboxes (left) and 6 configurable rules + points preview + Start button (right), plus footer hint bar. |
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
-| `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
+| `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
-| `UI.draw_podium_overlay()` | `PODIUM_CEREMONY` | Top champion banner, optional 2D Gold/Silver/Bronze cards (when `podium_is_3d == false`), and lower-half 1- or 2-column Final Standings panel. |
+| `UI.draw_podium_overlay(dt)` | `PODIUM_CEREMONY` | Top champion banner, optional 2D Gold/Silver/Bronze cards (when `podium_is_3d == false`), and lower-half Final Standings panel (1 column for `<=8`, 2 columns for `9–16`, clipped scrollable row-major 2-column viewport + scrollbar for `17–30`). |
 
 ---
 
@@ -268,7 +274,7 @@ All 11 global callbacks registered with RVGL Lua Modloader:
 | `init()` | Seeds `math.randomseed`, verifies `CustomGuiUtility` shared functions, logs startup status. |
 | `update(dt)` | Skips during loading screens; drives frontend (`Podium` / `MenuFlow` / Pre-Start UI) or in-race states (`RACING` human-finish detection, `WAITING_FOR_CONFIRM` GUI 1 suppression, `STAGE_TRANSITION_FADE` timer & stage launch/quit, `POST_RACE_*` tally ticks & standings rendering). |
 | `on_level_start()` | Detects return to frontend (`is_in_race() == false` and `game_mode == 10`): starts `Podium.begin()` when `RETURNING_TO_PODIUM`, or restores settings and returns to `IDLE` (preserving last checkpoint) on mid-race quit. |
-| `on_race_start()` | Resets per-race tracking, re-enables HUD, re-enforces `ml.set_race_laps(App.race_laps)`, calls `RosterManager.enforce_in_race()` and `RosterManager.apply_reverse_grid()`. |
+| `on_race_start()` | Resets per-race tracking, re-enables HUD, re-enforces `ml.set_race_laps(App.race_laps)`, calls `RosterManager.spawn_extended_cars()`, `RosterManager.enforce_in_race()`, and `RosterManager.apply_starting_grid(extended_slots)`. |
 | `on_car_lap_complete(car_id, new_lap)` | Calls `record_car_finish(car_id, "lap_cb")` when `new_lap > App.race_laps`. |
 | `on_car_track_zone_change(car_id, old_zone, new_zone, valid_zone)` | Tracks per-car `race_last_zone` and track-wide `race_max_zone` for unfinished-CPU time estimation. |
 | `on_gui_response(gui_id, response)` | Delegates directly to `MenuFlow.on_gui_response(gui_id, response)`. |

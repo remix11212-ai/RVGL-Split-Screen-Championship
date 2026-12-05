@@ -12,6 +12,12 @@ local draw_frame_text_box  = ml.get_shared_function("custom_gui_utility::draw_fr
 local draw_carbox_by_model = ml.get_shared_function("custom_gui_utility::draw_carbox_by_model")
 
 -- ################################################################################################################################ --
+-- USER-CONFIGURABLE SETTINGS
+-- ################################################################################################################################ --
+
+local MAX_LAPS_OVERRIDE = 50   -- Maximum selectable lap override in Pre-Start UI (RVGL supports 1..2147483647)
+
+-- ################################################################################################################################ --
 -- CONSTANTS & COMPATIBILITY WRAPPERS
 -- ################################################################################################################################ --
 
@@ -109,6 +115,8 @@ local FORCED_CLASS_RATING = {
 }
 
 local STOCK_MAX_MODEL_ID    = 27
+local MAX_NATIVE_CARS       = 16
+local MAX_TOTAL_CARS        = 30
 local DEBOUNCE_SECONDS      = 0.60
 local TALLY_TICK_SECONDS    = 0.30
 local FADE_SECONDS          = 2.00
@@ -402,15 +410,19 @@ local STRINGS = {
         podium_title       = "CHAMPIONSHIP COMPLETE!",
         podium_champion    = "CHAMPION: %s",
         podium_hint        = "Press ENTER / FIRE to return to Main Menu",
+        podium_hint_scroll = "UP/DOWN: Scroll (%d-%d / %d) | ENTER / FIRE: Main Menu",
+        scroll_hint        = "UP/DOWN: Scroll (%d-%d / %d)",
         place_1st          = "1ST",
         place_2nd          = "2ND",
         place_3rd          = "3RD",
         pts_short          = "pts",
         wins_short         = "wins",
         laps_short         = "%dL",
+        cars_total_fmt     = "%d (%d total)",
         scheme_cup         = "Cup Default",
         scheme_classic     = "Classic Re-Volt",
         scheme_extended    = "Extended 12-Car",
+        scheme_extended_20 = "Extended 20-Car",
         scheme_f1          = "F1-Style",
     },
     Polski = {
@@ -480,15 +492,19 @@ local STRINGS = {
         podium_title       = "MISTRZOSTWA ZAKONCZONE!",
         podium_champion    = "MISTRZ: %s",
         podium_hint        = "Nacisnij ENTER / FIRE aby wrocic do menu glownego",
+        podium_hint_scroll = "GORA/DOL: Przewijaj (%d-%d / %d) | ENTER / FIRE: Menu glowne",
+        scroll_hint        = "GORA/DOL: Przewijaj (%d-%d / %d)",
         place_1st          = "1.",
         place_2nd          = "2.",
         place_3rd          = "3.",
         pts_short          = "pkt",
         wins_short         = "wygr.",
         laps_short         = "%d okr.",
+        cars_total_fmt     = "%d (%d aut)",
         scheme_cup         = "Domyslny pucharu",
         scheme_classic     = "Klasyczny Re-Volt",
         scheme_extended    = "Rozszerzony (12 aut)",
+        scheme_extended_20 = "Rozszerzony (20 aut)",
         scheme_f1          = "Styl F1",
     },
 }
@@ -597,7 +613,7 @@ function CupParser.parse(cup_id)
                 level_id = lid,
                 name     = lname,
                 folder   = lfold,
-                laps     = clamp(tonumber(info.laps) or 3, 1, 99),
+                laps     = clamp(tonumber(info.laps) or 3, 1, math.max(99, MAX_LAPS_OVERRIDE)),
                 mirrored = mirrored,
                 reversed = reversed,
             }
@@ -622,7 +638,7 @@ function CupParser.parse(cup_id)
                         local k = string.lower(key)
                         if k == "numcars" then
                             local n = tonumber(rest:match("%-?%d+"))
-                            if n and n >= 1 then num_cars = clamp(n, 1, 16) end
+                            if n and n >= 1 then num_cars = clamp(n, 1, MAX_TOTAL_CARS) end
                         elseif k == "points" then
                             local list = parse_int_list(rest)
                             if #list > 0 then points = list end
@@ -679,10 +695,11 @@ local PointSchemes = {}
 
 function PointSchemes.build_list(cup_points)
     local schemes = {
-        { id = "CUP_DEFAULT", name = Locale.t("scheme_cup"),      points = cup_points or { 10, 6, 4, 3, 2, 1 } },
-        { id = "CLASSIC",     name = Locale.t("scheme_classic"),  points = { 10, 6, 4, 3, 2, 1 } },
-        { id = "EXTENDED_12", name = Locale.t("scheme_extended"), points = { 15, 12, 10, 8, 6, 5, 4, 3, 2, 1 } },
-        { id = "F1_STYLE",    name = Locale.t("scheme_f1"),       points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 } },
+        { id = "CUP_DEFAULT", name = Locale.t("scheme_cup"),         points = cup_points or { 10, 6, 4, 3, 2, 1 } },
+        { id = "CLASSIC",     name = Locale.t("scheme_classic"),     points = { 10, 6, 4, 3, 2, 1 } },
+        { id = "EXTENDED_12", name = Locale.t("scheme_extended"),    points = { 15, 12, 10, 8, 6, 5, 4, 3, 2, 1 } },
+        { id = "EXTENDED_20", name = Locale.t("scheme_extended_20"), points = { 25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } },
+        { id = "F1_STYLE",    name = Locale.t("scheme_f1"),          points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 } },
     }
 
     if ml.file_exists(POINT_SCHEMES_REL) then
@@ -884,8 +901,8 @@ local App = {
     -- Pre-Start Settings cursor & options
     prestart_cursor     = 1,
     point_schemes       = {},
-    opt_cpu_count       = 6,    -- 0 .. (16 - player_count)
-    opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..20 = forced
+    opt_cpu_count       = 6,    -- 0 .. (MAX_TOTAL_CARS - player_count)
+    opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..MAX_LAPS_OVERRIDE = forced
     opt_scheme_idx      = 1,
     opt_pickups         = true,
     opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage, 11=Ufo, 12=Trolley
@@ -920,19 +937,23 @@ local App = {
     pause_skip_btn_idx  = -1,
 
     -- Post-race standings animation state
-    input_unlock_time   = 0,
-    last_stage_skipped  = false,
-    standings_rows      = {},   -- animated row objects
-    tally_timer         = 0,
-    fade_timer          = 0,
-    fade_source         = nil, -- "prestart" | "resume" | "standings"
+    input_unlock_time       = 0,
+    last_stage_skipped      = false,
+    standings_rows          = {},   -- animated row objects
+    standings_scroll_row    = 0,    -- 0-based top visible row for >16-car scrollable standings
+    standings_scroll_visual = 0,    -- smoothed pixel offset
+    tally_timer             = 0,
+    fade_timer              = 0,
+    fade_source             = nil, -- "prestart" | "resume" | "standings"
 
     -- Podium animation state
-    podium_is_3d        = false,
-    podium_sorted       = {},
-    podium_cids         = {},   -- { [1]=cid1st, [2]=cid2nd, [3]=cid3rd }
-    podium_yaw          = 0,
-    podium_cam          = nil,  -- { x, y, z, yaw, pitch, roll }
+    podium_is_3d            = false,
+    podium_sorted           = {},
+    podium_cids             = {},   -- { [1]=cid1st, [2]=cid2nd, [3]=cid3rd }
+    podium_yaw              = 0,
+    podium_cam              = nil,  -- { x, y, z, yaw, pitch, roll }
+    podium_scroll_row       = 0,    -- 0-based top visible 2-col row for >16-car scrollable podium
+    podium_scroll_visual    = 0,    -- smoothed pixel offset
 
     -- Pending resume save cache
     pending_save        = nil,
@@ -1199,7 +1220,7 @@ function RosterManager.build()
         }
     end
 
-    local cpu_count = clamp(App.opt_cpu_count or 0, 0, 16 - App.player_count)
+    local cpu_count = clamp(App.opt_cpu_count or 0, 0, MAX_TOTAL_CARS - App.player_count)
     if cpu_count > 0 and total_models > 0 then
         local catalog      = ensure_car_catalog_scanned()
         local allow_custom = App.opt_allow_custom == true
@@ -1352,43 +1373,264 @@ function RosterManager.build()
     App.roster = roster
 end
 
+function RosterManager.spawn_extended_cars()
+    local target_total = math.min(#App.roster, MAX_TOTAL_CARS)
+    if target_total <= MAX_NATIVE_CARS then
+        return nil
+    end
+
+    local native_count = ml.get_car_count() or 0
+    if native_count <= 0 then
+        return nil
+    end
+
+    -- Snapshot RVGL's native starting grid before moving or spawning any cars
+    local native_cars = {}
+    for cid = 0, native_count - 1 do
+        local x, y, z = ml.get_car_pos(cid)
+        local yaw, pitch, roll = ml.get_car_angles(cid)
+        local rank = (ml.get_car_ranking_position and ml.get_car_ranking_position(cid)) or (cid + 1)
+        if x and yaw then
+            native_cars[#native_cars + 1] = {
+                cid   = cid,
+                rank  = rank,
+                x = x, y = y, z = z,
+                yaw = yaw, pitch = pitch, roll = roll,
+            }
+        end
+    end
+    if #native_cars == 0 then
+        return nil
+    end
+
+    table.sort(native_cars, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.cid < b.cid
+    end)
+
+    -- Derive track-aligned backward & lateral vectors (plus elevation slope) from RVGL's real native grid
+    local sample_n = math.min(4, #native_cars)
+    local front_cx, front_cy, front_cz = 0, 0, 0
+    local back_cx, back_cy, back_cz    = 0, 0, 0
+    for i = 1, sample_n do
+        local fc = native_cars[i]
+        local bc = native_cars[#native_cars - sample_n + i]
+        front_cx = front_cx + fc.x
+        front_cy = front_cy + fc.y
+        front_cz = front_cz + fc.z
+        back_cx  = back_cx  + bc.x
+        back_cy  = back_cy  + bc.y
+        back_cz  = back_cz  + bc.z
+    end
+    front_cx, front_cy, front_cz = front_cx / sample_n, front_cy / sample_n, front_cz / sample_n
+    back_cx,  back_cy,  back_cz  = back_cx  / sample_n, back_cy  / sample_n, back_cz  / sample_n
+
+    local ref_yaw   = native_cars[1].yaw   or 0
+    local ref_pitch = native_cars[1].pitch or 0
+    local ref_roll  = native_cars[1].roll  or 0
+
+    local bx = back_cx - front_cx
+    local by = back_cy - front_cy
+    local bz = back_cz - front_cz
+    local horiz_len = math.sqrt(bx * bx + bz * bz)
+
+    local back_ux, back_uz, slope_y
+    if horiz_len > 1.0 then
+        back_ux = bx / horiz_len
+        back_uz = bz / horiz_len
+        slope_y = clamp(by / horiz_len, -0.35, 0.35)
+    else
+        back_ux = -math.sin(ref_yaw)
+        back_uz = -math.cos(ref_yaw)
+        slope_y = 0
+    end
+    local right_ux = -back_uz
+    local right_uz = back_ux
+
+    -- Project native cars into local (backward, lateral) frame to find pole line, centerline, and width
+    local min_back, max_back = math.huge, -math.huge
+    local min_lat,  max_lat  = math.huge, -math.huge
+    local proj_list = {}
+    for _, c in ipairs(native_cars) do
+        local dx = c.x - front_cx
+        local dz = c.z - front_cz
+        local pb = dx * back_ux  + dz * back_uz
+        local pl = dx * right_ux + dz * right_uz
+        proj_list[#proj_list + 1] = { pb = pb, pl = pl, y = c.y }
+        if pb < min_back then min_back = pb end
+        if pb > max_back then max_back = pb end
+        if pl < min_lat  then min_lat  = pl end
+        if pl > max_lat  then max_lat  = pl end
+    end
+
+    local pole_y_sum, pole_y_cnt = 0, 0
+    for _, p in ipairs(proj_list) do
+        if p.pb <= min_back + 60 then
+            pole_y_sum = pole_y_sum + p.y
+            pole_y_cnt = pole_y_cnt + 1
+        end
+    end
+    local pole_y = (pole_y_cnt > 0) and (pole_y_sum / pole_y_cnt) or native_cars[1].y
+
+    local center_lat   = (min_lat + max_lat) / 2
+    local native_width = max_lat - min_lat
+    local native_depth = max_back - min_back
+
+    -- Adaptive column count: 4 columns for 17..24 cars, 5 columns for 25..30 cars
+    local cols = (target_total <= 24) and 4 or 5
+    local rows = math.ceil(target_total / cols)
+
+    local col_spacing = (cols > 1 and native_width > 10)
+        and clamp(native_width / (cols - 1), 125, 175)
+        or 150
+    local row_spacing = (rows > 1 and native_depth > 10)
+        and clamp(native_depth / (rows - 1), 145, 200)
+        or 150
+
+    local origin_x = front_cx + back_ux * min_back + right_ux * center_lat
+    local origin_z = front_cz + back_uz * min_back + right_uz * center_lat
+    local origin_y = pole_y
+
+    -- Build ordered track-aligned grid slots (1 = pole, target_total = back)
+    local extended_slots = {}
+    for slot_idx = 1, target_total do
+        local idx         = slot_idx - 1
+        local row         = math.floor(idx / cols)
+        local col         = idx % cols
+        local cars_in_row = math.min(cols, target_total - row * cols)
+        local lat_off     = (col - (cars_in_row - 1) / 2) * col_spacing
+        local back_off    = row * row_spacing
+        extended_slots[slot_idx] = {
+            x     = origin_x + back_ux * back_off + right_ux * lat_off,
+            y     = origin_y + slope_y * back_off,
+            z     = origin_z + back_uz * back_off + right_uz * lat_off,
+            yaw   = ref_yaw,
+            pitch = ref_pitch,
+            roll  = ref_roll,
+        }
+    end
+
+    -- Reset car_id mapping for native entries (1..native_count)
+    for i = 1, math.min(native_count, target_total) do
+        App.roster[i].car_id = i - 1
+    end
+
+    -- Dynamically spawn remaining roster cars (native_count+1 .. target_total)
+    local spawned = 0
+    for i = native_count + 1, target_total do
+        local entry = App.roster[i]
+        local s = extended_slots[i] or extended_slots[#extended_slots]
+        if ml.spawn_car and (ml.get_car_count() or 0) < MAX_TOTAL_CARS then
+            local new_cid = ml.spawn_car(entry.model_id, entry.skin_id or 0, s.x, s.y, s.z)
+            if new_cid ~= nil then
+                entry.car_id = new_cid
+                ml.set_car_angles(new_cid, s.yaw, s.pitch, s.roll)
+                ml.set_car_controller(new_cid, 5)
+                spawned = spawned + 1
+            else
+                entry.car_id = nil
+                log_info(string.format("WARNING: ml.spawn_car returned nil for roster slot %d ('%s', model=%d)",
+                    i, tostring(entry.name), tostring(entry.model_id)))
+            end
+        else
+            entry.car_id = nil
+            log_info(string.format("WARNING: Cannot spawn roster slot %d ('%s') - car cap or missing API",
+                i, tostring(entry.name)))
+        end
+    end
+
+    log_info(string.format(
+        "Extended grid ready: target=%d (native=%d, spawned=%d), layout=%dx%d, spacing=(col=%.0f, row=%.0f), slope_y=%.3f",
+        target_total, native_count, spawned, cols, rows, col_spacing, row_spacing, slope_y))
+    return extended_slots
+end
+
 function RosterManager.enforce_in_race()
     local car_count = ml.get_car_count() or 0
-    local n = math.min(car_count, #App.roster)
-    for i = 1, n do
+    for i = 1, #App.roster do
         local entry = App.roster[i]
         local cid   = entry.car_id
-        local cur_model = ml.get_car_model(cid)
-        local cur_skin  = ml.get_car_skin(cid)
-        local need_refresh = false
+        if cid ~= nil and cid >= 0 and cid < car_count then
+            local cur_model = ml.get_car_model(cid)
+            local cur_skin  = ml.get_car_skin(cid)
+            local need_refresh = false
 
-        if cur_model ~= entry.model_id then
-            ml.set_car_model(cid, entry.model_id)
-            need_refresh = true
-        end
-        if entry.skin_id ~= nil and cur_skin ~= entry.skin_id then
-            ml.set_car_skin(cid, entry.skin_id)
-            need_refresh = true
-        end
-        if need_refresh then
-            ml.refresh_car(cid)
-        end
-        if entry.is_human and entry.player_id >= 1 and entry.player_id <= 4 then
-            ml.set_player_name(entry.player_id, entry.name)
-            if ml.get_car_controller then
-                local ctrl = ml.get_car_controller(cid)
-                if ctrl ~= entry.player_id then
-                    log_info(string.format("WARNING: Human slot P%d ('%s') car_id=%d has controller=%s (expected %d)",
-                        entry.player_id, entry.name, cid, tostring(ctrl), entry.player_id))
+            if cur_model ~= entry.model_id then
+                ml.set_car_model(cid, entry.model_id)
+                need_refresh = true
+            end
+            if entry.skin_id ~= nil and cur_skin ~= entry.skin_id then
+                ml.set_car_skin(cid, entry.skin_id)
+                need_refresh = true
+            end
+            if need_refresh then
+                ml.refresh_car(cid)
+            end
+            if entry.is_human and entry.player_id >= 1 and entry.player_id <= 4 then
+                ml.set_player_name(entry.player_id, entry.name)
+                if ml.get_car_controller then
+                    local ctrl = ml.get_car_controller(cid)
+                    if ctrl ~= entry.player_id then
+                        log_info(string.format("WARNING: Human slot P%d ('%s') car_id=%d has controller=%s (expected %d)",
+                            entry.player_id, entry.name, cid, tostring(ctrl), entry.player_id))
+                    end
                 end
             end
         end
     end
 end
 
-function RosterManager.apply_reverse_grid()
-    if App.stage_index <= 1 then return end
+function RosterManager.apply_starting_grid(extended_slots)
     local car_count = ml.get_car_count() or 0
+    if car_count < 2 then return end
+
+    if extended_slots and #extended_slots > 0 then
+        -- 17..30 cars: arrange onto our track-aligned adaptive grid
+        local ordered_entries = {}
+        if App.stage_index <= 1 then
+            -- Stage 1: CPUs ahead, human players at the back of the full 17..30 grid
+            for _, entry in ipairs(App.roster) do
+                if not entry.is_human and entry.car_id ~= nil and entry.car_id < car_count then
+                    ordered_entries[#ordered_entries + 1] = entry
+                end
+            end
+            for _, entry in ipairs(App.roster) do
+                if entry.is_human and entry.car_id ~= nil and entry.car_id < car_count then
+                    ordered_entries[#ordered_entries + 1] = entry
+                end
+            end
+        else
+            -- Stage 2+: Reverse Championship Standings across all 17..30 slots
+            local standings = RosterManager.sort_standings_copy(App.roster)
+            for i = #standings, 1, -1 do
+                local entry = standings[i]
+                if entry.car_id ~= nil and entry.car_id < car_count then
+                    ordered_entries[#ordered_entries + 1] = entry
+                end
+            end
+        end
+
+        local n = math.min(#ordered_entries, #extended_slots)
+        for slot_idx = 1, n do
+            local entry = ordered_entries[slot_idx]
+            local slot  = extended_slots[slot_idx]
+            ml.set_car_pos(entry.car_id, slot.x, slot.y, slot.z)
+            ml.set_car_angles(entry.car_id, slot.yaw, slot.pitch, slot.roll)
+        end
+
+        if App.stage_index <= 1 then
+            log_info(string.format("Applied Stage 1 Extended Grid (%d cars, humans at back slots %d..%d)",
+                n, math.max(1, n - App.player_count + 1), n))
+        else
+            local leader = ordered_entries[n]
+            log_info(string.format("Applied Extended Reverse Championship Grid for Stage %d (%d cars, Leader '%s' -> slot %d)",
+                App.stage_index, n, leader and leader.name or "?", n))
+        end
+        return
+    end
+
+    -- Native <= 16 cars: leave Stage 1 untouched; apply Reverse Championship Grid on Stage 2+
+    if App.stage_index <= 1 then return end
     local n = math.min(car_count, #App.roster)
     if n < 2 then return end
 
@@ -1424,7 +1666,7 @@ function RosterManager.apply_reverse_grid()
     for slot_idx = 1, n do
         local entry = reverse_order[slot_idx]
         local slot  = grid_slots[slot_idx]
-        if entry and slot then
+        if entry and slot and entry.car_id ~= nil then
             ml.set_car_pos(entry.car_id, slot.x, slot.y, slot.z)
             ml.set_car_angles(entry.car_id, slot.yaw, slot.pitch, slot.roll)
         end
@@ -1482,7 +1724,7 @@ function Persistence.save()
 
     for _, r in ipairs(App.roster) do
         lines[#lines + 1] = string.format("roster=%d|%d|%s|%d|%s|%d|%d|%d|%d|%d|%d",
-            r.slot, r.car_id, tostring(r.is_human == true), r.player_id,
+            r.slot, r.car_id or (r.slot - 1), tostring(r.is_human == true), r.player_id,
             esc_field(r.name), r.model_id, r.skin_id or 0,
             r.points, r.wins, r.best_place, r.last_place)
     end
@@ -1522,7 +1764,7 @@ function Persistence.load()
             if lid and lid >= 0 and ml.get_level_name(lid) then
                 stages[#stages + 1] = {
                     level_id = lid,
-                    laps     = clamp(tonumber(p[2]) or 3, 1, 99),
+                    laps     = clamp(tonumber(p[2]) or 3, 1, math.max(99, MAX_LAPS_OVERRIDE)),
                     mirrored = (p[3] == "true"),
                     reversed = (p[4] == "true"),
                     folder   = p[5] or (ml.get_level_folder(lid) or ""),
@@ -1625,9 +1867,10 @@ local function start_current_stage()
     SettingsBackup.set_standings_override(false)
     SettingsBackup.set_track_sfx_muted(false)
 
-    local total_cars = #App.roster
-    local cpu_count  = math.max(0, total_cars - App.player_count)
-    local laps       = (App.opt_laps_override and App.opt_laps_override > 0) and App.opt_laps_override or stage.laps
+    local total_cars  = math.min(#App.roster, MAX_TOTAL_CARS)
+    local native_cars = clamp(total_cars, 1, MAX_NATIVE_CARS)
+    local cpu_count   = math.max(0, total_cars - App.player_count)
+    local laps        = (App.opt_laps_override and App.opt_laps_override > 0) and App.opt_laps_override or stage.laps
 
     App.race_laps         = laps
     App.race_processed    = false
@@ -1643,16 +1886,16 @@ local function start_current_stage()
     App.fade_source       = nil
     App.state             = "LOADING_RACE"
 
-    -- Apply persistent RVGL settings so Pause -> Restart preserves identical rules
+    -- Apply persistent RVGL settings (native cap 1..16) so Pause -> Restart preserves identical rules
     ml.set_settings_laps(laps)
-    ml.set_settings_cars(total_cars)
+    ml.set_settings_cars(native_cars)
     ml.enable_settings_pickups(App.opt_pickups == true)
     ml.enable_settings_multiplayer_cpu(cpu_count > 0)
     ml.set_race_difficulty(App.difficulty)
 
     local in_race = (ml.is_in_race() == true)
     local model_list = {}
-    for i = 1, total_cars do
+    for i = 1, native_cars do
         local entry = App.roster[i]
         model_list[i] = entry.model_id
         if entry.is_human and entry.player_id >= 1 and entry.player_id <= 4 then
@@ -1665,15 +1908,15 @@ local function start_current_stage()
     end
 
     Persistence.save()
-    log_info(string.format("Starting Stage %d/%d: %s (level_id=%d, laps=%d, cars=%d, pickups=%s)",
-        App.stage_index, #App.stages, stage.name, stage.level_id, laps, total_cars, tostring(App.opt_pickups)))
+    log_info(string.format("Starting Stage %d/%d: %s (level_id=%d, laps=%d, cars=%d, native=%d, pickups=%s)",
+        App.stage_index, #App.stages, stage.name, stage.level_id, laps, total_cars, native_cars, tostring(App.opt_pickups)))
 
     ml.start_race({
         level_id          = stage.level_id,
         game_mode         = 15,
         difficulty        = App.difficulty,
         laps              = laps,
-        cars              = total_cars,
+        cars              = native_cars,
         pickups           = (App.opt_pickups == true),
         car_model_id_list = model_list,
     })
@@ -1690,10 +1933,11 @@ end
 
 local function poll_newly_finished_cars()
     if App.race_processed then return end
+    local live_car_count = ml.get_car_count() or 0
     local newly = {}
     for _, entry in ipairs(App.roster) do
         local cid = entry.car_id
-        if App.race_finish_times[cid] == nil then
+        if cid ~= nil and cid >= 0 and cid < live_car_count and App.race_finish_times[cid] == nil then
             local lap = ml.get_car_lap(cid) or 0
             if lap > App.race_laps then
                 newly[#newly + 1] = {
@@ -1712,6 +1956,24 @@ local function poll_newly_finished_cars()
             record_car_finish(item.cid, "poll")
         end
     end
+end
+
+local function are_all_roster_cars_finished()
+    local live_car_count = ml.get_car_count() or 0
+    local checked = 0
+    for _, entry in ipairs(App.roster) do
+        local cid = entry.car_id
+        if cid ~= nil and cid >= 0 and cid < live_car_count then
+            checked = checked + 1
+            if App.race_finish_times[cid] == nil then
+                local lap = ml.get_car_lap(cid) or 0
+                if lap <= App.race_laps then
+                    return false
+                end
+            end
+        end
+    end
+    return checked > 0
 end
 
 local function compute_standings_rows_and_open_pre_tally(was_skipped)
@@ -1749,11 +2011,12 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
 
         for _, entry in ipairs(App.roster) do
             local cid = entry.car_id
-            local cur_lap   = ml.get_car_lap(cid) or 0
-            local live_rank = (ml.get_car_ranking_position and ml.get_car_ranking_position(cid)) or 99
-            local ftime     = App.race_finish_times[cid]
-            local fseq      = App.race_finish_order[cid]
-            local frank     = App.race_finish_ranks[cid]
+            local has_live_car = (cid ~= nil and cid >= 0 and cid < live_car_count)
+            local cur_lap   = has_live_car and (ml.get_car_lap(cid) or 0) or 0
+            local live_rank = (has_live_car and ml.get_car_ranking_position and ml.get_car_ranking_position(cid)) or 99
+            local ftime     = has_live_car and App.race_finish_times[cid] or nil
+            local fseq      = has_live_car and App.race_finish_order[cid] or nil
+            local frank     = has_live_car and App.race_finish_ranks[cid] or nil
 
             if ftime ~= nil or cur_lap > App.race_laps then
                 finished_list[#finished_list + 1] = {
@@ -1768,15 +2031,15 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
                 }
             else
                 local completed_laps = math.max(0, cur_lap - 1)
-                local vz = ml.get_car_track_zone(cid, true)
-                if not vz or vz < 0 then vz = App.race_last_zone[cid] or 0 end
+                local vz = has_live_car and ml.get_car_track_zone(cid, true) or 0
+                if not vz or vz < 0 then vz = (has_live_car and App.race_last_zone[cid]) or 0 end
                 local max_z = math.max(1, App.race_max_zone, vz)
                 local frac = (completed_laps + (vz / max_z)) / math.max(1, App.race_laps)
                 frac = clamp(frac, 0.05, 0.99)
                 local est_time = (now_race_time > 0) and (now_race_time / frac) or 0
                 unfinished_list[#unfinished_list + 1] = {
                     entry     = entry,
-                    cid       = cid,
+                    cid       = cid or -1,
                     live_rank = live_rank,
                     progress  = completed_laps + (vz / max_z),
                     lap       = cur_lap,
@@ -1825,7 +2088,7 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
             awarded_by_slot[slot]   = App.active_points[final_rank] or 0
             if used_time > last_time then last_time = used_time end
 
-            local ctrl = ml.get_car_controller and ml.get_car_controller(item.cid) or -1
+            local ctrl = (item.cid ~= nil and item.cid >= 0 and ml.get_car_controller) and ml.get_car_controller(item.cid) or -1
             log_info(string.format("  Finish #%2d: %-18s (cid=%2d ctrl=%d lap=%d src=%-6s seq=%2d cap=%.3f lb=%s used=%.3f frk=%2d lrk=%2d)",
                 final_rank, item.entry.name, item.cid, ctrl, item.lap, item.src, item.seq,
                 item.cap_time, lb_time and string.format("%.3f", lb_time) or "nil", used_time,
@@ -1843,7 +2106,7 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
             est_by_slot[slot]       = true
             awarded_by_slot[slot]   = App.active_points[final_rank] or 0
 
-            local ctrl = ml.get_car_controller and ml.get_car_controller(item.cid) or -1
+            local ctrl = (item.cid ~= nil and item.cid >= 0 and ml.get_car_controller) and ml.get_car_controller(item.cid) or -1
             log_info(string.format("  Finish #%2d: %-18s (cid=%2d ctrl=%d lap=%d UNFINISHED est=%.3f lrk=%2d prog=%.2f)",
                 final_rank, item.entry.name, item.cid, ctrl, item.lap, t, item.live_rank, item.progress))
         end
@@ -1857,7 +2120,9 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
     end
 
     -- Build animated standings rows starting in previous standings order
-    App.standings_rows = {}
+    App.standings_rows          = {}
+    App.standings_scroll_row    = 0
+    App.standings_scroll_visual = 0
     for idx, entry in ipairs(prev_sorted) do
         local slot = entry.slot
         local rrank = race_rank_by_slot[slot]
@@ -1950,12 +2215,14 @@ function Podium.begin()
     SettingsBackup.restore_game_settings(true)
     ml.enable_frontend_screensaver(false)
 
-    App.podium_sorted     = RosterManager.sort_standings_copy(App.roster)
-    App.podium_is_3d      = false
-    App.podium_cids       = {}
-    App.podium_cam        = nil
-    App.podium_yaw        = 0
-    App.state             = "PODIUM_CEREMONY"
+    App.podium_sorted        = RosterManager.sort_standings_copy(App.roster)
+    App.podium_is_3d         = false
+    App.podium_cids          = {}
+    App.podium_cam           = nil
+    App.podium_yaw           = 0
+    App.podium_scroll_row    = 0
+    App.podium_scroll_visual = 0
+    App.state                = "PODIUM_CEREMONY"
     App.input_unlock_time = ml.time_now() + DEBOUNCE_SECONDS
 
     if ml.get_gui() ~= -1 then
@@ -2198,7 +2465,7 @@ function MenuFlow.open_prestart_from_gui6()
 
     -- Pre-fill Pre-Start Settings with Cup defaults
     local cup = App.cup_data
-    local default_total = clamp(cup and cup.num_cars or 8, App.player_count, 16)
+    local default_total = clamp(cup and cup.num_cars or 8, App.player_count, MAX_TOTAL_CARS)
     App.opt_cpu_count     = math.max(0, default_total - App.player_count)
     App.opt_laps_override = 0
     App.opt_pickups       = (cup and cup.pickups ~= false)
@@ -2649,10 +2916,13 @@ function UI.draw_prestart_settings()
     local ry = top_y + 26
     draw_ui_text(rx, ry, Locale.ts("settings_header"), 255, 215, 70, 255, 0.88)
 
-    local cup_def_cpus = math.max(0, clamp(cup.num_cars or 8, App.player_count, 16) - App.player_count)
+    local cup_def_cpus = math.max(0, clamp(cup.num_cars or 8, App.player_count, MAX_TOTAL_CARS) - App.player_count)
+    local total_selected_cars = App.player_count + App.opt_cpu_count
     local cpu_val = tostring(App.opt_cpu_count)
     if App.opt_cpu_count == cup_def_cpus then
         cpu_val = cpu_val .. " (" .. Locale.t("val_cup_default") .. ")"
+    elseif total_selected_cars > MAX_NATIVE_CARS then
+        cpu_val = Locale.t("cars_total_fmt", App.opt_cpu_count, total_selected_cars)
     end
 
     local laps_val = (App.opt_laps_override == 0)
@@ -2760,11 +3030,7 @@ function UI.draw_waiting_for_confirm_prompt()
     end
 end
 
-function UI.draw_post_race_standings(dt)
-    if not ensure_gui_utility() then return end
-    local sw, sh = ml.get_screen_size()
-    local tr, tg, tb = get_theme_rgb()
-
+local function get_standings_layout(sh)
     local n = #App.standings_rows
     local row_h, box_sz, font_sc
     if n <= 8 then
@@ -2774,13 +3040,112 @@ function UI.draw_post_race_standings(dt)
     else
         row_h, box_sz, font_sc = 40, 32, 0.62
     end
-
-    local win_w = math.min(1260, sw - 120)
     local header_h = 148
-    local footer_h = 74
-    local win_h = math.min(sh - 80, header_h + (n * row_h) + footer_h + 24)
-    local wx = (sw - win_w) / 2
-    local wy = (sh - win_h) / 2
+    local max_win_h = sh - 80
+    local fits_without_scroll = (header_h + (n * row_h) + 74 + 24) <= max_win_h
+    local footer_h = fits_without_scroll and 74 or 100
+    local max_list_h = max_win_h - header_h - footer_h - 12
+    local visible_rows = math.max(1, math.floor(max_list_h / row_h))
+    if visible_rows >= n then
+        visible_rows = n
+    end
+    local max_scroll = math.max(0, n - visible_rows)
+    local viewport_h = visible_rows * row_h
+    local win_h = fits_without_scroll
+        and math.min(max_win_h, header_h + (n * row_h) + footer_h + 24)
+        or (header_h + viewport_h + footer_h + 16)
+    return {
+        n            = n,
+        row_h        = row_h,
+        box_sz       = box_sz,
+        font_sc      = font_sc,
+        header_h     = header_h,
+        footer_h     = footer_h,
+        visible_rows = visible_rows,
+        max_scroll   = max_scroll,
+        viewport_h   = viewport_h,
+        win_h        = win_h,
+    }
+end
+
+local function get_podium_layout()
+    local n = #(App.podium_sorted or {})
+    local panel_h = 460
+    local top_pad = 22
+    local footer_h = 66
+    local list_h = panel_h - top_pad - footer_h
+    if n <= MAX_NATIVE_CARS then
+        local two_col = (n > 8)
+        local col_count = two_col and 2 or 1
+        local rows_per_col = math.ceil(n / col_count)
+        local row_h = math.min(44, math.floor((panel_h - 90) / math.max(1, rows_per_col)))
+        return {
+            n            = n,
+            panel_h      = panel_h,
+            top_pad      = top_pad,
+            list_h       = panel_h - 90,
+            scrollable   = false,
+            col_count    = col_count,
+            rows_total   = rows_per_col,
+            visible_rows = rows_per_col,
+            max_scroll   = 0,
+            row_h        = row_h,
+            box_sz       = math.min(34, row_h - 6),
+            font_sc      = two_col and 0.60 or 0.70,
+        }
+    end
+    local row_h = 44
+    local visible_rows = math.max(1, math.floor(list_h / row_h))
+    local rows_total = math.ceil(n / 2)
+    local max_scroll = math.max(0, rows_total - visible_rows)
+    return {
+        n            = n,
+        panel_h      = panel_h,
+        top_pad      = top_pad,
+        list_h       = visible_rows * row_h,
+        scrollable   = true,
+        col_count    = 2,
+        rows_total   = rows_total,
+        visible_rows = visible_rows,
+        max_scroll   = max_scroll,
+        row_h        = row_h,
+        box_sz       = 34,
+        font_sc      = 0.60,
+    }
+end
+
+local function draw_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_ratio, tr, tg, tb)
+    if max_scroll_px <= 0 then return end
+    ml.draw_rect(x, y, w, h, 24, 28, 42, 180)
+    local thumb_h = math.max(28, math.floor(h * clamp(visible_ratio, 0.1, 1.0)))
+    local frac = clamp(scroll_px / max_scroll_px, 0, 1)
+    local thumb_y = y + math.floor((h - thumb_h) * frac)
+    ml.draw_rect(x, thumb_y, w, thumb_h, tr, tg, tb, 230)
+end
+
+function UI.draw_post_race_standings(dt)
+    if not ensure_gui_utility() then return end
+    local sw, sh = ml.get_screen_size()
+    local tr, tg, tb = get_theme_rgb()
+
+    local lay     = get_standings_layout(sh)
+    local n       = lay.n
+    local row_h   = lay.row_h
+    local box_sz  = lay.box_sz
+    local font_sc = lay.font_sc
+    local win_w   = math.min(1260, sw - 120)
+    local win_h   = lay.win_h
+    local wx      = (sw - win_w) / 2
+    local wy      = (sh - win_h) / 2
+    local scrollable = (lay.max_scroll > 0)
+
+    App.standings_scroll_row = clamp(App.standings_scroll_row or 0, 0, lay.max_scroll)
+    local target_scroll_px = App.standings_scroll_row * row_h
+    local lerp_rate = math.min(1.0, (dt or 0.016) * 12.0)
+    App.standings_scroll_visual = (App.standings_scroll_visual or 0) + (target_scroll_px - (App.standings_scroll_visual or 0)) * lerp_rate
+    if math.abs(target_scroll_px - App.standings_scroll_visual) < 0.5 then
+        App.standings_scroll_visual = target_scroll_px
+    end
 
     -- Full-screen dim backdrop so background cars never distract while results are locked
     ml.draw_rect(0, 0, sw, sh, 6, 8, 14, 175)
@@ -2808,7 +3173,7 @@ function UI.draw_post_race_standings(dt)
     local col_race  = wx + math.floor(win_w * 0.54)
     local col_time  = wx + math.floor(win_w * 0.62)
     local col_pts   = wx + math.floor(win_w * 0.80)
-    local col_add   = wx + math.floor(win_w * 0.89)
+    local col_add   = wx + math.floor(win_w * 0.885)
     local hdr_y     = wy + 106
 
     draw_ui_text(col_pos,  hdr_y, Locale.ts("col_pos"),   160, 200, 255, 255, 0.62)
@@ -2818,65 +3183,89 @@ function UI.draw_post_race_standings(dt)
     draw_ui_text(col_pts,  hdr_y, Locale.ts("col_pts"),   160, 200, 255, 255, 0.62)
     draw_ui_text(col_add,  hdr_y, Locale.ts("col_add"),   160, 200, 255, 255, 0.62)
 
-    -- Rows (smooth visual_slot interpolation)
-    local list_top = wy + header_h
-    local lerp_rate = math.min(1.0, (dt or 0.016) * 12.0)
+    -- Rows (smooth visual_slot interpolation inside clipped viewport when scrollable)
+    local list_top   = wy + lay.header_h
+    local viewport_h = lay.viewport_h
+    local row_bg_w   = scrollable and (win_w - 54) or (win_w - 40)
+
+    if scrollable and ml.set_clip_rect then
+        ml.set_clip_rect(wx + 16, list_top, win_w - 36, viewport_h)
+    end
 
     for _, row in ipairs(App.standings_rows) do
         row.visual_slot = row.visual_slot + (row.cur_rank - row.visual_slot) * lerp_rate
-        local ry = list_top + (row.visual_slot - 1) * row_h
-        local entry = row.entry
+        local ry = list_top + (row.visual_slot - 1) * row_h - (scrollable and App.standings_scroll_visual or 0)
 
-        -- Row background highlight for humans
-        if entry.is_human then
-            local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
-            ml.draw_rect(wx + 20, ry + 2, win_w - 40, row_h - 4, pc[1], pc[2], pc[3], 55)
-        else
-            ml.draw_rect(wx + 20, ry + 2, win_w - 40, row_h - 4, 30, 36, 52, 95)
-        end
+        if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4) then
+            local entry = row.entry
 
-        local text_y = ry + (row_h - 24) / 2
-        local rc = get_standing_rank_color(row.cur_rank)
-        local delta = row.prev_rank - row.cur_rank
-        local pos_str = rc.hex .. tostring(row.cur_rank)
-        if delta > 0 then
-            pos_str = pos_str .. " {55FF77}+" .. tostring(delta) .. "{FFFFFF}"
-        elseif delta < 0 then
-            pos_str = pos_str .. " {FF6666}" .. tostring(delta) .. "{FFFFFF}"
-        end
+            -- Row background highlight for humans
+            if entry.is_human then
+                local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
+                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 55)
+            else
+                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, 30, 36, 52, 95)
+            end
 
-        draw_ui_text(col_pos, text_y, pos_str, 255, 255, 255, 255, font_sc)
-        draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
+            local text_y = ry + (row_h - 24) / 2
+            local rc = get_standing_rank_color(row.cur_rank)
+            local delta = row.prev_rank - row.cur_rank
+            local pos_str = rc.hex .. tostring(row.cur_rank)
+            if delta > 0 then
+                pos_str = pos_str .. " {55FF77}+" .. tostring(delta) .. "{FFFFFF}"
+            elseif delta < 0 then
+                pos_str = pos_str .. " {FF6666}" .. tostring(delta) .. "{FFFFFF}"
+            end
 
-        local name_str
-        if entry.is_human then
-            local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
-            name_str = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
-        else
-            name_str = rc.hex .. entry.name
-        end
-        draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
+            draw_ui_text(col_pos, text_y, pos_str, 255, 255, 255, 255, font_sc)
+            draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
 
-        local rrank_str = row.race_rank and ("#" .. tostring(row.race_rank)) or "--"
-        draw_ui_text(col_race, text_y, rrank_str, 220, 220, 220, 255, font_sc)
+            local name_str
+            if entry.is_human then
+                local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
+                name_str = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+            else
+                name_str = rc.hex .. entry.name
+            end
+            draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
 
-        local time_str = row.finish_time and format_time(row.finish_time, row.is_estimated) or "--:--.---"
-        local tc_r, tc_g, tc_b = row.is_estimated and 210 or 235, row.is_estimated and 195 or 235, row.is_estimated and 140 or 235
-        draw_ui_text(col_time, text_y, time_str, tc_r, tc_g, tc_b, 255, font_sc * 0.92)
+            local rrank_str = row.race_rank and ("#" .. tostring(row.race_rank)) or "--"
+            draw_ui_text(col_race, text_y, rrank_str, 220, 220, 220, 255, font_sc)
 
-        draw_ui_text(col_pts, text_y, tostring(row.display_points), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+            local time_str = row.finish_time and format_time(row.finish_time, row.is_estimated) or "--:--.---"
+            local tc_r, tc_g, tc_b = row.is_estimated and 210 or 235, row.is_estimated and 195 or 235, row.is_estimated and 140 or 235
+            draw_ui_text(col_time, text_y, time_str, tc_r, tc_g, tc_b, 255, font_sc * 0.92)
 
-        if row.pending_points > 0 then
-            draw_ui_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
-        elseif (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE") and row.awarded_points > 0 then
-            draw_ui_text(col_add, text_y, "(+" .. tostring(row.awarded_points) .. ")", 150, 210, 160, 255, font_sc * 0.88)
-        else
-            draw_ui_text(col_add, text_y, "+0", 140, 140, 150, 255, font_sc * 0.88)
+            draw_ui_text(col_pts, text_y, tostring(row.display_points), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+
+            if row.pending_points > 0 then
+                draw_ui_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
+            elseif (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE") and row.awarded_points > 0 then
+                draw_ui_text(col_add, text_y, "(+" .. tostring(row.awarded_points) .. ")", 150, 210, 160, 255, font_sc * 0.88)
+            else
+                draw_ui_text(col_add, text_y, "+0", 140, 140, 150, 255, font_sc * 0.88)
+            end
         end
     end
 
+    if scrollable and ml.clear_clip_rect then
+        ml.clear_clip_rect()
+    end
+
+    if scrollable then
+        draw_scrollbar(
+            wx + win_w - 24, list_top + 2, 7, viewport_h - 4,
+            App.standings_scroll_visual, lay.max_scroll * row_h,
+            lay.visible_rows / math.max(1, n),
+            230, 194, 0
+        )
+        local first_vis = App.standings_scroll_row + 1
+        local last_vis  = math.min(n, App.standings_scroll_row + lay.visible_rows)
+        draw_centered_sprite_text(sw / 2, wy + win_h - 84, Locale.t("scroll_hint", first_vis, last_vis, n), 175, 215, 255, 255, 0.58)
+    end
+
     -- Footer prompt
-    local foot_y = wy + win_h - 52
+    local foot_y = wy + win_h - 50
     local prompt
     if App.state == "POST_RACE_PRE_TALLY" then
         prompt = Locale.t("prompt_award")
@@ -2893,7 +3282,7 @@ function UI.draw_post_race_standings(dt)
     draw_centered_sprite_text(sw / 2, foot_y, prompt, 255, 225, 85, 255, 0.74)
 end
 
-function UI.draw_podium_overlay()
+function UI.draw_podium_overlay(dt)
     if not ensure_gui_utility() then return end
     local sw, sh = ml.get_screen_size()
     local tr, tg, tb = get_theme_rgb()
@@ -2935,56 +3324,100 @@ function UI.draw_podium_overlay()
     end
 
     -- Full Final Standings Overlay (lower ~44% of screen so 3D podium stays unobstructed)
+    local lay     = get_podium_layout()
     local panel_w = math.min(1340, sw - 100)
-    local panel_h = 460
+    local panel_h = lay.panel_h
     local panel_x = (sw - panel_w) / 2
     local panel_y = sh - panel_h - 24
 
     ml.draw_rect(panel_x - 8, panel_y - 8, panel_w + 16, panel_h + 16, 12, 15, 24, 210)
     draw_frame(panel_x, panel_y, panel_w, panel_h, tr, tg, tb, 255, 0.9)
 
-    local n = #sorted
-    local two_col = (n > 8)
-    local col_count = two_col and 2 or 1
-    local rows_per_col = math.ceil(n / col_count)
-    local col_w = math.floor((panel_w - 60) / col_count)
-    local row_h = math.min(44, math.floor((panel_h - 90) / math.max(1, rows_per_col)))
-    local box_sz = math.min(34, row_h - 6)
-    local font_sc = two_col and 0.60 or 0.70
+    local n          = lay.n
+    local scrollable = lay.scrollable
+    local col_count  = lay.col_count
+    local row_h      = lay.row_h
+    local box_sz     = lay.box_sz
+    local font_sc    = lay.font_sc
+    local list_top   = panel_y + lay.top_pad
+    local inner_w    = scrollable and (panel_w - 74) or (panel_w - 60)
+    local col_w      = math.floor(inner_w / col_count)
 
-    for idx, entry in ipairs(sorted) do
-        local c_idx = two_col and (idx > rows_per_col and 1 or 0) or 0
-        local r_idx = two_col and (idx > rows_per_col and (idx - rows_per_col) or idx) or idx
-        local rx = panel_x + 26 + c_idx * (col_w + 12)
-        local ry = panel_y + 22 + (r_idx - 1) * row_h
-
-        if entry.is_human then
-            local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
-            ml.draw_rect(rx, ry + 1, col_w - 8, row_h - 3, pc[1], pc[2], pc[3], 55)
-        else
-            ml.draw_rect(rx, ry + 1, col_w - 8, row_h - 3, 28, 34, 48, 95)
-        end
-
-        local ty = ry + (row_h - 20) / 2
-        local rc = get_standing_rank_color(idx)
-        draw_ui_text(rx + 8, ty, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
-        draw_carbox_by_model(entry.model_id, rx + 54, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
-
-        local label
-        if entry.is_human then
-            local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
-            label = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
-        else
-            label = rc.hex .. entry.name
-        end
-        draw_ui_text(rx + 54 + box_sz + 12, ty, sprite_safe(label), 255, 255, 255, 255, font_sc)
-
-        local stats = string.format("%d %s  (%d%s)", entry.points, Locale.t("pts_short"), entry.wins, Locale.t("col_wins"))
-        local sw_txt = measure_ui_text(sprite_safe(stats), font_sc) or 0
-        draw_ui_text(rx + col_w - 20 - sw_txt, ty, sprite_safe(stats), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+    App.podium_scroll_row = clamp(App.podium_scroll_row or 0, 0, lay.max_scroll)
+    local target_scroll_px = App.podium_scroll_row * row_h
+    local lerp_rate = math.min(1.0, (dt or 0.016) * 14.0)
+    App.podium_scroll_visual = (App.podium_scroll_visual or 0) + (target_scroll_px - (App.podium_scroll_visual or 0)) * lerp_rate
+    if math.abs(target_scroll_px - App.podium_scroll_visual) < 0.5 then
+        App.podium_scroll_visual = target_scroll_px
     end
 
-    draw_centered_sprite_text(sw / 2, panel_y + panel_h - 46, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
+    if scrollable and ml.set_clip_rect then
+        ml.set_clip_rect(panel_x + 18, list_top, panel_w - 44, lay.list_h)
+    end
+
+    for idx, entry in ipairs(sorted) do
+        local c_idx, r_idx
+        if scrollable then
+            -- Row-major 2-column order so ranks 1..16 appear at the top and scrolling down reveals 17..30
+            r_idx = math.floor((idx - 1) / 2) + 1
+            c_idx = (idx - 1) % 2
+        elseif col_count == 2 then
+            local rows_per_col = lay.rows_total
+            c_idx = (idx > rows_per_col) and 1 or 0
+            r_idx = (idx > rows_per_col) and (idx - rows_per_col) or idx
+        else
+            c_idx = 0
+            r_idx = idx
+        end
+
+        local rx = panel_x + 26 + c_idx * (col_w + 12)
+        local ry = list_top + (r_idx - 1) * row_h - (scrollable and App.podium_scroll_visual or 0)
+
+        if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + lay.list_h + 4) then
+            if entry.is_human then
+                local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
+                ml.draw_rect(rx, ry + 1, col_w - 8, row_h - 3, pc[1], pc[2], pc[3], 55)
+            else
+                ml.draw_rect(rx, ry + 1, col_w - 8, row_h - 3, 28, 34, 48, 95)
+            end
+
+            local ty = ry + (row_h - 20) / 2
+            local rc = get_standing_rank_color(idx)
+            draw_ui_text(rx + 8, ty, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+            draw_carbox_by_model(entry.model_id, rx + 54, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
+
+            local label
+            if entry.is_human then
+                local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
+                label = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+            else
+                label = rc.hex .. entry.name
+            end
+            draw_ui_text(rx + 54 + box_sz + 12, ty, sprite_safe(label), 255, 255, 255, 255, font_sc)
+
+            local stats = string.format("%d %s  (%d%s)", entry.points, Locale.t("pts_short"), entry.wins, Locale.t("col_wins"))
+            local sw_txt = measure_ui_text(sprite_safe(stats), font_sc) or 0
+            draw_ui_text(rx + col_w - 20 - sw_txt, ty, sprite_safe(stats), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+        end
+    end
+
+    if scrollable and ml.clear_clip_rect then
+        ml.clear_clip_rect()
+    end
+
+    if scrollable and lay.max_scroll > 0 then
+        draw_scrollbar(
+            panel_x + panel_w - 24, list_top + 2, 7, lay.list_h - 4,
+            App.podium_scroll_visual, lay.max_scroll * row_h,
+            lay.visible_rows / math.max(1, lay.rows_total),
+            230, 194, 0
+        )
+        local first_vis = App.podium_scroll_row * 2 + 1
+        local last_vis  = math.min(n, (App.podium_scroll_row + lay.visible_rows) * 2)
+        draw_centered_sprite_text(sw / 2, panel_y + panel_h - 46, Locale.t("podium_hint_scroll", first_vis, last_vis, n), 255, 225, 85, 255, 0.66)
+    else
+        draw_centered_sprite_text(sw / 2, panel_y + panel_h - 46, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
+    end
 end
 
 function UI.draw_stage_transition_fade(dt)
@@ -3056,10 +3489,10 @@ local function handle_prestart_key(key, action)
     if dir ~= 0 then
         local c = App.prestart_cursor
         if c == 1 then
-            local max_cpu = 16 - App.player_count
+            local max_cpu = MAX_TOTAL_CARS - App.player_count
             App.opt_cpu_count = clamp(App.opt_cpu_count + dir, 0, max_cpu)
         elseif c == 2 then
-            App.opt_laps_override = clamp(App.opt_laps_override + dir, 0, 20)
+            App.opt_laps_override = clamp(App.opt_laps_override + dir, 0, MAX_LAPS_OVERRIDE)
         elseif c == 3 then
             local total = math.max(1, #App.point_schemes)
             App.opt_scheme_idx = ((App.opt_scheme_idx - 1 + dir) % total) + 1
@@ -3163,8 +3596,9 @@ function on_race_start()
 
         ml.enable_hud(true)
         ml.set_race_laps(App.race_laps)
+        local extended_slots = RosterManager.spawn_extended_cars()
         RosterManager.enforce_in_race()
-        RosterManager.apply_reverse_grid()
+        RosterManager.apply_starting_grid(extended_slots)
     end
 end
 
@@ -3206,35 +3640,62 @@ function on_key_pressed(key, action, player_id)
         return
     end
 
-    if App.state == "POST_RACE_PRE_TALLY" then
-        if ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
-            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-            App.state = "POST_RACE_TALLYING"
-            App.tally_timer = 0
-            App.input_unlock_time = ml.time_now() + 0.30
-        end
-        return
-    end
+    if App.state == "POST_RACE_PRE_TALLY" or App.state == "POST_RACE_TALLYING" or App.state == "POST_RACE_FINAL" then
+        local scroll_delta = 0
+        if is_up_input(key, action) then scroll_delta = -1
+        elseif is_down_input(key, action) then scroll_delta = 1
+        elseif is_left_input(key, action) then scroll_delta = -6
+        elseif is_right_input(key, action) then scroll_delta = 6 end
 
-    if App.state == "POST_RACE_TALLYING" then
-        if ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
-            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-            finalize_tally()
+        if scroll_delta ~= 0 then
+            local _, sh = ml.get_screen_size()
+            local lay = get_standings_layout(sh or 1080)
+            if lay.max_scroll > 0 then
+                local next_row = clamp((App.standings_scroll_row or 0) + scroll_delta, 0, lay.max_scroll)
+                if next_row ~= App.standings_scroll_row then
+                    App.standings_scroll_row = next_row
+                    ml.play_2d_sound(SFX.NAV, 80)
+                end
+            end
+            return
         end
-        return
-    end
 
-    if App.state == "POST_RACE_FINAL" then
         if ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-            App.fade_timer  = 0
-            App.fade_source = "standings"
-            App.state       = "STAGE_TRANSITION_FADE"
+            if App.state == "POST_RACE_PRE_TALLY" then
+                App.state = "POST_RACE_TALLYING"
+                App.tally_timer = 0
+                App.input_unlock_time = ml.time_now() + 0.30
+            elseif App.state == "POST_RACE_TALLYING" then
+                finalize_tally()
+            else
+                App.fade_timer  = 0
+                App.fade_source = "standings"
+                App.state       = "STAGE_TRANSITION_FADE"
+            end
         end
         return
     end
 
     if App.state == "PODIUM_CEREMONY" then
+        local scroll_delta = 0
+        if is_up_input(key, action) then scroll_delta = -1
+        elseif is_down_input(key, action) then scroll_delta = 1
+        elseif is_left_input(key, action) then scroll_delta = -4
+        elseif is_right_input(key, action) then scroll_delta = 4 end
+
+        if scroll_delta ~= 0 then
+            local lay = get_podium_layout()
+            if lay.max_scroll > 0 then
+                local next_row = clamp((App.podium_scroll_row or 0) + scroll_delta, 0, lay.max_scroll)
+                if next_row ~= App.podium_scroll_row then
+                    App.podium_scroll_row = next_row
+                    ml.play_2d_sound(SFX.NAV, 80)
+                end
+            end
+            return
+        end
+
         if ml.time_now() >= App.input_unlock_time and (is_accept_input(key, action) or is_back_input(key, action)) then
             Podium.exit_to_main_menu()
         end
@@ -3249,7 +3710,7 @@ function update(dt)
     if not ml.is_in_race() then
         if App.state == "PODIUM_CEREMONY" then
             Podium.update(dt)
-            UI.draw_podium_overlay()
+            UI.draw_podium_overlay(dt)
             return
         end
 
@@ -3291,7 +3752,12 @@ function update(dt)
 
         if all_humans_done then
             SettingsBackup.restore_pause_patch()
-            App.all_cars_finished = (ml.is_race_finished(true) == true)
+            local roster_done = are_all_roster_cars_finished()
+            if #App.roster > MAX_NATIVE_CARS then
+                App.all_cars_finished = roster_done
+            else
+                App.all_cars_finished = roster_done or (ml.is_race_finished(true) == true)
+            end
             App.state             = "WAITING_FOR_CONFIRM"
             App.input_unlock_time = ml.time_now() + DEBOUNCE_SECONDS
         end
@@ -3304,7 +3770,7 @@ function update(dt)
         if ml.get_gui() == 1 then
             ml.close_gui()
         end
-        if ml.is_race_finished(true) then
+        if are_all_roster_cars_finished() or (#App.roster <= MAX_NATIVE_CARS and ml.is_race_finished(true)) then
             App.all_cars_finished = true
         end
         UI.draw_waiting_for_confirm_prompt()

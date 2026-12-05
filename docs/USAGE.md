@@ -24,12 +24,13 @@ Once the last player confirms their car, the **Championship Setup** screen opens
   - Displays the cup name, complete stage list with effective lap counts, and each player's car icon, name, and chosen car.
   - Stages marked as `mirrored` or `reversed` in the cup file show a `[NORMAL DIR]` badge and note explaining that they run in Normal direction.
 - **Right Panel — Championship Rules** (pre-filled from the cup's `NUMCARS`, `POINTS`, `CLASSES`, and `PICKUPS` values):
-  - **CPU Opponents:** `0` up to `16 - player_count`.
-  - **Laps:** `Cup Default (Per Stage)` or a fixed override from `1` to `20` laps for every stage.
+  - **CPU Opponents:** `0` up to `30 - player_count` (any total from `player_count` up to `30` cars; `NUMCARS` up to `30` in custom `cups/*.txt` is respected as the default).
+  - **Laps:** `Cup Default (Per Stage)` or a fixed override from `1` to `50` laps for every stage (upper limit configurable via `MAX_LAPS_OVERRIDE` at the top of `splitscreen_championship.lua`).
   - **Point System:**
     - `Cup Default` (from `cups/<folder>.txt`, defaulting to `10, 6, 4, 3, 2, 1`)
     - `Classic Re-Volt` (`10, 6, 4, 3, 2, 1`)
     - `Extended 12-Car` (`15, 12, 10, 8, 6, 5, 4, 3, 2, 1`)
+    - `Extended 20-Car` (`25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1`)
     - `F1-Style` (`25, 18, 15, 12, 10, 8, 6, 4, 2, 1`)
     - Any custom schemes defined in `mods/splitscreen_championship_data/point_schemes.txt`
     - A live **Points** preview strip below the list displays the active point distribution.
@@ -59,8 +60,9 @@ Once the last player confirms their car, the **Championship Setup** screen opens
 
 ## 3. Racing, Starting Grid & Pause Menu
 
-- **Persistent Roster:** CPU opponents are selected once when the championship begins and keep their exact car models and display names across all stages and restarts.
-- **Reverse Championship Grid (Stage 2+):** From the second stage onward, starting grid slots are reversed relative to the current championship standings — the championship leader starts at the very back, and last place starts on pole.
+- **Persistent Roster:** CPU opponents are selected once when the championship begins and keep their exact car models and display names across all stages and restarts (including dynamically spawned cars `17–30`).
+- **Extended Starting Grid (`17–30` Cars):** Races with `17–30` total cars launch with 16 native cars and dynamically spawn the remaining `1–14` CPUs onto a track-aligned, slope-aware adaptive grid (**4 columns** for `17–24` cars, **5 columns** for `25–30` cars) anchored at the track's native pole line. On Stage 1, human players start at the back of the full `17–30` car grid.
+- **Reverse Championship Grid (Stage 2+):** From the second stage onward, starting grid slots are reversed relative to the current championship standings — the championship leader starts at the very back, and last place starts on pole (for both native `<= 16` and extended `17–30` car grids).
 - **Pause Menu (`GUI 1`):**
   - **Restart:** Unlimited restarts. Reloads the current stage with the exact same roster, lap count, and reverse grid without awarding points for the aborted attempt.
   - **Skip Track** *(replaces `Next Track`)*: Opens a native confirmation dialog (`GUI 21`). Choosing **Yes** awards `+0` points to every racer (humans and CPUs) and opens the Cup Standings screen marked `TRACK SKIPPED (+0 PTS TO ALL)`. Choosing **No** or pressing `Esc` re-opens the Pause Menu so the race stays paused.
@@ -80,6 +82,7 @@ Once the last player confirms their car, the **Championship Setup** screen opens
    - **Phase 1 — Pre-Tally:** Displays previous championship standings, this race's finish rank (`#1`, `#2`, ...), finish time, previous points, and pending points (`+PTS`). Press `Enter` / `FIRE` to start awarding points.
    - **Phase 2 — Live Tallying:** Transfers `+1` point per tick (`0.30s`) from `+PTS` into `PTS` with live rank-delta indicators (`+N` / `-N`) and smooth vertical row reordering as racers overtake each other in the standings. Press `Enter` / `FIRE` at any time to skip straight to the final totals.
    - **Phase 3 — Final Standings:** Saves championship progress (or clears the save after the final stage). Press `Enter` / `FIRE` to trigger a `2.0s` fade into the next stage — or into the Final Podium after the last stage.
+   - **Scrolling (`19–30` Cars):** Use `Up` / `Down` (or `ACCELERATE` / `REVERSE`) to scroll row-by-row and `Left` / `Right` to jump 6 rows at a time in any standings phase.
 
 ### Tie-Breaker Order
 
@@ -100,5 +103,5 @@ After the final stage's standings screen:
 - RVGL returns to the frontend (`levels/frontend`).
 - **Default Frontend (3D Podium):** Places the Top 3 finishers' cars and skins onto the frontend wincars (`car_id = 0..2`), rotates them under a live showcase camera (hiding unused pedestals when there are fewer than 3 total racers), and plays the fanfare.
 - **Custom Frontend (2D Fallback):** Automatically renders 2D Gold / Silver / Bronze podium cards with carboxes, names, and point totals.
-- **Final Standings Overlay:** Displays the complete championship table (1 column for up to 8 racers, 2 columns for 9–16 racers) with total points and win counts.
+- **Final Standings Overlay:** Displays the complete championship table (1 column for up to 8 racers, 2 columns for 9–16 racers, and a scrollable 2-column viewport for 17–30 racers navigated via `Up`/`Down` or `Left`/`Right`) with total points and win counts.
 - Press `Enter`, `FIRE`, `Esc`, or `PAUSE` (after the debounce window) to restore the frontend scene and return to the RVGL Main Menu.

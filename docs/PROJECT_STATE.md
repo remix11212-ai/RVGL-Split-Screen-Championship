@@ -7,7 +7,7 @@
 ## 1. Current Project Snapshot
 
 - **Target Environment:** Standalone RVGL Build `23.1030a1` (win64) + [RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/) (Lua 5.4) + mandatory external `CustomGuiUtility` (`mods/custom_gui_utility.lua` + `mods/images/spruwire_white.png`).
-- **Implementation:** Single modular Lua script `mods/splitscreen_championship.lua` (~3,222 lines, 9 internal modules + 11 Modloader callbacks).
+- **Implementation:** Single modular Lua script `mods/splitscreen_championship.lua` (~3,843 lines, 9 internal modules + 11 Modloader callbacks).
 - **Documentation Suite (English):**
   - `README.md` — Project overview, features, requirements, quick start, and limitations.
   - `docs/INSTALLATION.md` — Prerequisites (including Standalone RVGL requirement), deployment script, custom `point_schemes.txt`, and `-dev` workflow.
@@ -40,6 +40,7 @@
 ## 4. Remaining Tasks
 
 ### A. Live Verification Checklist (`rvgl.exe -dev`)
+- [ ] **Extended 17–30 Car Grids (`ml.spawn_car`):** Verify 17–24 (4-col) and 25–30 (5-col) car championships on rotated/sloped tracks, Stage 1 back-of-grid placement, Stage 2+ Reverse Grid, Pause → Restart re-spawning, finish-line tracking for `car_id = 16..29`, `Extended 20-Car` point scheme, and scrollable Post-Race & Podium standings (`UP/DOWN`, `LEFT/RIGHT`).
 - [ ] **CPU Car Class Selectors:** Verify forced ratings (`Rookie`–`Pro`), conditional `Super Pro` (`Stock + Custom` + CPU-selectable Super Pro cars, auto-clamping to `Pro` on `Stock Only`), conditional `Clockwork Carnage` (`Rating -221` detection, `wincar`–`wincar4` on `Stock Only`, `-221` + `wincar`–`wincar4` on `Stock + Custom`), and `Ufo` / `Trolley` single-model pools.
 - [ ] **Save & Resume:** Quit mid-cup (and full RVGL restart), confirm `GUI 21` Resume prompt restores cup, stage, roster, and points; verify mid-race Quit preserves last checkpoint without scoring.
 - [ ] **Player-Count Mismatch Guard:** Attempt resuming a 2P save while in 3P/4P split-screen (`GUI 23` warning box).
