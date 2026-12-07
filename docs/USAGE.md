@@ -98,6 +98,8 @@ When two racers have the same total points, standings are broken in the followin
 
 ## 5. Final Podium Ceremony
 
+> **Planned Rework:** A dedicated specification for the upcoming multi-stage cinematic podium ceremony (`PODIUMSTART` → `PODIUMVIEW3/2/1` → `PODIUM`, car drops, Cup trophy, and split-screen victory messages) is maintained in [PODIUM_SCENE.md](PODIUM_SCENE.md). Below describes the current legacy behavior.
+
 After the final stage's standings screen:
 
 - RVGL returns to the frontend (`levels/frontend`).

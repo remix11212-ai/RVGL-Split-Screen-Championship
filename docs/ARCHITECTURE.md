@@ -223,14 +223,10 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
 
 ### Module 7 — `Podium`
 
-- **`Podium.begin()`:**
-  - Clears save file, restores RVGL game settings while keeping frontend screensaver disabled, closes any open GUI, plays `SFX.FANFARE`, and computes `App.podium_sorted`.
-  - If running on default frontend (`string.lower(level_folder) == "frontend"`) with `car_count >= 3`:
-    - Snapshots wincars `car_id = 0, 1, 2` into `SettingsBackup.podium_backup`.
-    - Sorts wincars by `y` ascending (RVGL negative-Y is up), swaps Top 3 models/skins onto pedestals (hiding unused pedestals at `oy = 9999999` when `< 3` total racers), computes showcase camera pose looking at the centroid, spawns trophy object (`ml.spawn_object(48, ...)`), and sets `App.podium_is_3d = true`.
-  - Otherwise leaves `App.podium_is_3d = false` so `UI.draw_podium_overlay()` renders the 2D Gold/Silver/Bronze fallback cards.
-- **`Podium.update(dt)`:** Keeps `GUI 0` dismissed, smoothly rotates podium cars (`0.75 rad/s`), and re-applies camera pos/angles every frame.
-- **`Podium.exit_to_main_menu()`:** Restores wincars, trophy, screensaver, and game settings, resets `App.state = "IDLE"`, and opens `GUI 0`.
+> **Dedicated Podium Documentation:** The full Finale / Podium Ceremony design, camera `CAMPOS` specification, and 12-stage rework plan have been moved to [PODIUM_SCENE.md](PODIUM_SCENE.md).
+
+- **Current Legacy Implementation (pending rework per [PODIUM_SCENE.md](PODIUM_SCENE.md)):**
+  - `Podium.begin()` / `Podium.update(dt)` / `Podium.exit_to_main_menu()` manage `App.state == "PODIUM_CEREMONY"` in `levels/frontend`, swapping wincars `car_id = 0..2`, rotating them under a single static camera, and restoring frontend state via `SettingsBackup.restore_podium_scene()` on exit.
 
 ### Module 8 — `MenuFlow`
 
@@ -261,7 +257,7 @@ Handles all native RVGL menu integration and navigation guards.
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
-| `UI.draw_podium_overlay(dt)` | `PODIUM_CEREMONY` | Top champion banner, optional 2D Gold/Silver/Bronze cards (when `podium_is_3d == false`), and lower-half Final Standings panel (1 column for `<=8`, 2 columns for `9–16`, clipped scrollable row-major 2-column viewport + scrollbar for `17–30`). |
+| `UI.draw_podium_overlay(dt)` | `PODIUM_CEREMONY` | Podium ceremony overlays & Final Standings panel (legacy single-screen implementation; see [PODIUM_SCENE.md](PODIUM_SCENE.md) for the dedicated rework specification). |
 
 ---
 

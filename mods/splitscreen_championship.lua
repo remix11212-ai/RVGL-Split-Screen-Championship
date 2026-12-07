@@ -18,6 +18,126 @@ local draw_carbox_by_model = ml.get_shared_function("custom_gui_utility::draw_ca
 local MAX_LAPS_OVERRIDE = 50   -- Maximum selectable lap override in Pre-Start UI (RVGL supports 1..2147483647)
 
 -- ################################################################################################################################ --
+-- PODIUM CEREMONY STATIC TUNING CONFIGURATION (PODIUM_CONFIG)
+-- All non-obvious coordinates, tilts/yaws (in degrees), offsets, drop physics, timings, VFX/trophy toggles, and editable text
+-- templates are centralized here for easy tuning & hot-reload (Ctrl+M in rvgl.exe -dev).
+-- Coordinate convention: RVGL uses negative-Y as UP (smaller Y = higher).
+-- Use F6 (Free-Cam), F7 (Log to modloader.log), and F8 (Mock Podium Preview) in rvgl.exe -dev to calibrate stock frontend values.
+-- ################################################################################################################################ --
+
+local PODIUM_CONFIG = {
+    -- Camera look-at conversion & calibration options
+    camera = {
+        invert_pitch       = false, -- Flip if set_camera_angles pitch sign is inverted on your setup
+        yaw_offset_deg     = 0,     -- Yaw axis alignment offset in degrees (0 = +Z forward)
+        focus_log_distance = 500,   -- Forward distance used by F7 logger to compute Focus from camera angles
+    },
+
+    -- 1. Stock frontend ("levels/frontend") CAMPOS defaults (used when frontend.txt omits IDs 18..22)
+    stock_campos = {
+        PODIUMSTART = { eye = { -1138.3, -651.8, 1251.7 }, focus = { -1471.8, -795.3, 1595.5 } },
+        PODIUM      = { eye = {  -938.9, -761.7, 1027.5 }, focus = { -1270.7, -903.0, 1373.8 } },
+        PODIUMVIEW1 = { eye = { -1474.8, -553.8, 1429.2 }, focus = { -1680.9, -708.2, 1857.7 } },
+        PODIUMVIEW2 = { eye = { -1630.8, -469.4, 1196.4 }, focus = { -1836.9, -623.8, 1625.0 } },
+        PODIUMVIEW3 = { eye = { -1339.0, -375.2, 1663.6 }, focus = { -1545.1, -529.6, 2092.2 } },
+    },
+
+    -- 2. Stock frontend ("levels/frontend") car pedestal positions & orientations (1st, 2nd, 3rd)
+    -- Angles are in degrees (converted internally via math.rad). Fine-tune x/y/z & yaw/pitch/roll here.
+    stock_pedestals = {
+        [1] = { x = -1632.3, y = -602.8, z = 1739.8, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
+        [2] = { x = -1799.8, y = -588.2, z = 1569.9, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
+        [3] = { x = -1465.6, y = -542.9, z = 1936.4, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
+    },
+
+    -- 3. Custom frontend car placement adjustments (auto-derived from PODIUMVIEW1..3 Focus in <folder>.txt)
+    custom_pedestal = {
+        focus_y_offset = 0, -- Added to PODIUMVIEW Focus.y (positive = lower, negative = higher)
+        yaw_offset_deg = 0, -- Added to auto camera-facing yaw
+        pitch_deg      = 0,
+        roll_deg       = 0,
+    },
+
+    -- 4. Native-gravity car drop (AI disabled via controller=0 + drive-torque fallback; vertical Y free)
+    car_drop = {
+        spawn_y_offset     = 0,     -- Extra Y offset added to stock_pedestals.y on spawn (negative = higher)
+        custom_drop_height = 220,   -- Height above custom frontend PODIUMVIEW Focus.y to start drop
+        max_xz_drift       = 15,    -- Safety drift guard (units): only re-centers X/Z if car slides past this threshold (0 = always lock)
+        lock_angles        = false, -- Keep false so landed car settles naturally on suspension with zero flicker
+        settle_timeout_sec = 1.60,  -- Max wait before treating car as landed for two-step skip
+    },
+
+    -- 5. 3D Cup Trophy (Object ID 48) in Stage 6.8 (1st place)
+    trophy = {
+        enabled          = true,  -- Set false to hide/disable the 3D Cup object completely
+        variant_override = nil,   -- nil = auto cup tier (0=Bronze, 1=Silver, 2=Gold, 3=Platinum; custom=3); or force 0..3
+        offset_from_1st  = { x = 65, y = 0, z = -65 }, -- Fallback offset relative to 1st pedestal (used on custom frontends or if absolute_pos is nil)
+        absolute_pos     = { -1495.0, -287.6, 1769.8 }, -- Stock frontend Cup resting pos (nil = use offset_from_1st)
+        start_y_offset   = -220,  -- Spawn offset along Y above final resting spot (negative = higher)
+        drop_speed       = 110,   -- Smooth vertical descent speed (units/sec)
+        yaw_deg          = 270,     -- Fine-tune yaw offset in degrees added to auto-facing PODIUM camera yaw (e.g. -90/0/90/180)
+        pitch_deg        = 0,     -- Keep 0 so trophy stands upright on podium
+        roll_deg         = 0,     -- Keep 0 so trophy stands upright on podium
+    },
+
+    -- 6. Celebratory background VFX (Spark Generator ID 16 & Strobe ID 14)
+    vfx = {
+        enabled           = true, -- Master toggle for podium 3D VFX
+        enable_strobe_1st = true, -- Additional Strobe (ID 14) behind 1st place
+        sparks_offset     = { x = -90, y = -35, z = -90 }, -- Relative to each pedestal (behind car)
+        sparks_angles_deg = { yaw = 0, pitch = 0, roll = 0 },
+        sparks_context    = nil,  -- Optional context table passed to ml.spawn_object(16, ...)
+        strobe_offset_1st = { x = -70, y = -120, z = -70 }, -- Relative to 1st-place pedestal
+        strobe_angles_deg = { yaw = 0, pitch = 0, roll = 0 },
+        strobe_context    = nil,  -- Optional context table passed to ml.spawn_object(14, ...)
+    },
+
+    -- 7. Stage & animation timings (seconds)
+    timings = {
+        init_settle_sec     = 0.05, -- Brief settle to capture default menu camera
+        cam_glide_sec       = 1.60, -- Smooth camera glide duration between CAMPOS targets
+        cup_finished_sec    = 4.00, -- Stage 3 hold duration
+        title_delay_sec     = 1.00, -- Delay after camera arrives before "3rd/2nd/1st place" appears
+        name_delay_sec      = 1.00, -- Delay after rank title before racer name + car drop
+        reveal_hold_sec     = 5.00, -- Hold after car drop (Stages 4-5) and after trophy stops (Stage 6)
+        trophy_delay_sec    = 3.00, -- Stage 6 wait after 1st car drop before Cup trophy spawns
+        podium_showcase_sec = 30.0, -- Stage 8 unobstructed full-podium showcase duration
+        msg_step_sec        = 2.00, -- Stage 9 delay between message parts (Option 1)
+        msg_hold_sec        = 15.0, -- Stage 10 completed messages hold duration
+        cards_2d_hold_sec   = 8.00, -- Custom-frontend 2D Gold/Silver/Bronze cards hold duration
+        skip_debounce_sec   = 0.28, -- Anti double-skip debounce for ENTER/FIRE & Esc
+    },
+
+    -- 8. Editable text templates (leave nil to use built-in English/Polski Locale defaults)
+    text = {
+        cup_finished    = nil, -- e.g. "%s Cup finished!"
+        place_3rd       = nil, -- e.g. "3rd place"
+        place_2nd       = nil, -- e.g. "2nd place"
+        place_1st       = nil, -- e.g. "1st place"
+        congrats        = nil, -- e.g. "Congratulations!"
+        winner_line     = nil, -- e.g. "%s: You are the winner!"
+        podium_humans   = nil, -- e.g. "%s: Great podium finish!"
+        better_luck_sub = nil, -- e.g. "%s: Better luck next time!"
+        better_luck_all = nil, -- e.g. "Better luck next time!"
+        showcase_hint   = nil, -- e.g. "Press ENTER / FIRE to continue"
+    },
+
+    -- 9. Stages 4-6 Reveal UI (native big red 1st/2nd/3rd from gfx/font.bmo -> gfx/font.bmp + borderless larger name)
+    reveal_ui = {
+        use_font_bmp_gfx      = true,  -- Slice native 1st/2nd/3rd sprites from gfx/font.bmo (auto-falls back to gfx/font.bmp)
+        prefer_font_bmo       = true,  -- Try high-res gfx/font.bmo first before gfx/font.bmp
+        top_y                 = 24,    -- Top screen Y position of the big place graphic
+        gfx_scale             = 4.5,   -- Pixel multiplier for 3rd & 2nd place sprites (+50% larger; same scale for digit & suffix)
+        gfx_scale_1st         = 5.4,   -- Larger pixel multiplier for 1st place sprite (+50% larger)
+        suffix_gap            = 6,     -- Horizontal gap (virtual px) between big digit and st/nd/rd suffix
+        suffix_y_offset_ratio = 0.54,  -- Vertical alignment of st/nd/rd relative to digit height (0.0=top, ~0.54=bottom baseline)
+        name_gap              = 52,    -- Vertical gap below bottom of place graphic to borderless racer name
+        name_scale            = 1.55,  -- Borderless racer name scale for 3rd & 2nd place
+        name_scale_1st        = 1.78,  -- Borderless racer name scale for 1st place
+    },
+}
+
+-- ################################################################################################################################ --
 -- CONSTANTS & COMPATIBILITY WRAPPERS
 -- ################################################################################################################################ --
 
@@ -27,11 +147,28 @@ local SAVE_VERSION      = 2
 
 local KEY_RETURN   = 13
 local KEY_ESCAPE   = 27
+local KEY_SPACE    = 32
+local KEY_0        = 48
+local KEY_1        = 49
+local KEY_2        = 50
+local KEY_3        = 51
+local KEY_A        = 97
+local KEY_D        = 100
+local KEY_E        = 101
+local KEY_Q        = 113
+local KEY_S        = 115
+local KEY_T        = 116
+local KEY_W        = 119
+local KEY_F6       = 1073741887
+local KEY_F7       = 1073741888
+local KEY_F8       = 1073741889
 local KEY_KP_ENTER = 1073741912
 local KEY_RIGHT    = 1073741903
 local KEY_LEFT     = 1073741904
 local KEY_DOWN     = 1073741905
 local KEY_UP       = 1073741906
+local KEY_LCTRL    = 1073742048
+local KEY_LSHIFT   = 1073742049
 
 local SFX = {
     NAV     = 34,
@@ -401,6 +538,7 @@ local STRINGS = {
         col_pts            = "PTS",
         col_add            = "+PTS",
         col_wins           = "W",
+        col_best           = "BEST",
         prompt_award       = "Press ENTER / FIRE to award points",
         prompt_tallying    = "Awarding points... (Press ENTER / FIRE to finish)",
         prompt_next_track  = "Press ENTER / FIRE for Next Track: %s",
@@ -408,7 +546,18 @@ local STRINGS = {
         loading_next_track = "NEXT TRACK: %s",
         loading_podium     = "PREPARING FINAL PODIUM...",
         podium_title       = "CHAMPIONSHIP COMPLETE!",
+        podium_standings   = "FINAL CHAMPIONSHIP STANDINGS",
         podium_champion    = "CHAMPION: %s",
+        podium_cup_done    = "%s Cup finished!",
+        podium_place_3rd   = "3rd place",
+        podium_place_2nd   = "2nd place",
+        podium_place_1st   = "1st place",
+        podium_congrats    = "Congratulations!",
+        podium_winner_line = "%s: You are the winner!",
+        podium_other_med   = "%s: Great podium finish!",
+        podium_better_sub  = "%s: Better luck next time!",
+        podium_better_all  = "Better luck next time!",
+        podium_skip_hint   = "Press ENTER / FIRE to continue",
         podium_hint        = "Press ENTER / FIRE to return to Main Menu",
         podium_hint_scroll = "UP/DOWN: Scroll (%d-%d / %d) | ENTER / FIRE: Main Menu",
         scroll_hint        = "UP/DOWN: Scroll (%d-%d / %d)",
@@ -483,6 +632,7 @@ local STRINGS = {
         col_pts            = "PKT",
         col_add            = "+PKT",
         col_wins           = "W",
+        col_best           = "NAJL.",
         prompt_award       = "Nacisnij ENTER / FIRE aby przyznac punkty",
         prompt_tallying    = "Naliczanie punktow... (ENTER / FIRE aby pominac)",
         prompt_next_track  = "Nacisnij ENTER / FIRE - Nastepny tor: %s",
@@ -490,7 +640,18 @@ local STRINGS = {
         loading_next_track = "NASTEPNY TOR: %s",
         loading_podium     = "PRZYGOTOWYWANIE PODIUM...",
         podium_title       = "MISTRZOSTWA ZAKONCZONE!",
+        podium_standings   = "KONCOWA KLASYFIKACJA MISTRZOSTW",
         podium_champion    = "MISTRZ: %s",
+        podium_cup_done    = "Puchar %s zakonczony!",
+        podium_place_3rd   = "3. miejsce",
+        podium_place_2nd   = "2. miejsce",
+        podium_place_1st   = "1. miejsce",
+        podium_congrats    = "Gratulacje!",
+        podium_winner_line = "%s: Zwyciestwo!",
+        podium_other_med   = "%s: Swietne miejsce na podium!",
+        podium_better_sub  = "%s: Powodzenia nastepnym razem!",
+        podium_better_all  = "Powodzenia nastepnym razem!",
+        podium_skip_hint   = "Nacisnij ENTER / FIRE aby kontynuowac",
         podium_hint        = "Nacisnij ENTER / FIRE aby wrocic do menu glownego",
         podium_hint_scroll = "GORA/DOL: Przewijaj (%d-%d / %d) | ENTER / FIRE: Menu glowne",
         scroll_hint        = "GORA/DOL: Przewijaj (%d-%d / %d)",
@@ -829,6 +990,13 @@ end
 function SettingsBackup.restore_podium_scene()
     local pb = SettingsBackup.podium_backup
     if not pb then return end
+    if pb.spawned_objects then
+        for _, obj_id in ipairs(pb.spawned_objects) do
+            if obj_id ~= nil then
+                ml.delete_object(obj_id)
+            end
+        end
+    end
     if pb.trophy_obj_id then
         ml.delete_object(pb.trophy_obj_id)
     end
@@ -839,7 +1007,24 @@ function SettingsBackup.restore_podium_scene()
             ml.refresh_car(w.car_id)
             if w.ox ~= nil then ml.set_car_body_rendering_offset(w.car_id, w.ox, w.oy, w.oz) end
             if w.x ~= nil then ml.set_car_pos(w.car_id, w.x, w.y, w.z) end
+            if ml.set_car_velocity then ml.set_car_velocity(w.car_id, 0, 0, 0) end
             if w.yaw ~= nil then ml.set_car_angles(w.car_id, w.yaw, w.pitch, w.roll) end
+            if w.controller ~= nil and ml.set_car_controller then
+                ml.set_car_controller(w.car_id, w.controller)
+            end
+            if w.top_speed ~= nil and ml.set_car_top_speed then
+                ml.set_car_top_speed(w.car_id, w.top_speed)
+            end
+            if w.steer_rate ~= nil and ml.set_car_steer_rate then
+                ml.set_car_steer_rate(w.car_id, w.steer_rate)
+            end
+            if w.wheel_eng and ml.set_car_wheel_engine_ratio then
+                for w_idx = 0, 3 do
+                    if w.wheel_eng[w_idx] ~= nil then
+                        ml.set_car_wheel_engine_ratio(w.car_id, w_idx, w.wheel_eng[w_idx])
+                    end
+                end
+            end
         end
     end
     if pb.prev_screensaver ~= nil then
@@ -2200,151 +2385,1272 @@ local function finalize_tally()
 end
 
 -- ################################################################################################################################ --
--- MODULE 7: PODIUM CEREMONY (3D FRONTEND WINCARS + 2D FALLBACK)
+-- MODULE 7: PODIUM CEREMONY (12-STAGE CINEMATIC FINALE + CAMPOS PARSER + 2D FALLBACK + -DEV CALIBRATION)
+-- See docs/PODIUM_SCENE.md for the complete specification.
 -- ################################################################################################################################ --
 
-local Podium = {}
+local Podium = {
+    rt = nil, -- Active ceremony runtime state
+}
 
-function Podium.begin()
-    Persistence.clear()
+local DevCalib = {
+    active        = false,
+    cam_x         = -1260,
+    cam_y         = -390,
+    cam_z         = -780,
+    cam_yaw       = 0,
+    cam_pitch     = 0,
+    test_cup_id   = nil,
+    frozen_cars   = {}, -- [cid] = { x, y, z, yaw, pitch, roll }
+    prev_gui      = -1,
+    prev_ss       = nil,
+}
+
+local CAMPOS_ID_TO_NAME = {
+    [18] = "PODIUMSTART",
+    [19] = "PODIUM",
+    [20] = "PODIUMVIEW1",
+    [21] = "PODIUMVIEW2",
+    [22] = "PODIUMVIEW3",
+}
+
+local function podium_text(cfg_key, locale_key, ...)
+    local override = PODIUM_CONFIG.text and PODIUM_CONFIG.text[cfg_key]
+    if type(override) == "string" and override ~= "" then
+        if select("#", ...) > 0 then
+            return string.format(override, ...)
+        end
+        return override
+    end
+    return Locale.t(locale_key, ...)
+end
+
+local function count_human_racers(sorted)
+    local cnt = 0
+    for _, entry in ipairs(sorted or {}) do
+        if entry.is_human then cnt = cnt + 1 end
+    end
+    return cnt
+end
+
+local function format_podium_racer_name(entry, human_count, rank_hex)
+    if not entry then return "" end
+    local rhex = rank_hex or "{FFFFFF}"
+    if entry.is_human then
+        local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
+        if (human_count or 2) >= 2 then
+            return pcol .. "[P" .. tostring(entry.player_id) .. "] " .. entry.name .. "{FFFFFF}"
+        end
+        return pcol .. entry.name .. "{FFFFFF}"
+    end
+    return rhex .. entry.name .. "{FFFFFF}"
+end
+
+local function copy_vec3(v)
+    return { v[1], v[2], v[3] }
+end
+
+local function lerp_vec3(a, b, t)
+    return {
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+        a[3] + (b[3] - a[3]) * t,
+    }
+end
+
+local function smoothstep(t)
+    local c = clamp(t, 0, 1)
+    return c * c * (3 - 2 * c)
+end
+
+local function eye_focus_to_pose(eye, focus)
+    local dx = focus[1] - eye[1]
+    local dy = focus[2] - eye[2]
+    local dz = focus[3] - eye[3]
+    local horiz = math.sqrt(dx * dx + dz * dz)
+    local yaw = safe_atan2(dx, dz) + math.rad(PODIUM_CONFIG.camera.yaw_offset_deg or 0)
+    local pitch = safe_atan2(dy, math.max(1e-4, horiz))
+    if PODIUM_CONFIG.camera.invert_pitch then
+        pitch = -pitch
+    end
+    return { x = eye[1], y = eye[2], z = eye[3], yaw = yaw, pitch = pitch, roll = 0 }
+end
+
+local function pose_to_eye_focus(x, y, z, yaw, pitch, dist)
+    local d = dist or (PODIUM_CONFIG.camera.focus_log_distance or 500)
+    local eff_yaw = yaw - math.rad(PODIUM_CONFIG.camera.yaw_offset_deg or 0)
+    local eff_pitch = PODIUM_CONFIG.camera.invert_pitch and -pitch or pitch
+    local cp = math.cos(eff_pitch)
+    local fx = x + math.sin(eff_yaw) * cp * d
+    local fy = y + math.sin(eff_pitch) * d
+    local fz = z + math.cos(eff_yaw) * cp * d
+    return { x, y, z }, { fx, fy, fz }
+end
+
+local function find_frontend_txt_path(folder)
+    if not folder or folder == "" then return nil end
+    local direct = "levels/" .. folder .. "/" .. folder .. ".txt"
+    if ml.file_exists(direct) then return direct end
+    local files = ml.list_files("levels/" .. folder)
+    if not files then return nil end
+    local target = string.lower(folder) .. ".txt"
+    for _, fname in ipairs(files) do
+        if string.lower(fname) == target then
+            return "levels/" .. folder .. "/" .. fname
+        end
+    end
+    return nil
+end
+
+local function parse_frontend_campos(folder)
+    local path = find_frontend_txt_path(folder)
+    if not path then return {}, nil end
+    local content = ml.read_file(path)
+    if not content then return {}, path end
+
+    local parsed = {}
+    local in_campos = false
+    local cur = nil
+    local float_pat = "([-+]?%d*%.?%d+)"
+
+    for raw_line in content:gmatch("[^\r\n]+") do
+        local line = trim(raw_line:gsub(";.*$", ""))
+        if line ~= "" then
+            if not in_campos then
+                if line:upper():match("^CAMPOS%s*{") or line:upper() == "CAMPOS" then
+                    in_campos = true
+                    cur = {}
+                end
+            else
+                if line:find("}") then
+                    if cur and cur.eye and cur.focus then
+                        local cname = nil
+                        if cur.name then
+                            local up = string.upper(cur.name)
+                            if up == "PODIUMSTART" or up == "PODIUM" or up == "PODIUMVIEW1" or up == "PODIUMVIEW2" or up == "PODIUMVIEW3" then
+                                cname = up
+                            end
+                        end
+                        if not cname and cur.id then
+                            cname = CAMPOS_ID_TO_NAME[cur.id]
+                        end
+                        if cname then
+                            parsed[cname] = { eye = cur.eye, focus = cur.focus }
+                        end
+                    end
+                    in_campos = false
+                    cur = nil
+                else
+                    local id_str = line:match("^[Ii][Dd]%s+(%d+)")
+                    if id_str then
+                        cur.id = tonumber(id_str)
+                    end
+                    local qname = line:match('^[Nn][Aa][Mm][Ee]%s+"([^"]+)"') or line:match("^[Nn][Aa][Mm][Ee]%s+(%S+)")
+                    if qname then
+                        cur.name = qname
+                    end
+                    local ex, ey, ez = line:match("^[Ee][Yy][Ee]%s+" .. float_pat .. "%s+" .. float_pat .. "%s+" .. float_pat)
+                    if ex and ey and ez then
+                        cur.eye = { tonumber(ex), tonumber(ey), tonumber(ez) }
+                    end
+                    local fx, fy, fz = line:match("^[Ff][Oo][Cc][Uu][Ss]%s+" .. float_pat .. "%s+" .. float_pat .. "%s+" .. float_pat)
+                    if fx and fy and fz then
+                        cur.focus = { tonumber(fx), tonumber(fy), tonumber(fz) }
+                    end
+                end
+            end
+        end
+    end
+    return parsed, path
+end
+
+local function resolve_cup_trophy_variant()
+    if PODIUM_CONFIG.trophy.variant_override ~= nil then
+        return clamp(math.floor(PODIUM_CONFIG.trophy.variant_override), 0, 3)
+    end
+    local f = string.lower(App.cup_folder or "")
+    local n = string.lower(App.cup_name or "")
+    if f == "bronze" or n:find("bronze") then return 0 end
+    if f == "silver" or n:find("silver") then return 1 end
+    if f == "gold" or n:find("gold") then return 2 end
+    if f == "platinum" or n:find("platinum") then return 3 end
+    return 3 -- Custom cups default to Platinum
+end
+
+local function resolve_podium_scene(folder, racer_count)
+    local is_stock = (string.lower(folder or "") == "frontend")
+    local parsed, txt_path = parse_frontend_campos(folder)
+    local campos = {}
+    local names = { "PODIUMSTART", "PODIUM", "PODIUMVIEW1", "PODIUMVIEW2", "PODIUMVIEW3" }
+
+    for _, cname in ipairs(names) do
+        if parsed[cname] then
+            campos[cname] = { eye = copy_vec3(parsed[cname].eye), focus = copy_vec3(parsed[cname].focus) }
+        elseif is_stock and PODIUM_CONFIG.stock_campos[cname] then
+            campos[cname] = {
+                eye   = copy_vec3(PODIUM_CONFIG.stock_campos[cname].eye),
+                focus = copy_vec3(PODIUM_CONFIG.stock_campos[cname].focus),
+            }
+        end
+    end
+
+    -- Verify required cameras exist for active racer count
+    local needed = { "PODIUMSTART", "PODIUM", "PODIUMVIEW1" }
+    if racer_count >= 2 then needed[#needed + 1] = "PODIUMVIEW2" end
+    if racer_count >= 3 then needed[#needed + 1] = "PODIUMVIEW3" end
+    local has_all_cam = true
+    for _, cname in ipairs(needed) do
+        if not campos[cname] then
+            has_all_cam = false
+            break
+        end
+    end
+
+    local car_count = ml.get_car_count() or 0
+    if not has_all_cam or car_count < 3 then
+        log_info(string.format("Podium 2D fallback active: level='%s' txt='%s' has_all_cam=%s car_count=%d",
+            tostring(folder), tostring(txt_path or "none"), tostring(has_all_cam), car_count))
+        return false, campos, {}
+    end
+
+    -- Resolve 1st/2nd/3rd pedestal positions & orientations
+    local pedestals = {}
+    for place = 1, 3 do
+        if is_stock and not parsed["PODIUMVIEW" .. tostring(place)] then
+            local sp = PODIUM_CONFIG.stock_pedestals[place]
+            pedestals[place] = {
+                x     = sp.x,
+                y     = sp.y,
+                z     = sp.z,
+                yaw   = math.rad(sp.yaw_deg or 0),
+                pitch = math.rad(sp.pitch_deg or 0),
+                roll  = math.rad(sp.roll_deg or 0),
+            }
+        else
+            local cv = campos["PODIUMVIEW" .. tostring(place)]
+            if cv then
+                local cp = PODIUM_CONFIG.custom_pedestal
+                local dx = cv.eye[1] - cv.focus[1]
+                local dz = cv.eye[3] - cv.focus[3]
+                local face_yaw = safe_atan2(dx, dz) + math.rad(cp.yaw_offset_deg or 0)
+                pedestals[place] = {
+                    x     = cv.focus[1],
+                    y     = cv.focus[2] + (cp.focus_y_offset or 0),
+                    z     = cv.focus[3],
+                    yaw   = face_yaw,
+                    pitch = math.rad(cp.pitch_deg or 0),
+                    roll  = math.rad(cp.roll_deg or 0),
+                }
+            else
+                local sp = PODIUM_CONFIG.stock_pedestals[place]
+                pedestals[place] = {
+                    x     = sp.x,
+                    y     = sp.y,
+                    z     = sp.z,
+                    yaw   = math.rad(sp.yaw_deg or 0),
+                    pitch = math.rad(sp.pitch_deg or 0),
+                    roll  = math.rad(sp.roll_deg or 0),
+                }
+            end
+        end
+    end
+
+    log_info(string.format("Podium 3D active: level='%s' stock=%s txt='%s'",
+        tostring(folder), tostring(is_stock), tostring(txt_path or "none")))
+    return true, campos, pedestals
+end
+
+local function track_podium_object(obj_id)
+    if obj_id == nil then return nil end
+    local pb = SettingsBackup.podium_backup
+    if pb then
+        pb.spawned_objects = pb.spawned_objects or {}
+        pb.spawned_objects[#pb.spawned_objects + 1] = obj_id
+    end
+    return obj_id
+end
+
+local function podium_start_cam_glide(target_name, duration)
+    local rt = Podium.rt
+    if not rt or not rt.is_3d then return end
+    local target = rt.campos[target_name]
+    if not target then return end
+    local dur = duration or PODIUM_CONFIG.timings.cam_glide_sec or 1.6
+    rt.cam_anim = {
+        from_eye   = copy_vec3(rt.cur_eye),
+        from_focus = copy_vec3(rt.cur_focus),
+        to_eye     = copy_vec3(target.eye),
+        to_focus   = copy_vec3(target.focus),
+        elapsed    = 0,
+        duration   = math.max(0.01, dur),
+        done       = false,
+    }
+end
+
+local function podium_snap_cam(target_name)
+    local rt = Podium.rt
+    if not rt or not rt.is_3d then return end
+    local target = rt.campos[target_name]
+    if not target then return end
+    rt.cur_eye   = copy_vec3(target.eye)
+    rt.cur_focus = copy_vec3(target.focus)
+    rt.cam_anim  = nil
+    App.podium_cam = eye_focus_to_pose(rt.cur_eye, rt.cur_focus)
+end
+
+local function podium_spawn_pedestal_vfx(place)
+    local rt = Podium.rt
+    if not rt or not rt.is_3d or not PODIUM_CONFIG.vfx.enabled then return end
+    if rt.vfx_spawned[place] then return end
+    local ped = rt.pedestals[place]
+    if not ped then return end
+    rt.vfx_spawned[place] = true
+
+    local so = PODIUM_CONFIG.vfx.sparks_offset or { x = 0, y = -30, z = -100 }
+    local sa = PODIUM_CONFIG.vfx.sparks_angles_deg or { yaw = 0, pitch = 0, roll = 0 }
+    local spark_id = ml.spawn_object(
+        16,
+        ped.x + (so.x or 0), ped.y + (so.y or 0), ped.z + (so.z or 0),
+        math.rad(sa.yaw or 0), math.rad(sa.pitch or 0), math.rad(sa.roll or 0),
+        PODIUM_CONFIG.vfx.sparks_context
+    )
+    track_podium_object(spark_id)
+
+    if place == 1 and PODIUM_CONFIG.vfx.enable_strobe_1st then
+        local st = PODIUM_CONFIG.vfx.strobe_offset_1st or { x = 0, y = -120, z = -70 }
+        local sta = PODIUM_CONFIG.vfx.strobe_angles_deg or { yaw = 0, pitch = 0, roll = 0 }
+        local strobe_id = ml.spawn_object(
+            14,
+            ped.x + (st.x or 0), ped.y + (st.y or 0), ped.z + (st.z or 0),
+            math.rad(sta.yaw or 0), math.rad(sta.pitch or 0), math.rad(sta.roll or 0),
+            PODIUM_CONFIG.vfx.strobe_context
+        )
+        track_podium_object(strobe_id)
+    end
+end
+
+local function podium_disable_wincar_ai(cid, silent)
+    local ctrl_ok = false
+    local cur_ctrl = nil
+    if ml.set_car_controller then
+        ctrl_ok = (ml.set_car_controller(cid, 0) == true)
+        if ml.get_car_controller then
+            cur_ctrl = ml.get_car_controller(cid)
+        end
+    end
+    local ai_disabled = ctrl_ok and (cur_ctrl == nil or cur_ctrl == 0)
+    if ai_disabled and ml.inject_car_input then
+        ml.inject_car_input(cid, 0, 0, "NONE")
+    end
+
+    -- Belt-and-suspenders: also zero drive torque & steering so even if RVGL briefly ticks AI, the car cannot accelerate
+    if ml.set_car_top_speed then ml.set_car_top_speed(cid, 0) end
+    if ml.set_car_steer_rate then ml.set_car_steer_rate(cid, 0) end
+    if ml.set_car_wheel_engine_ratio then
+        for w_idx = 0, 3 do
+            ml.set_car_wheel_engine_ratio(cid, w_idx, 0)
+        end
+    end
+
+    if not silent then
+        log_info(string.format("Podium wincar cid=%d AI disable: set_car_controller(0)=%s cur_ctrl=%s mode=%s",
+            cid, tostring(ctrl_ok), tostring(cur_ctrl), ai_disabled and "static(0)+torque0" or "torque0-fallback"))
+    end
+    return ai_disabled
+end
+
+local function podium_reveal_car(place, snap_landed)
+    local rt = Podium.rt
+    if not rt or not rt.is_3d then return end
+    local racer = App.podium_sorted[place]
+    local ped   = rt.pedestals[place]
+    local cid   = App.podium_cids[place]
+    if not racer or not ped or cid == nil then return end
+
+    local state = rt.cars[place]
+    if not state then
+        ml.set_car_model(cid, racer.model_id)
+        ml.set_car_skin(cid, racer.skin_id or 0)
+        ml.refresh_car(cid)
+        ml.set_car_body_rendering_offset(cid, 0, 0, 0)
+        local ai_disabled = podium_disable_wincar_ai(cid)
+        local start_y
+        if rt.is_stock then
+            start_y = ped.y + (PODIUM_CONFIG.car_drop.spawn_y_offset or 0)
+        else
+            start_y = ped.y - (PODIUM_CONFIG.car_drop.custom_drop_height or 220)
+        end
+        state = {
+            cid          = cid,
+            ai_disabled  = ai_disabled,
+            prev_y       = start_y,
+            drop_elapsed = 0,
+            settled_time = 0,
+            landed       = (snap_landed == true),
+        }
+        rt.cars[place] = state
+        ml.set_car_pos(cid, ped.x, start_y, ped.z)
+        if ml.set_car_velocity then ml.set_car_velocity(cid, 0, 0, 0) end
+        ml.set_car_angles(cid, ped.yaw, ped.pitch, ped.roll)
+    elseif snap_landed then
+        -- Keep current live Y so skipping never teleports a falling/landed car back up into the air
+        state.landed = true
+    end
+end
+
+local function podium_spawn_trophy(snap_final)
+    local rt = Podium.rt
+    if not rt or not rt.is_3d or not PODIUM_CONFIG.trophy.enabled then return end
+    local ped1 = rt.pedestals[1]
+    if not ped1 then return end
+
+    local cfg = PODIUM_CONFIG.trophy
+    local end_x, end_y, end_z
+    if cfg.absolute_pos and rt.is_stock then
+        end_x, end_y, end_z = cfg.absolute_pos[1], cfg.absolute_pos[2], cfg.absolute_pos[3]
+    else
+        local off = cfg.offset_from_1st or { x = 65, y = 0, z = -65 }
+        end_x = ped1.x + (off.x or 0)
+        end_y = ped1.y + (off.y or 0)
+        end_z = ped1.z + (off.z or 0)
+    end
+
+    -- Aim trophy horizontally toward the PODIUM camera eye (with cfg.yaw_deg as optional fine-tune offset)
+    local podium_cam = rt.campos and rt.campos.PODIUM
+    local base_yaw
+    if podium_cam and podium_cam.eye then
+        base_yaw = safe_atan2(podium_cam.eye[1] - end_x, podium_cam.eye[3] - end_z)
+    else
+        base_yaw = ped1.yaw
+    end
+    local tyaw   = base_yaw + math.rad(cfg.yaw_deg or 0)
+    local tpitch = math.rad(cfg.pitch_deg or 0)
+    local troll  = math.rad(cfg.roll_deg or 0)
+
+    if not rt.trophy then
+        local start_y = snap_final and end_y or (end_y + (cfg.start_y_offset or -220))
+        local variant = resolve_cup_trophy_variant()
+        local obj_id = ml.spawn_object(48, end_x, start_y, end_z, tyaw, tpitch, troll, { variant })
+        track_podium_object(obj_id)
+        rt.trophy = {
+            obj_id = obj_id,
+            x      = end_x,
+            cur_y  = start_y,
+            end_y  = end_y,
+            z      = end_z,
+            yaw    = tyaw,
+            pitch  = tpitch,
+            roll   = troll,
+            done   = (snap_final == true) or (obj_id == nil),
+        }
+        log_info(string.format("Spawned podium Cup object_id=%s variant=%d pos=(%.1f, %.1f->%.1f, %.1f) yaw=%.1f deg",
+            tostring(obj_id), variant, end_x, start_y, end_y, end_z, math.deg(tyaw)))
+    elseif snap_final then
+        rt.trophy.cur_y = end_y
+        rt.trophy.done  = true
+        if rt.trophy.obj_id then
+            ml.set_object_pos(rt.trophy.obj_id, end_x, end_y, end_z)
+            ml.set_object_angles(rt.trophy.obj_id, tyaw, tpitch, troll)
+        end
+    end
+end
+
+local function podium_enter_phase(phase)
+    local rt = Podium.rt
+    if not rt then return end
+    rt.phase       = phase
+    rt.phase_timer = 0
+    rt.reveal_sub  = nil
+
+    if phase == "CAM_TO_START" then
+        podium_start_cam_glide("PODIUMSTART", PODIUM_CONFIG.timings.cam_glide_sec)
+    elseif phase == "CUP_FINISHED" then
+        if rt.is_3d then podium_snap_cam("PODIUMSTART") end
+    elseif phase == "REVEAL_3RD" then
+        rt.reveal_place = 3
+        rt.reveal_sub   = "CAM_GLIDE"
+        podium_start_cam_glide("PODIUMVIEW3", PODIUM_CONFIG.timings.cam_glide_sec)
+    elseif phase == "REVEAL_2ND" then
+        rt.reveal_place = 2
+        rt.reveal_sub   = "CAM_GLIDE"
+        podium_start_cam_glide("PODIUMVIEW2", PODIUM_CONFIG.timings.cam_glide_sec)
+    elseif phase == "REVEAL_1ST" then
+        rt.reveal_place = 1
+        rt.reveal_sub   = "CAM_GLIDE"
+        podium_start_cam_glide("PODIUMVIEW1", PODIUM_CONFIG.timings.cam_glide_sec)
+    elseif phase == "CAM_TO_PODIUM" then
+        podium_start_cam_glide("PODIUM", PODIUM_CONFIG.timings.cam_glide_sec)
+    elseif phase == "PODIUM_SHOWCASE" then
+        if rt.is_3d then podium_snap_cam("PODIUM") end
+    elseif phase == "FINAL_MESSAGES" then
+        if rt.is_3d then podium_snap_cam("PODIUM") end
+        rt.msg_step = 1
+        if not rt.winner_is_human then
+            -- Option 2: both rows show immediately -> hold
+            rt.msg_step  = rt.msg_max_step
+            rt.phase     = "MESSAGES_HOLD"
+            rt.phase_timer = 0
+        elseif rt.msg_max_step <= 1 then
+            rt.phase     = "MESSAGES_HOLD"
+            rt.phase_timer = 0
+        end
+    elseif phase == "MESSAGES_HOLD" then
+        rt.msg_step = rt.msg_max_step
+    elseif phase == "FINAL_STANDINGS" then
+        if rt.is_3d then podium_snap_cam("PODIUM") end
+        App.podium_scroll_row    = 0
+        App.podium_scroll_visual = 0
+    end
+end
+
+local function podium_first_reveal_phase()
+    local n = #(App.podium_sorted or {})
+    if n >= 3 then return "REVEAL_3RD" end
+    if n >= 2 then return "REVEAL_2ND" end
+    return "REVEAL_1ST"
+end
+
+local function podium_prepare_final_messages(sorted)
+    local human_count = count_human_racers(sorted)
+    local winner = sorted[1]
+    local winner_is_human = (winner ~= nil and winner.is_human == true)
+
+    local all_humans     = {}
+    local podium_humans  = {} -- other humans in 2nd or 3rd
+    local rest_humans    = {} -- other humans in 4th+
+
+    for rank, entry in ipairs(sorted) do
+        if entry.is_human then
+            local fname = format_podium_racer_name(entry, human_count)
+            all_humans[#all_humans + 1] = fname
+            if winner_is_human and rank > 1 then
+                if rank == 2 or rank == 3 then
+                    local ord = (rank == 2) and Locale.t("place_2nd") or Locale.t("place_3rd")
+                    podium_humans[#podium_humans + 1] = string.format("%s (%s)", fname, ord)
+                else
+                    rest_humans[#rest_humans + 1] = fname
+                end
+            end
+        end
+    end
+
+    local has_bottom = (#podium_humans > 0) or (#rest_humans > 0)
+    local msg_max_step = 1
+    if winner_is_human then
+        msg_max_step = has_bottom and 3 or 2
+    end
+
+    return {
+        human_count     = human_count,
+        winner_is_human = winner_is_human,
+        winner_name     = winner and format_podium_racer_name(winner, human_count) or "",
+        all_humans_str  = table.concat(all_humans, ", "),
+        podium_str      = (#podium_humans > 0) and table.concat(podium_humans, ", ") or nil,
+        rest_str        = (#rest_humans > 0) and table.concat(rest_humans, ", ") or nil,
+        msg_max_step    = msg_max_step,
+    }
+end
+
+function Podium.begin(is_mock)
+    if not is_mock then
+        Persistence.clear()
+    end
+
     -- Restore game settings but keep screensaver off during ceremony
     local prev_ss = SettingsBackup.saved_settings and SettingsBackup.saved_settings.screensaver
     if prev_ss == nil and ml.is_frontend_screensaver_enabled then
         prev_ss = ml.is_frontend_screensaver_enabled()
     end
-    SettingsBackup.restore_game_settings(true)
+    if not is_mock then
+        SettingsBackup.restore_game_settings(true)
+    end
     ml.enable_frontend_screensaver(false)
 
+    -- Clean up any prior podium scene if re-triggered in -dev
+    if SettingsBackup.podium_backup then
+        SettingsBackup.restore_podium_scene()
+        ml.enable_frontend_screensaver(false)
+    end
+
     App.podium_sorted        = RosterManager.sort_standings_copy(App.roster)
-    App.podium_is_3d         = false
-    App.podium_cids          = {}
+    App.podium_cids          = { 0, 1, 2 }
     App.podium_cam           = nil
-    App.podium_yaw           = 0
     App.podium_scroll_row    = 0
     App.podium_scroll_visual = 0
     App.state                = "PODIUM_CEREMONY"
-    App.input_unlock_time = ml.time_now() + DEBOUNCE_SECONDS
+    App.input_unlock_time    = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
 
     if ml.get_gui() ~= -1 then
         ml.close_gui()
     end
-    ml.play_2d_sound(SFX.FANFARE, 150)
 
     local folder = ml.get_current_level_folder() or ""
-    local car_count = ml.get_car_count() or 0
-    log_info(string.format("Entering Podium Ceremony: level='%s', frontend_cars=%d, racers=%d",
-        folder, car_count, #App.podium_sorted))
+    local is_3d, campos, pedestals = resolve_podium_scene(folder, #App.podium_sorted)
+    App.podium_is_3d = is_3d
 
-    if string.lower(folder) == "frontend" and car_count >= 3 then
-        local wincars = {}
+    local msg_info = podium_prepare_final_messages(App.podium_sorted)
+
+    local init_x, init_y, init_z = ml.get_camera_pos()
+    local init_yaw, init_pitch   = ml.get_camera_angles()
+    local init_eye, init_focus
+    if init_x and init_yaw then
+        init_eye, init_focus = pose_to_eye_focus(init_x, init_y, init_z, init_yaw, init_pitch or 0)
+    elseif campos.PODIUMSTART then
+        init_eye   = copy_vec3(campos.PODIUMSTART.eye)
+        init_focus = copy_vec3(campos.PODIUMSTART.focus)
+    else
+        init_eye   = { 0, -250, 0 }
+        init_focus = { 0, -250, 500 }
+    end
+
+    local wincars = nil
+    if is_3d then
+        wincars = {}
         for cid = 0, 2 do
             local x, y, z = ml.get_car_pos(cid)
             local yaw, pitch, roll = ml.get_car_angles(cid)
             local ox, oy, oz = ml.get_car_body_rendering_offset(cid)
+            local wheel_eng = {}
+            if ml.get_car_wheel_engine_ratio then
+                for w_idx = 0, 3 do
+                    wheel_eng[w_idx] = ml.get_car_wheel_engine_ratio(cid, w_idx)
+                end
+            end
             wincars[#wincars + 1] = {
-                car_id   = cid,
-                model_id = ml.get_car_model(cid),
-                skin_id  = ml.get_car_skin(cid),
+                car_id     = cid,
+                model_id   = ml.get_car_model(cid),
+                skin_id    = ml.get_car_skin(cid),
                 x = x, y = y, z = z,
                 yaw = yaw, pitch = pitch, roll = roll,
                 ox = ox, oy = oy, oz = oz,
+                controller = ml.get_car_controller and ml.get_car_controller(cid) or nil,
+                top_speed  = ml.get_car_top_speed and ml.get_car_top_speed(cid) or nil,
+                steer_rate = ml.get_car_steer_rate and ml.get_car_steer_rate(cid) or nil,
+                wheel_eng  = wheel_eng,
             }
-            log_info(string.format("Frontend wincar %d pos=(%.1f, %.1f, %.1f) yaw=%.3f",
-                cid, x or 0, y or 0, z or 0, yaw or 0))
+            -- Immediately disable AI & hide all 3 wincars at Stage 1 so they coast to a dead stop before reveal
+            podium_disable_wincar_ai(cid, false)
+            ml.set_car_body_rendering_offset(cid, 0, 9999999, 0)
+            if ml.set_car_velocity then ml.set_car_velocity(cid, 0, 0, 0) end
         end
+    end
 
-        -- Sort wincars by Y ascending (RVGL negative-Y is UP -> smallest Y = highest pedestal = 1st place)
-        local sorted_wc = { wincars[1], wincars[2], wincars[3] }
-        table.sort(sorted_wc, function(a, b)
-            return (a.y or 0) < (b.y or 0)
-        end)
+    SettingsBackup.podium_backup = {
+        wincars          = wincars,
+        spawned_objects  = {},
+        prev_screensaver = prev_ss,
+    }
 
-        App.podium_cids = { sorted_wc[1].car_id, sorted_wc[2].car_id, sorted_wc[3].car_id }
+    Podium.rt = {
+        is_3d           = is_3d,
+        is_stock        = (string.lower(folder or "") == "frontend"),
+        is_mock         = (is_mock == true),
+        campos          = campos,
+        pedestals       = pedestals,
+        cur_eye         = init_eye,
+        cur_focus       = init_focus,
+        cam_anim        = nil,
+        phase           = "INIT_POSE",
+        phase_timer     = 0,
+        reveal_place    = nil,
+        reveal_sub      = nil,
+        cars            = {}, -- [1..3] = { cid, cur_y, vel_y, landed }
+        vfx_spawned     = {}, -- [1..3] = true
+        trophy          = nil,
+        human_count     = msg_info.human_count,
+        winner_is_human = msg_info.winner_is_human,
+        winner_name     = msg_info.winner_name,
+        all_humans_str  = msg_info.all_humans_str,
+        podium_str      = msg_info.podium_str,
+        rest_str        = msg_info.rest_str,
+        msg_step        = 0,
+        msg_max_step    = msg_info.msg_max_step,
+    }
 
-        for place = 1, 3 do
-            local cid = App.podium_cids[place]
-            local racer = App.podium_sorted[place]
-            if racer then
-                ml.set_car_model(cid, racer.model_id)
-                ml.set_car_skin(cid, racer.skin_id or 0)
-                ml.refresh_car(cid)
-                ml.set_car_body_rendering_offset(cid, 0, 0, 0)
+    if is_3d then
+        App.podium_cam = eye_focus_to_pose(init_eye, init_focus)
+    end
+    log_info(string.format("Started 12-stage Podium Ceremony: is_3d=%s racers=%d humans=%d mock=%s",
+        tostring(is_3d), #App.podium_sorted, msg_info.human_count, tostring(is_mock == true)))
+end
+
+local function podium_update_cars_and_trophy(dt)
+    local rt = Podium.rt
+    if not rt or not rt.is_3d then return end
+
+    local max_drift      = PODIUM_CONFIG.car_drop.max_xz_drift or 15
+    local lock_angles    = (PODIUM_CONFIG.car_drop.lock_angles == true)
+    local settle_timeout = PODIUM_CONFIG.car_drop.settle_timeout_sec or 1.60
+
+    for place = 1, 3 do
+        local st  = rt.cars[place]
+        local ped = rt.pedestals[place]
+        if st and ped and not (DevCalib.active and DevCalib.frozen_cars[st.cid]) then
+            -- Re-enforce static controller=0 if RVGL frontend ever resets wincar controller back to AI
+            if ml.get_car_controller and ml.set_car_controller then
+                local cur_ctrl = ml.get_car_controller(st.cid)
+                if cur_ctrl ~= nil and cur_ctrl ~= 0 then
+                    podium_disable_wincar_ai(st.cid, st.ctrl_reapplied_logged == true)
+                    if not st.ctrl_reapplied_logged then
+                        log_info(string.format("Podium wincar cid=%d controller reverted to %s; re-applied static(0).",
+                            st.cid, tostring(cur_ctrl)))
+                        st.ctrl_reapplied_logged = true
+                    end
+                    st.ai_disabled = true
+                end
+            end
+            if st.ai_disabled and ml.inject_car_input then
+                ml.inject_car_input(st.cid, 0, 0, "NONE")
+            end
+
+            local live_x, live_y, live_z = ml.get_car_pos(st.cid)
+            local cur_y = live_y or st.prev_y or ped.y
+
+            -- With AI disabled (controller=0), let RVGL native physics drop & rest the car flicker-free;
+            -- only re-center X/Z if it actually drifts horizontally beyond max_xz_drift.
+            if live_x and live_z then
+                local dx = live_x - ped.x
+                local dz = live_z - ped.z
+                if (dx * dx + dz * dz) > (max_drift * max_drift) then
+                    if not st.drift_logged then
+                        local ctrl_now = ml.get_car_controller and ml.get_car_controller(st.cid) or -1
+                        log_info(string.format("Podium drift guard fired on place=%d cid=%d: dx=%.1f dz=%.1f y=%.1f ctrl=%s",
+                            place, st.cid, dx, dz, cur_y, tostring(ctrl_now)))
+                        st.drift_logged = true
+                    end
+                    ml.set_car_pos(st.cid, ped.x, cur_y, ped.z)
+                    if ml.get_car_velocity and ml.set_car_velocity then
+                        local _, vy, _ = ml.get_car_velocity(st.cid)
+                        ml.set_car_velocity(st.cid, 0, vy or 0, 0)
+                    end
+                    ml.set_car_angles(st.cid, ped.yaw, ped.pitch, ped.roll)
+                elseif lock_angles then
+                    ml.set_car_angles(st.cid, ped.yaw, ped.pitch, ped.roll)
+                end
+            end
+
+            if not st.landed then
+                st.drop_elapsed = (st.drop_elapsed or 0) + dt
+                if math.abs(cur_y - (st.prev_y or cur_y)) < 1.5 and st.drop_elapsed >= 0.25 then
+                    st.settled_time = (st.settled_time or 0) + dt
+                else
+                    st.settled_time = 0
+                end
+                if st.settled_time >= 0.20 or st.drop_elapsed >= settle_timeout then
+                    st.landed = true
+                end
+            end
+            st.prev_y = cur_y
+        end
+    end
+
+    -- Trophy smooth vertical descent (Stage 6.8)
+    local tr = rt.trophy
+    if tr and not tr.done then
+        local spd = PODIUM_CONFIG.trophy.drop_speed or 110
+        tr.cur_y = tr.cur_y + spd * dt
+        if tr.cur_y >= tr.end_y then
+            tr.cur_y = tr.end_y
+            tr.done  = true
+        end
+        if tr.obj_id then
+            ml.set_object_pos(tr.obj_id, tr.x, tr.cur_y, tr.z)
+            ml.set_object_angles(tr.obj_id, tr.yaw, tr.pitch, tr.roll)
+        end
+    end
+end
+
+local function podium_update_reveal_stage(dt, place, next_phase)
+    local rt = Podium.rt
+    local tm = PODIUM_CONFIG.timings
+
+    if rt.reveal_sub == "CAM_GLIDE" then
+        if not rt.cam_anim or rt.cam_anim.done then
+            rt.reveal_sub  = "DELAY_TITLE"
+            rt.phase_timer = 0
+        end
+    elseif rt.reveal_sub == "DELAY_TITLE" then
+        rt.phase_timer = rt.phase_timer + dt
+        if rt.phase_timer >= (tm.title_delay_sec or 1.0) then
+            rt.reveal_sub  = "DELAY_NAME"
+            rt.phase_timer = 0
+            ml.play_2d_sound(SFX.NAV, 100)
+        end
+    elseif rt.reveal_sub == "DELAY_NAME" then
+        rt.phase_timer = rt.phase_timer + dt
+        if rt.phase_timer >= (tm.name_delay_sec or 1.0) then
+            podium_reveal_car(place, false)
+            podium_spawn_pedestal_vfx(place)
+            if place == 1 then
+                ml.play_2d_sound(SFX.FANFARE, 150)
+                rt.reveal_sub  = "DELAY_TROPHY"
+                rt.phase_timer = 0
             else
-                -- < 3 total racers (e.g. 2-player, 0-CPU): hide unused 3rd pedestal wincar
-                ml.set_car_body_rendering_offset(cid, 0, 9999999, 0)
+                ml.play_2d_sound(SFX.CONFIRM, 110, 44100)
+                rt.reveal_sub  = "HOLD"
+                rt.phase_timer = 0
             end
         end
-
-        -- Frame camera facing the 3-car podium centroid (upper half of screen)
-        local cx = ((wincars[1].x or 0) + (wincars[2].x or 0) + (wincars[3].x or 0)) / 3
-        local cy = ((wincars[1].y or 0) + (wincars[2].y or 0) + (wincars[3].y or 0)) / 3
-        local cz = ((wincars[1].z or 0) + (wincars[2].z or 0) + (wincars[3].z or 0)) / 3
-
-        -- Use wincar 1's initial forward yaw to position camera cleanly in front of the podium
-        local ref_yaw = sorted_wc[1].yaw or 0
-        local dist    = 460
-        local cam_x   = cx + math.sin(ref_yaw) * dist
-        local cam_z   = cz + math.cos(ref_yaw) * dist
-        local cam_y   = cy - 110 -- slightly above podium (negative Y is up)
-
-        -- Look toward podium centroid (offset slightly downward in view so cars sit in upper half)
-        local dx = cx - cam_x
-        local dy = (cy + 55) - cam_y
-        local dz = cz - cam_z
-        local horiz = math.sqrt(dx * dx + dz * dz)
-        local look_yaw   = safe_atan2(dx, dz)
-        local look_pitch = safe_atan2(dy, math.max(1, horiz))
-
-        App.podium_cam = { x = cam_x, y = cam_y, z = cam_z, yaw = look_yaw, pitch = look_pitch, roll = 0 }
-        App.podium_yaw = ref_yaw
-        App.podium_is_3d = true
-
-        -- Optional trophy spawned cleanly above 1st-place car
-        local trophy_id = ml.spawn_object(48, sorted_wc[1].x or cx, (sorted_wc[1].y or cy) - 95, sorted_wc[1].z or cz, ref_yaw, 0, 0)
-
-        SettingsBackup.podium_backup = {
-            wincars          = wincars,
-            trophy_obj_id    = trophy_id,
-            prev_screensaver = prev_ss,
-        }
-    else
-        SettingsBackup.podium_backup = {
-            prev_screensaver = prev_ss,
-        }
+    elseif rt.reveal_sub == "DELAY_TROPHY" then
+        rt.phase_timer = rt.phase_timer + dt
+        if rt.phase_timer >= (tm.trophy_delay_sec or 3.0) then
+            if PODIUM_CONFIG.trophy.enabled then
+                podium_spawn_trophy(false)
+                rt.reveal_sub  = "TROPHY_DROP"
+                rt.phase_timer = 0
+            else
+                rt.reveal_sub  = "HOLD"
+                rt.phase_timer = 0
+            end
+        end
+    elseif rt.reveal_sub == "TROPHY_DROP" then
+        if not rt.trophy or rt.trophy.done then
+            rt.reveal_sub  = "HOLD"
+            rt.phase_timer = 0
+        end
+    elseif rt.reveal_sub == "HOLD" then
+        rt.phase_timer = rt.phase_timer + dt
+        if rt.phase_timer >= (tm.reveal_hold_sec or 5.0) then
+            podium_enter_phase(next_phase)
+        end
     end
 end
 
 function Podium.update(dt)
+    local step_dt = math.min(dt or 0.016, 0.1)
     if ml.get_gui() == 0 then
         ml.close_gui()
     end
-    if not App.podium_is_3d then return end
 
-    App.podium_yaw = App.podium_yaw + (0.75 * dt)
-    if App.podium_yaw > math.pi then App.podium_yaw = App.podium_yaw - (math.pi * 2) end
+    local rt = Podium.rt
+    if not rt then return end
 
-    for place = 1, 3 do
-        local cid = App.podium_cids[place]
-        if cid ~= nil and App.podium_sorted[place] then
-            ml.set_car_angles(cid, App.podium_yaw, 0, 0)
+    -- Always keep cars & trophy animated/locked
+    podium_update_cars_and_trophy(step_dt)
+
+    -- Update active camera glide
+    if rt.is_3d and rt.cam_anim and not rt.cam_anim.done then
+        local ca = rt.cam_anim
+        ca.elapsed = ca.elapsed + step_dt
+        local t = smoothstep(ca.elapsed / ca.duration)
+        rt.cur_eye   = lerp_vec3(ca.from_eye, ca.to_eye, t)
+        rt.cur_focus = lerp_vec3(ca.from_focus, ca.to_focus, t)
+        App.podium_cam = eye_focus_to_pose(rt.cur_eye, rt.cur_focus)
+        if ca.elapsed >= ca.duration then
+            ca.done = true
         end
     end
 
-    if App.podium_cam then
+    -- Apply camera every frame unless -dev Free-Cam currently owns it (and let INIT_POSE settle native menu camera first)
+    if rt.is_3d and rt.phase ~= "INIT_POSE" and App.podium_cam and not DevCalib.active then
         local c = App.podium_cam
         ml.set_camera_pos(c.x, c.y, c.z)
         ml.set_camera_angles(c.yaw, c.pitch, c.roll)
     end
+
+    -- Pause auto-stage timer while user is calibrating in Free-Cam
+    if DevCalib.active then return end
+
+    local tm = PODIUM_CONFIG.timings
+    local p  = rt.phase
+
+    if p == "INIT_POSE" then
+        rt.phase_timer = rt.phase_timer + step_dt
+        if rt.phase_timer >= (tm.init_settle_sec or 0.05) then
+            if rt.is_3d then
+                -- Re-capture settled native menu camera so glide starts seamlessly from the exact menu frame
+                local sx, sy, sz = ml.get_camera_pos()
+                local syaw, spitch = ml.get_camera_angles()
+                if sx and syaw then
+                    rt.cur_eye, rt.cur_focus = pose_to_eye_focus(sx, sy, sz, syaw, spitch or 0)
+                    App.podium_cam = eye_focus_to_pose(rt.cur_eye, rt.cur_focus)
+                end
+                podium_enter_phase("CAM_TO_START")
+            else
+                ml.play_2d_sound(SFX.FANFARE, 150)
+                podium_enter_phase("CUP_FINISHED")
+            end
+        end
+    elseif p == "CAM_TO_START" then
+        if not rt.cam_anim or rt.cam_anim.done then
+            podium_enter_phase("CUP_FINISHED")
+        end
+    elseif p == "CUP_FINISHED" then
+        rt.phase_timer = rt.phase_timer + step_dt
+        if rt.phase_timer >= (tm.cup_finished_sec or 4.0) then
+            if rt.is_3d then
+                podium_enter_phase(podium_first_reveal_phase())
+            else
+                podium_enter_phase("FALLBACK_2D_CARDS")
+            end
+        end
+    elseif p == "FALLBACK_2D_CARDS" then
+        rt.phase_timer = rt.phase_timer + step_dt
+        if rt.phase_timer >= (tm.cards_2d_hold_sec or 8.0) then
+            podium_enter_phase("FINAL_MESSAGES")
+        end
+    elseif p == "REVEAL_3RD" then
+        podium_update_reveal_stage(step_dt, 3, "REVEAL_2ND")
+    elseif p == "REVEAL_2ND" then
+        podium_update_reveal_stage(step_dt, 2, "REVEAL_1ST")
+    elseif p == "REVEAL_1ST" then
+        podium_update_reveal_stage(step_dt, 1, "CAM_TO_PODIUM")
+    elseif p == "CAM_TO_PODIUM" then
+        if not rt.cam_anim or rt.cam_anim.done then
+            podium_enter_phase("PODIUM_SHOWCASE")
+        end
+    elseif p == "PODIUM_SHOWCASE" then
+        rt.phase_timer = rt.phase_timer + step_dt
+        if rt.phase_timer >= (tm.podium_showcase_sec or 30.0) then
+            podium_enter_phase("FINAL_MESSAGES")
+        end
+    elseif p == "FINAL_MESSAGES" then
+        rt.phase_timer = rt.phase_timer + step_dt
+        if rt.phase_timer >= (tm.msg_step_sec or 2.0) then
+            rt.phase_timer = 0
+            rt.msg_step = rt.msg_step + 1
+            ml.play_2d_sound(SFX.NAV, 90)
+            if rt.msg_step >= rt.msg_max_step then
+                podium_enter_phase("MESSAGES_HOLD")
+            end
+        end
+    elseif p == "MESSAGES_HOLD" then
+        rt.phase_timer = rt.phase_timer + step_dt
+        if rt.phase_timer >= (tm.msg_hold_sec or 15.0) then
+            podium_enter_phase("FINAL_STANDINGS")
+        end
+    end
+end
+
+-- Two-step smart skip (ENTER / FIRE)
+function Podium.handle_accept()
+    local rt = Podium.rt
+    if not rt then return end
+    if ml.time_now() < App.input_unlock_time then return end
+    App.input_unlock_time = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
+    ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+
+    local p = rt.phase
+    if p == "INIT_POSE" then
+        if rt.is_3d then
+            podium_enter_phase("CAM_TO_START")
+        else
+            podium_enter_phase("CUP_FINISHED")
+        end
+    elseif p == "CAM_TO_START" then
+        podium_snap_cam("PODIUMSTART")
+        podium_enter_phase("CUP_FINISHED")
+    elseif p == "CUP_FINISHED" then
+        if rt.is_3d then
+            podium_enter_phase(podium_first_reveal_phase())
+        else
+            podium_enter_phase("FALLBACK_2D_CARDS")
+        end
+    elseif p == "FALLBACK_2D_CARDS" then
+        podium_enter_phase("FINAL_MESSAGES")
+    elseif p == "REVEAL_3RD" or p == "REVEAL_2ND" or p == "REVEAL_1ST" then
+        local place = (p == "REVEAL_3RD") and 3 or ((p == "REVEAL_2ND") and 2 or 1)
+        local next_phase = (p == "REVEAL_3RD") and "REVEAL_2ND" or ((p == "REVEAL_2ND") and "REVEAL_1ST" or "CAM_TO_PODIUM")
+        local car_st = rt.cars[place]
+        local trophy_pending = (place == 1 and PODIUM_CONFIG.trophy.enabled and (not rt.trophy or not rt.trophy.done))
+
+        -- 1st press completes current stage into its finished HOLD view; 2nd press advances
+        if rt.reveal_sub ~= "HOLD" or (not car_st or not car_st.landed) or trophy_pending then
+            podium_snap_cam("PODIUMVIEW" .. tostring(place))
+            podium_reveal_car(place, true)
+            podium_spawn_pedestal_vfx(place)
+            if place == 1 then
+                podium_spawn_trophy(true)
+            end
+            rt.reveal_sub  = "HOLD"
+            rt.phase_timer = 0
+        else
+            podium_enter_phase(next_phase)
+        end
+    elseif p == "CAM_TO_PODIUM" then
+        podium_snap_cam("PODIUM")
+        podium_enter_phase("PODIUM_SHOWCASE")
+    elseif p == "PODIUM_SHOWCASE" then
+        podium_enter_phase("FINAL_MESSAGES")
+    elseif p == "FINAL_MESSAGES" then
+        -- 1st press reveals all message parts immediately into Stage 10 hold
+        podium_enter_phase("MESSAGES_HOLD")
+    elseif p == "MESSAGES_HOLD" then
+        podium_enter_phase("FINAL_STANDINGS")
+    elseif p == "FINAL_STANDINGS" then
+        Podium.exit_to_main_menu()
+    end
+end
+
+-- Esc / PAUSE during Stages 1-10: jump straight to Stage 11 (Final Standings) with full 3D podium finalized
+function Podium.jump_to_final_standings()
+    local rt = Podium.rt
+    if not rt then return end
+    if ml.time_now() < App.input_unlock_time then return end
+    App.input_unlock_time = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
+    ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+
+    if rt.phase == "FINAL_STANDINGS" then
+        Podium.exit_to_main_menu()
+        return
+    end
+
+    if rt.is_3d then
+        local max_place = math.min(3, #(App.podium_sorted or {}))
+        for place = max_place, 1, -1 do
+            podium_reveal_car(place, true)
+            podium_spawn_pedestal_vfx(place)
+        end
+        if PODIUM_CONFIG.trophy.enabled then
+            podium_spawn_trophy(true)
+        end
+        podium_snap_cam("PODIUM")
+    end
+    podium_enter_phase("FINAL_STANDINGS")
 end
 
 function Podium.exit_to_main_menu()
+    local was_mock = Podium.rt and Podium.rt.is_mock
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+    DevCalib.cleanup()
     SettingsBackup.restore_podium_scene()
-    SettingsBackup.restore_game_settings(false)
-    App.state = "IDLE"
-    App.podium_is_3d = false
+    if not was_mock then
+        SettingsBackup.restore_game_settings(false)
+    end
+    Podium.rt         = nil
+    App.state         = "IDLE"
+    App.podium_is_3d  = false
     App.podium_sorted = {}
+    App.podium_cam    = nil
     ml.open_gui(0)
+end
+
+-- -dev Calibration Helper (active ONLY when ml.is_dev_mode_enabled() == true)
+function DevCalib.cleanup()
+    DevCalib.frozen_cars = {}
+    if DevCalib.test_cup_id ~= nil then
+        ml.delete_object(DevCalib.test_cup_id)
+        DevCalib.test_cup_id = nil
+    end
+    if DevCalib.active then
+        DevCalib.active = false
+        if DevCalib.prev_ss ~= nil then
+            ml.enable_frontend_screensaver(DevCalib.prev_ss)
+            DevCalib.prev_ss = nil
+        end
+    end
+end
+
+function DevCalib.log_snapshot(tag)
+    local cx, cy, cz = ml.get_camera_pos()
+    local cyaw, cpitch, croll = ml.get_camera_angles()
+    if DevCalib.active then
+        cx, cy, cz = DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z
+        cyaw, cpitch, croll = DevCalib.cam_yaw, DevCalib.cam_pitch, 0
+    end
+    if not cx then
+        log_info("[DEV-CALIB] Could not read camera pose.")
+        return
+    end
+    local eye, focus = pose_to_eye_focus(cx, cy, cz, cyaw or 0, cpitch or 0)
+    log_info("========== [DEV-CALIB SNAPSHOT: " .. tostring(tag or "F7") .. "] ==========")
+    log_info(string.format("Camera raw: pos=(%.2f, %.2f, %.2f) deg=(yaw=%.2f, pitch=%.2f, roll=%.2f)",
+        cx, cy, cz, math.deg(cyaw or 0), math.deg(cpitch or 0), math.deg(croll or 0)))
+    log_info(string.format("PODIUM_CONFIG.stock_campos entry: { eye = { %.1f, %.1f, %.1f }, focus = { %.1f, %.1f, %.1f } },",
+        eye[1], eye[2], eye[3], focus[1], focus[2], focus[3]))
+
+    local car_count = ml.get_car_count() or 0
+    for cid = 0, math.min(2, car_count - 1) do
+        local fc = DevCalib.frozen_cars[cid]
+        local px, py, pz, pyaw, ppitch, proll
+        if fc then
+            px, py, pz = fc.x, fc.y, fc.z
+            pyaw, ppitch, proll = fc.yaw, fc.pitch, fc.roll
+        else
+            px, py, pz = ml.get_car_pos(cid)
+            pyaw, ppitch, proll = ml.get_car_angles(cid)
+        end
+        log_info(string.format("Wincar cid=%d%s -> { x = %.1f, y = %.1f, z = %.1f, yaw_deg = %.1f, pitch_deg = %.1f, roll_deg = %.1f },",
+            cid, fc and " [FROZEN]" or "", px or 0, py or 0, pz or 0, math.deg(pyaw or 0), math.deg(ppitch or 0), math.deg(proll or 0)))
+    end
+    if DevCalib.test_cup_id ~= nil then
+        local tx, ty, tz = ml.get_object_pos(DevCalib.test_cup_id)
+        log_info(string.format("Test Cup (obj 48) pos = { %.1f, %.1f, %.1f }", tx or 0, ty or 0, tz or 0))
+    end
+    log_info("==============================================================")
+    if ml.announce then
+        ml.announce("{55FF77}Logged camera & wincars to modloader.log (F7)", 1.8)
+    end
+end
+
+function DevCalib.toggle_freecam()
+    if DevCalib.active then
+        DevCalib.cleanup()
+        if App.state == "IDLE" and DevCalib.prev_gui and DevCalib.prev_gui >= 0 then
+            ml.open_gui(DevCalib.prev_gui)
+        end
+        if ml.announce then ml.announce("{FFCC44}DEV Free-Cam OFF", 1.2) end
+        return
+    end
+    local cx, cy, cz = ml.get_camera_pos()
+    local cyaw, cpitch = ml.get_camera_angles()
+    DevCalib.cam_x     = cx or -1260
+    DevCalib.cam_y     = cy or -390
+    DevCalib.cam_z     = cz or -780
+    DevCalib.cam_yaw   = cyaw or 0
+    DevCalib.cam_pitch = cpitch or 0
+    DevCalib.prev_gui  = ml.get_gui() or 0
+    DevCalib.prev_ss   = ml.is_frontend_screensaver_enabled and ml.is_frontend_screensaver_enabled() or nil
+    DevCalib.active    = true
+    ml.enable_frontend_screensaver(false)
+    if ml.get_gui() ~= -1 then ml.close_gui() end
+    if ml.announce then
+        ml.announce("{55CCFF}DEV Free-Cam ON: WASD+QE move | Arrows look | 1/2/3 place car | T cup | F7 log | F6 exit", 3.5)
+    end
+end
+
+function DevCalib.place_wincar_at_focus(cid)
+    if (ml.get_car_count() or 0) <= cid then return end
+    local _, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 320)
+    local face_yaw = safe_atan2(DevCalib.cam_x - focus[1], DevCalib.cam_z - focus[3])
+    DevCalib.frozen_cars[cid] = {
+        x     = focus[1],
+        y     = focus[2],
+        z     = focus[3],
+        yaw   = face_yaw,
+        pitch = 0,
+        roll  = 0,
+    }
+    ml.set_car_body_rendering_offset(cid, 0, 0, 0)
+    ml.set_car_pos(cid, focus[1], focus[2], focus[3])
+    if ml.set_car_velocity then ml.set_car_velocity(cid, 0, 0, 0) end
+    ml.set_car_angles(cid, face_yaw, 0, 0)
+    log_info(string.format("[DEV-CALIB] Placed & froze wincar %d at (%.1f, %.1f, %.1f) yaw=%.1f deg",
+        cid, focus[1], focus[2], focus[3], math.deg(face_yaw)))
+    if ml.announce then
+        ml.announce(string.format("{55FF77}Wincar %d placed & frozen (0 to unfreeze)", cid + 1), 1.4)
+    end
+end
+
+function DevCalib.unfreeze_all_cars()
+    DevCalib.frozen_cars = {}
+    if ml.announce then ml.announce("{FFCC44}Unfroze all DEV wincars", 1.2) end
+end
+
+function DevCalib.toggle_test_cup()
+    if DevCalib.test_cup_id ~= nil then
+        ml.delete_object(DevCalib.test_cup_id)
+        DevCalib.test_cup_id = nil
+        if ml.announce then ml.announce("{FFCC44}Removed test Cup (obj 48)", 1.2) end
+        return
+    end
+    local _, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 280)
+    local face_yaw = safe_atan2(DevCalib.cam_x - focus[1], DevCalib.cam_z - focus[3])
+    local variant = PODIUM_CONFIG.trophy.variant_override or 3
+    DevCalib.test_cup_id = ml.spawn_object(48, focus[1], focus[2], focus[3], face_yaw, 0, 0, { variant })
+    log_info(string.format("[DEV-CALIB] Spawned test Cup obj_id=%s variant=%d at (%.1f, %.1f, %.1f)",
+        tostring(DevCalib.test_cup_id), variant, focus[1], focus[2], focus[3]))
+    if ml.announce then ml.announce("{55FF77}Spawned test Cup variant=" .. tostring(variant), 1.5) end
+end
+
+function DevCalib.start_mock_podium(cpu_wins)
+    DevCalib.cleanup()
+    local total_models = math.max(1, ml.get_total_car_models_count() or 8)
+    local function safe_mid(m) return m % total_models end
+
+    App.cup_name     = "Platinum"
+    App.cup_folder   = "platinum"
+    App.player_count = 2
+    if cpu_wins then
+        App.roster = {
+            { slot = 3, car_id = 2, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(2)) or "CPU Leader", model_id = safe_mid(2), skin_id = 0, points = 38, wins = 3, best_place = 1, last_place = 1 },
+            { slot = 1, car_id = 0, is_human = true,  player_id = 1, name = "Player 1",                                              model_id = safe_mid(0), skin_id = 0, points = 32, wins = 1, best_place = 1, last_place = 2 },
+            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Three",  model_id = safe_mid(3), skin_id = 0, points = 24, wins = 0, best_place = 2, last_place = 3 },
+            { slot = 2, car_id = 1, is_human = true,  player_id = 2, name = "Player 2",                                              model_id = safe_mid(1), skin_id = 0, points = 18, wins = 0, best_place = 3, last_place = 4 },
+            { slot = 5, car_id = 4, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(4)) or "CPU Five",   model_id = safe_mid(4), skin_id = 0, points = 12, wins = 0, best_place = 4, last_place = 5 },
+            { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points =  6, wins = 0, best_place = 5, last_place = 6 },
+        }
+    else
+        App.roster = {
+            { slot = 1, car_id = 0, is_human = true,  player_id = 1, name = "Player 1",                                              model_id = safe_mid(0), skin_id = 0, points = 40, wins = 3, best_place = 1, last_place = 1 },
+            { slot = 2, car_id = 1, is_human = true,  player_id = 2, name = "Player 2",                                              model_id = safe_mid(1), skin_id = 0, points = 30, wins = 1, best_place = 1, last_place = 2 },
+            { slot = 3, car_id = 2, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(2)) or "CPU Three",  model_id = safe_mid(2), skin_id = 0, points = 22, wins = 0, best_place = 2, last_place = 3 },
+            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Four",   model_id = safe_mid(3), skin_id = 0, points = 16, wins = 0, best_place = 3, last_place = 4 },
+            { slot = 5, car_id = 4, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(4)) or "CPU Five",   model_id = safe_mid(4), skin_id = 0, points = 10, wins = 0, best_place = 4, last_place = 5 },
+            { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points =  4, wins = 0, best_place = 5, last_place = 6 },
+        }
+    end
+    Podium.begin(true)
+    if ml.announce then
+        ml.announce(cpu_wins and "{FFCC44}DEV Mock Podium (CPU Winner)" or "{55FF77}DEV Mock Podium (Human Winner)", 1.8)
+    end
+end
+
+function DevCalib.update(dt)
+    if not DevCalib.active then return end
+    local step_dt = math.min(dt or 0.016, 0.1)
+    if ml.get_gui() ~= -1 then ml.close_gui() end
+
+    local mult = 1.0
+    if ml.is_key_down(KEY_LSHIFT) then mult = 3.0 end
+    if ml.is_key_down(KEY_LCTRL)  then mult = 0.25 end
+
+    local rot_spd  = 1.4 * mult * step_dt
+    local move_spd = 420.0 * mult * step_dt
+
+    if ml.is_key_down(KEY_LEFT)  then DevCalib.cam_yaw   = DevCalib.cam_yaw - rot_spd end
+    if ml.is_key_down(KEY_RIGHT) then DevCalib.cam_yaw   = DevCalib.cam_yaw + rot_spd end
+    if ml.is_key_down(KEY_UP)    then DevCalib.cam_pitch = clamp(DevCalib.cam_pitch - rot_spd, -1.45, 1.45) end
+    if ml.is_key_down(KEY_DOWN)  then DevCalib.cam_pitch = clamp(DevCalib.cam_pitch + rot_spd, -1.45, 1.45) end
+
+    local fwd_x = math.sin(DevCalib.cam_yaw)
+    local fwd_z = math.cos(DevCalib.cam_yaw)
+    local rgt_x = math.cos(DevCalib.cam_yaw)
+    local rgt_z = -math.sin(DevCalib.cam_yaw)
+
+    if ml.is_key_down(KEY_W) then
+        DevCalib.cam_x = DevCalib.cam_x + fwd_x * move_spd
+        DevCalib.cam_z = DevCalib.cam_z + fwd_z * move_spd
+    end
+    if ml.is_key_down(KEY_S) then
+        DevCalib.cam_x = DevCalib.cam_x - fwd_x * move_spd
+        DevCalib.cam_z = DevCalib.cam_z - fwd_z * move_spd
+    end
+    if ml.is_key_down(KEY_D) then
+        DevCalib.cam_x = DevCalib.cam_x + rgt_x * move_spd
+        DevCalib.cam_z = DevCalib.cam_z + rgt_z * move_spd
+    end
+    if ml.is_key_down(KEY_A) then
+        DevCalib.cam_x = DevCalib.cam_x - rgt_x * move_spd
+        DevCalib.cam_z = DevCalib.cam_z - rgt_z * move_spd
+    end
+    if ml.is_key_down(KEY_E) then
+        DevCalib.cam_y = DevCalib.cam_y - move_spd -- -Y is UP in RVGL
+    end
+    if ml.is_key_down(KEY_Q) then
+        DevCalib.cam_y = DevCalib.cam_y + move_spd
+    end
+
+    -- Keep any 1/2/3-placed wincars frozen in place every frame so frontend AI cannot drive them away
+    for cid, fc in pairs(DevCalib.frozen_cars) do
+        ml.set_car_pos(cid, fc.x, fc.y, fc.z)
+        if ml.set_car_velocity then ml.set_car_velocity(cid, 0, 0, 0) end
+        ml.set_car_angles(cid, fc.yaw, fc.pitch, fc.roll)
+    end
+
+    ml.set_camera_pos(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z)
+    ml.set_camera_angles(DevCalib.cam_yaw, DevCalib.cam_pitch, 0)
+end
+
+function DevCalib.draw_hud()
+    if not DevCalib.active then return end
+    local eye, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch)
+    ml.draw_rect(14, 14, 1020, 118, 10, 14, 22, 210)
+    draw_ui_text(24, 22, "DEV FREE-CAM: WASD+QE move | Arrows look | Shift=Fast Ctrl=Fine | 1/2/3=Freeze Car | 0=Unfreeze | T=Cup | F7=Log | F6=Exit", 120, 220, 255, 255, 0.54)
+    draw_ui_text(24, 50, string.format("Eye:   { %.1f, %.1f, %.1f }   Angles(deg): yaw=%.1f pitch=%.1f",
+        eye[1], eye[2], eye[3], math.deg(DevCalib.cam_yaw), math.deg(DevCalib.cam_pitch)), 255, 240, 150, 255, 0.62)
+    draw_ui_text(24, 80, string.format("Focus: { %.1f, %.1f, %.1f }",
+        focus[1], focus[2], focus[3]), 180, 255, 180, 255, 0.62)
 end
 
 -- ################################################################################################################################ --
@@ -3068,49 +4374,42 @@ local function get_standings_layout(sh)
     }
 end
 
-local function get_podium_layout()
+local function get_podium_layout(sh)
+    local screen_h = sh or 1080
     local n = #(App.podium_sorted or {})
-    local panel_h = 460
-    local top_pad = 22
-    local footer_h = 66
-    local list_h = panel_h - top_pad - footer_h
-    if n <= MAX_NATIVE_CARS then
-        local two_col = (n > 8)
-        local col_count = two_col and 2 or 1
-        local rows_per_col = math.ceil(n / col_count)
-        local row_h = math.min(44, math.floor((panel_h - 90) / math.max(1, rows_per_col)))
-        return {
-            n            = n,
-            panel_h      = panel_h,
-            top_pad      = top_pad,
-            list_h       = panel_h - 90,
-            scrollable   = false,
-            col_count    = col_count,
-            rows_total   = rows_per_col,
-            visible_rows = rows_per_col,
-            max_scroll   = 0,
-            row_h        = row_h,
-            box_sz       = math.min(34, row_h - 6),
-            font_sc      = two_col and 0.60 or 0.70,
-        }
+    local row_h, box_sz, font_sc
+    if n <= 8 then
+        row_h, box_sz, font_sc = 62, 48, 0.76
+    elseif n <= 12 then
+        row_h, box_sz, font_sc = 50, 40, 0.70
+    else
+        row_h, box_sz, font_sc = 40, 32, 0.62
     end
-    local row_h = 44
-    local visible_rows = math.max(1, math.floor(list_h / row_h))
-    local rows_total = math.ceil(n / 2)
-    local max_scroll = math.max(0, rows_total - visible_rows)
+    local header_h = 148
+    local max_win_h = screen_h - 80
+    local fits_without_scroll = (header_h + (n * row_h) + 74 + 24) <= max_win_h
+    local footer_h = fits_without_scroll and 74 or 100
+    local max_list_h = max_win_h - header_h - footer_h - 12
+    local visible_rows = math.max(1, math.floor(max_list_h / row_h))
+    if visible_rows >= n then
+        visible_rows = n
+    end
+    local max_scroll = math.max(0, n - visible_rows)
+    local viewport_h = visible_rows * row_h
+    local win_h = fits_without_scroll
+        and math.min(max_win_h, header_h + (n * row_h) + footer_h + 24)
+        or (header_h + viewport_h + footer_h + 16)
     return {
         n            = n,
-        panel_h      = panel_h,
-        top_pad      = top_pad,
-        list_h       = visible_rows * row_h,
-        scrollable   = true,
-        col_count    = 2,
-        rows_total   = rows_total,
+        row_h        = row_h,
+        box_sz       = box_sz,
+        font_sc      = font_sc,
+        header_h     = header_h,
+        footer_h     = footer_h,
         visible_rows = visible_rows,
         max_scroll   = max_scroll,
-        row_h        = row_h,
-        box_sz       = 34,
-        font_sc      = 0.60,
+        viewport_h   = viewport_h,
+        win_h        = win_h,
     }
 end
 
@@ -3282,66 +4581,126 @@ function UI.draw_post_race_standings(dt)
     draw_centered_sprite_text(sw / 2, foot_y, prompt, 255, 225, 85, 255, 0.74)
 end
 
-function UI.draw_podium_overlay(dt)
-    if not ensure_gui_utility() then return end
-    local sw, sh = ml.get_screen_size()
-    local tr, tg, tb = get_theme_rgb()
-    local sorted = App.podium_sorted or {}
-    local champ  = sorted[1]
+local function draw_bold_centered_text(cx, y, text, r, g, b, a, scale)
+    local safe = sprite_safe(text)
+    local shadow_safe = safe:gsub("{%x%x%x%x%x%x}", "")
+    local tw = measure_ui_text(safe, scale) or 0
+    local x  = cx - tw / 2
+    -- True dark drop shadow (color tags stripped) + subtle 1px bold double-pass
+    draw_ui_text(x + 3, y + 3, shadow_safe, 8, 10, 16, math.floor((a or 255) * 0.85), scale)
+    draw_ui_text(x + 1, y,     safe, r, g, b, a or 255, scale)
+    draw_ui_text(x,     y,     safe, r, g, b, a or 255, scale)
+end
 
-    -- Compact top celebration banner (leaves middle 3D podium clear)
-    local top_w = math.min(1040, sw - 120)
-    local top_x = (sw - top_w) / 2
-    ml.draw_rect(top_x - 6, 18, top_w + 12, 92, 12, 15, 24, 195)
-    draw_frame(top_x, 22, top_w, 84, 230, 194, 0, 255, 0.9)
-    draw_centered_sprite_text(sw / 2, 32, App.cup_name .. " - " .. Locale.t("podium_title"), 255, 225, 80, 255, 0.78)
-    if champ then
-        draw_centered_sprite_text(sw / 2, 68, Locale.t("podium_champion", champ.name), 255, 255, 255, 255, 0.86)
+-- Native big red 1st/2nd/3rd sprites from gfx/font.bmp (measured at 256x256 base; auto-scales for HD font.bmp)
+local FONT_BMP_PLACE_RECTS = {
+    [1] = {
+        digit  = { x = 36, y = 134, w = 27, h = 51 }, -- Big red "1"
+        suffix = { x = 64, y = 194, w = 22, h = 23 }, -- Gold "st"
+    },
+    [2] = {
+        digit  = { x = 64, y = 134, w = 31, h = 51 }, -- Big red "2"
+        suffix = { x = 64, y = 226, w = 30, h = 23 }, -- Gold "nd"
+    },
+    [3] = {
+        digit  = { x = 96, y = 134, w = 31, h = 51 }, -- Big red "3"
+        suffix = { x = 96, y = 194, w = 24, h = 23 }, -- Gold "rd"
+    },
+}
+
+local GAME_FONT_BMO_PATH = "gfx/font.bmo"
+local font_gfx_checked = false
+local font_gfx_path, font_gfx_w, font_gfx_h = nil, nil, nil
+
+local function resolve_podium_font_gfx()
+    if font_gfx_checked then
+        return font_gfx_path, font_gfx_w, font_gfx_h
     end
+    font_gfx_checked = true
+    local ui_cfg = PODIUM_CONFIG.reveal_ui or {}
+    local candidates = {}
+    if ui_cfg.prefer_font_bmo ~= false then
+        candidates[#candidates + 1] = GAME_FONT_BMO_PATH
+    end
+    candidates[#candidates + 1] = GAME_SPRITE_FONT_PATH
 
-    -- 2D Gold / Silver / Bronze Podium Cards when running on custom frontends
-    if not App.podium_is_3d then
-        local podium_cfg = {
-            { place = 2, label = Locale.t("place_2nd"), col = { 200, 210, 225 }, offset_x = -290, offset_y = 54, h = 270 },
-            { place = 1, label = Locale.t("place_1st"), col = { 240, 200,  40 }, offset_x =    0, offset_y = 14, h = 310 },
-            { place = 3, label = Locale.t("place_3rd"), col = { 205, 130,  70 }, offset_x =  290, offset_y = 84, h = 240 },
-        }
-        local base_y = 128
-        for _, cfg in ipairs(podium_cfg) do
-            local r = sorted[cfg.place]
-            if r then
-                local cw = 250
-                local cx = (sw / 2) + cfg.offset_x - (cw / 2)
-                local cy = base_y + cfg.offset_y
-                ml.draw_rect(cx - 4, cy - 4, cw + 8, cfg.h + 8, 16, 20, 32, 205)
-                draw_frame(cx, cy, cw, cfg.h, cfg.col[1], cfg.col[2], cfg.col[3], 255, 1.0)
-                draw_centered_sprite_text(cx + cw / 2, cy + 16, cfg.label, cfg.col[1], cfg.col[2], cfg.col[3], 255, 0.95)
-                draw_carbox_by_model(r.model_id, cx + (cw - 110) / 2, cy + 58, 110, 110, 255, 255, 255, 255)
-                draw_centered_sprite_text(cx + cw / 2, cy + 178, r.name, 255, 255, 255, 255, 0.72)
-                draw_centered_sprite_text(cx + cw / 2, cy + 210, string.format("%d %s", r.points, Locale.t("pts_short")), 255, 225, 90, 255, 0.68)
+    for _, path in ipairs(candidates) do
+        if (not ml.file_exists) or ml.file_exists(path) then
+            local iw, ih = ml.measure_image(path)
+            if iw and ih and iw > 0 and ih > 0 then
+                font_gfx_path, font_gfx_w, font_gfx_h = path, iw, ih
+                log_info(string.format("Podium place GFX loaded '%s' (%dx%d).", path, iw, ih))
+                return font_gfx_path, font_gfx_w, font_gfx_h
+            else
+                log_info(string.format("Podium place GFX could not load '%s' via ml.measure_image (trying fallback).", path))
             end
         end
     end
+    return nil, nil, nil
+end
 
-    -- Full Final Standings Overlay (lower ~44% of screen so 3D podium stays unobstructed)
-    local lay     = get_podium_layout()
-    local panel_w = math.min(1340, sw - 100)
-    local panel_h = lay.panel_h
-    local panel_x = (sw - panel_w) / 2
-    local panel_y = sh - panel_h - 24
+local function draw_podium_place_gfx(cx, top_y, place, scale, fallback_text, fb_col)
+    local ui_cfg = PODIUM_CONFIG.reveal_ui or {}
+    local spec   = FONT_BMP_PLACE_RECTS[place]
+    if ui_cfg.use_font_bmp_gfx ~= false and spec and ml.draw_image_part and ml.measure_image then
+        local gpath, gw, gh = resolve_podium_font_gfx()
+        if gpath and gw and gh then
+            local sx = gw / 256.0
+            local sy = gh / 256.0
+            local d  = spec.digit
+            local s  = spec.suffix
+            local gap = ui_cfg.suffix_gap or 4
+            local dw, dh     = d.w * scale, d.h * scale
+            local sw_s, sh_s = s.w * scale, s.h * scale
+            local total_w    = dw + gap + sw_s
+            local start_x    = cx - total_w / 2
+            local suf_y      = top_y + dh * (ui_cfg.suffix_y_offset_ratio or 0.54)
 
-    ml.draw_rect(panel_x - 8, panel_y - 8, panel_w + 16, panel_h + 16, 12, 15, 24, 210)
-    draw_frame(panel_x, panel_y, panel_w, panel_h, tr, tg, tb, 255, 0.9)
+            -- Draw big red digit + matching-scale suffix directly from gfx/font.bmo (or gfx/font.bmp)
+            ml.draw_image_part(
+                gpath,
+                start_x, top_y, dw, dh,
+                d.x * sx, d.y * sy, d.w * sx, d.h * sy,
+                255, 255, 255, 255
+            )
+            ml.draw_image_part(
+                gpath,
+                start_x + dw + gap, suf_y, sw_s, sh_s,
+                s.x * sx, s.y * sy, s.w * sx, s.h * sy,
+                255, 255, 255, 255
+            )
+            return dh
+        end
+    end
 
-    local n          = lay.n
-    local scrollable = lay.scrollable
-    local col_count  = lay.col_count
-    local row_h      = lay.row_h
-    local box_sz     = lay.box_sz
-    local font_sc    = lay.font_sc
-    local list_top   = panel_y + lay.top_pad
-    local inner_w    = scrollable and (panel_w - 74) or (panel_w - 60)
-    local col_w      = math.floor(inner_w / col_count)
+    -- Fallback if gfx/font.bmp is unavailable (e.g. RVGL Launcher packs/)
+    local fb_sc = (place == 1) and 1.55 or 1.25
+    draw_bold_centered_text(cx, top_y + 10, fallback_text, fb_col[1], fb_col[2], fb_col[3], 255, fb_sc)
+    return 72 * fb_sc
+end
+
+local function draw_podium_skip_hint(sw, sh)
+    local hint = podium_text("showcase_hint", "podium_skip_hint")
+    local safe = sprite_safe(hint)
+    local tw = measure_ui_text(safe, 0.58) or 360
+    local bx = (sw - tw) / 2 - 20
+    local by = sh - 54
+    ml.draw_rect(bx, by - 6, tw + 40, 36, 10, 12, 20, 145)
+    draw_centered_sprite_text(sw / 2, by, hint, 215, 225, 240, 215, 0.58)
+end
+
+local function draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
+    local sorted = App.podium_sorted or {}
+    local lay    = get_podium_layout(sh)
+    local n      = lay.n
+    local row_h  = lay.row_h
+    local box_sz = lay.box_sz
+    local font_sc = lay.font_sc
+    local win_w  = math.min(1260, sw - 120)
+    local win_h  = lay.win_h
+    local wx     = (sw - win_w) / 2
+    local wy     = (sh - win_h) / 2
+    local scrollable = (lay.max_scroll > 0)
 
     App.podium_scroll_row = clamp(App.podium_scroll_row or 0, 0, lay.max_scroll)
     local target_scroll_px = App.podium_scroll_row * row_h
@@ -3351,53 +4710,62 @@ function UI.draw_podium_overlay(dt)
         App.podium_scroll_visual = target_scroll_px
     end
 
+    -- Translucent backdrop so the live 3D podium stays visible behind the full-screen table
+    ml.draw_rect(0, 0, sw, sh, 6, 8, 14, 155)
+    ml.draw_rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 215)
+    draw_frame(wx, wy, win_w, win_h, 230, 194, 0, 255, 1.0)
+
+    draw_centered_sprite_text(sw / 2, wy + 18, App.cup_name .. " - " .. Locale.t("podium_standings"), 255, 215, 70, 255, 0.88)
+    local champ = sorted[1]
+    if champ then
+        draw_centered_sprite_text(sw / 2, wy + 58, Locale.t("podium_champion", format_podium_racer_name(champ, rt.human_count)), 255, 255, 255, 255, 0.78)
+    end
+
+    -- Single-column headers (Rank, Carbox, Racer, Total Points, Wins, Best Finish)
+    local col_pos  = wx + 32
+    local col_box  = wx + 92
+    local col_name = wx + 92 + box_sz + 18
+    local col_pts  = wx + math.floor(win_w * 0.67)
+    local col_wins = wx + math.floor(win_w * 0.79)
+    local col_best = wx + math.floor(win_w * 0.885)
+    local hdr_y    = wy + 106
+
+    draw_ui_text(col_pos,  hdr_y, Locale.ts("col_pos"),   160, 200, 255, 255, 0.62)
+    draw_ui_text(col_name, hdr_y, Locale.ts("col_racer"), 160, 200, 255, 255, 0.62)
+    draw_ui_text(col_pts,  hdr_y, Locale.ts("col_pts"),   160, 200, 255, 255, 0.62)
+    draw_ui_text(col_wins, hdr_y, Locale.ts("col_wins"),  160, 200, 255, 255, 0.62)
+    draw_ui_text(col_best, hdr_y, Locale.ts("col_best"),  160, 200, 255, 255, 0.62)
+
+    local list_top   = wy + lay.header_h
+    local viewport_h = lay.viewport_h
+    local row_bg_w   = scrollable and (win_w - 54) or (win_w - 40)
+
     if scrollable and ml.set_clip_rect then
-        ml.set_clip_rect(panel_x + 18, list_top, panel_w - 44, lay.list_h)
+        ml.set_clip_rect(wx + 16, list_top, win_w - 36, viewport_h)
     end
 
     for idx, entry in ipairs(sorted) do
-        local c_idx, r_idx
-        if scrollable then
-            -- Row-major 2-column order so ranks 1..16 appear at the top and scrolling down reveals 17..30
-            r_idx = math.floor((idx - 1) / 2) + 1
-            c_idx = (idx - 1) % 2
-        elseif col_count == 2 then
-            local rows_per_col = lay.rows_total
-            c_idx = (idx > rows_per_col) and 1 or 0
-            r_idx = (idx > rows_per_col) and (idx - rows_per_col) or idx
-        else
-            c_idx = 0
-            r_idx = idx
-        end
-
-        local rx = panel_x + 26 + c_idx * (col_w + 12)
-        local ry = list_top + (r_idx - 1) * row_h - (scrollable and App.podium_scroll_visual or 0)
-
-        if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + lay.list_h + 4) then
+        local ry = list_top + (idx - 1) * row_h - (scrollable and App.podium_scroll_visual or 0)
+        if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4) then
             if entry.is_human then
                 local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
-                ml.draw_rect(rx, ry + 1, col_w - 8, row_h - 3, pc[1], pc[2], pc[3], 55)
+                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 55)
             else
-                ml.draw_rect(rx, ry + 1, col_w - 8, row_h - 3, 28, 34, 48, 95)
+                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, 30, 36, 52, 95)
             end
 
-            local ty = ry + (row_h - 20) / 2
+            local text_y = ry + (row_h - 24) / 2
             local rc = get_standing_rank_color(idx)
-            draw_ui_text(rx + 8, ty, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
-            draw_carbox_by_model(entry.model_id, rx + 54, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
+            draw_ui_text(col_pos, text_y, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+            draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
 
-            local label
-            if entry.is_human then
-                local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
-                label = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
-            else
-                label = rc.hex .. entry.name
-            end
-            draw_ui_text(rx + 54 + box_sz + 12, ty, sprite_safe(label), 255, 255, 255, 255, font_sc)
+            local name_str = format_podium_racer_name(entry, rt.human_count, rc.hex)
+            draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
 
-            local stats = string.format("%d %s  (%d%s)", entry.points, Locale.t("pts_short"), entry.wins, Locale.t("col_wins"))
-            local sw_txt = measure_ui_text(sprite_safe(stats), font_sc) or 0
-            draw_ui_text(rx + col_w - 20 - sw_txt, ty, sprite_safe(stats), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+            draw_ui_text(col_pts,  text_y, tostring(entry.points or 0), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+            draw_ui_text(col_wins, text_y, tostring(entry.wins or 0), 220, 230, 245, 255, font_sc)
+            local best_str = (entry.best_place and entry.best_place < 900) and ("#" .. tostring(entry.best_place)) or "--"
+            draw_ui_text(col_best, text_y, best_str, 200, 215, 235, 255, font_sc)
         end
     end
 
@@ -3405,18 +4773,208 @@ function UI.draw_podium_overlay(dt)
         ml.clear_clip_rect()
     end
 
-    if scrollable and lay.max_scroll > 0 then
+    if scrollable then
         draw_scrollbar(
-            panel_x + panel_w - 24, list_top + 2, 7, lay.list_h - 4,
+            wx + win_w - 24, list_top + 2, 7, viewport_h - 4,
             App.podium_scroll_visual, lay.max_scroll * row_h,
-            lay.visible_rows / math.max(1, lay.rows_total),
+            lay.visible_rows / math.max(1, n),
             230, 194, 0
         )
-        local first_vis = App.podium_scroll_row * 2 + 1
-        local last_vis  = math.min(n, (App.podium_scroll_row + lay.visible_rows) * 2)
-        draw_centered_sprite_text(sw / 2, panel_y + panel_h - 46, Locale.t("podium_hint_scroll", first_vis, last_vis, n), 255, 225, 85, 255, 0.66)
+        local first_vis = App.podium_scroll_row + 1
+        local last_vis  = math.min(n, App.podium_scroll_row + lay.visible_rows)
+        draw_centered_sprite_text(sw / 2, wy + win_h - 84, Locale.t("scroll_hint", first_vis, last_vis, n), 175, 215, 255, 255, 0.58)
+        draw_centered_sprite_text(sw / 2, wy + win_h - 48, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
     else
-        draw_centered_sprite_text(sw / 2, panel_y + panel_h - 46, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
+        draw_centered_sprite_text(sw / 2, wy + win_h - 50, Locale.t("podium_hint"), 255, 225, 85, 255, 0.74)
+    end
+end
+
+function UI.draw_podium_overlay(dt)
+    if not ensure_gui_utility() then return end
+    local rt = Podium.rt
+    if not rt then return end
+    local sw, sh = ml.get_screen_size()
+    local tr, tg, tb = get_theme_rgb()
+    local sorted = App.podium_sorted or {}
+    local p = rt.phase
+
+    -- Stage 1, 2, 7: clean camera glides (no blocking UI)
+    if p == "INIT_POSE" or p == "CAM_TO_START" or p == "CAM_TO_PODIUM" then
+        return
+    end
+
+    -- Stage 3: "<Championship Name> Cup finished!"
+    if p == "CUP_FINISHED" then
+        local msg = podium_text("cup_finished", "podium_cup_done", App.cup_name)
+        local safe = sprite_safe(msg)
+        local tw = measure_ui_text(safe, 1.05) or 640
+        local box_w = clamp(tw + 120, 620, sw - 120)
+        local box_h = 104
+        local bx = (sw - box_w) / 2
+        local by = 92
+        ml.draw_rect(bx - 8, by - 8, box_w + 16, box_h + 16, 12, 15, 24, 200)
+        draw_frame(bx, by, box_w, box_h, 230, 194, 0, 255, 1.0)
+        draw_bold_centered_text(sw / 2, by + 32, msg, 255, 225, 80, 255, 1.05)
+        draw_podium_skip_hint(sw, sh)
+        return
+    end
+
+    -- Custom Frontend Fallback: 2D Gold / Silver / Bronze Podium Cards
+    if p == "FALLBACK_2D_CARDS" then
+        local top_w = math.min(1040, sw - 120)
+        local top_x = (sw - top_w) / 2
+        ml.draw_rect(top_x - 6, 34, top_w + 12, 84, 12, 15, 24, 195)
+        draw_frame(top_x, 38, top_w, 76, 230, 194, 0, 255, 0.9)
+        draw_centered_sprite_text(sw / 2, 58, podium_text("cup_finished", "podium_cup_done", App.cup_name), 255, 225, 80, 255, 0.88)
+
+        local podium_cfg = {
+            { place = 2, label = podium_text("place_2nd", "podium_place_2nd"), col = { 200, 210, 225 }, offset_x = -330, offset_y = 70, h = 340 },
+            { place = 1, label = podium_text("place_1st", "podium_place_1st"), col = { 245, 205,  45 }, offset_x =    0, offset_y = 20, h = 390 },
+            { place = 3, label = podium_text("place_3rd", "podium_place_3rd"), col = { 205, 130,  70 }, offset_x =  330, offset_y = 110, h = 300 },
+        }
+        local base_y = 170
+        for _, cfg in ipairs(podium_cfg) do
+            local r = sorted[cfg.place]
+            if r then
+                local cw = 290
+                local cx = (sw / 2) + cfg.offset_x - (cw / 2)
+                local cy = base_y + cfg.offset_y
+                ml.draw_rect(cx - 6, cy - 6, cw + 12, cfg.h + 12, 14, 18, 30, 210)
+                draw_frame(cx, cy, cw, cfg.h, cfg.col[1], cfg.col[2], cfg.col[3], 255, 1.0)
+                if cfg.place == 1 then
+                    draw_bold_centered_text(cx + cw / 2, cy + 20, cfg.label, cfg.col[1], cfg.col[2], cfg.col[3], 255, 1.05)
+                else
+                    draw_centered_sprite_text(cx + cw / 2, cy + 20, cfg.label, cfg.col[1], cfg.col[2], cfg.col[3], 255, 0.90)
+                end
+                draw_carbox_by_model(r.model_id, cx + (cw - 132) / 2, cy + 72, 132, 132, 255, 255, 255, 255)
+                draw_centered_sprite_text(cx + cw / 2, cy + 218, format_podium_racer_name(r, rt.human_count), 255, 255, 255, 255, 0.74)
+                draw_centered_sprite_text(cx + cw / 2, cy + 254, string.format("%d %s", r.points or 0, Locale.t("pts_short")), 255, 225, 90, 255, 0.70)
+            end
+        end
+        draw_podium_skip_hint(sw, sh)
+        return
+    end
+
+    -- Stages 4, 5, 6: Big red native 3rd / 2nd / 1st GFX from gfx/font.bmp + borderless larger name below
+    if p == "REVEAL_3RD" or p == "REVEAL_2ND" or p == "REVEAL_1ST" then
+        local sub = rt.reveal_sub
+        if sub == "CAM_GLIDE" or sub == "DELAY_TITLE" then
+            return
+        end
+        local place = (p == "REVEAL_3RD") and 3 or ((p == "REVEAL_2ND") and 2 or 1)
+        local racer = sorted[place]
+        local show_name = (sub == "DELAY_TROPHY" or sub == "TROPHY_DROP" or sub == "HOLD")
+
+        local ui_cfg    = PODIUM_CONFIG.reveal_ui or {}
+        local top_y     = ui_cfg.top_y or 32
+        local gfx_scale = (place == 1) and (ui_cfg.gfx_scale_1st or 3.6) or (ui_cfg.gfx_scale or 3.0)
+        local fb_txt, fb_col
+        if place == 1 then
+            fb_txt = podium_text("place_1st", "podium_place_1st")
+            fb_col = { 255, 215, 45 }
+        elseif place == 2 then
+            fb_txt = podium_text("place_2nd", "podium_place_2nd")
+            fb_col = { 225, 236, 252 }
+        else
+            fb_txt = podium_text("place_3rd", "podium_place_3rd")
+            fb_col = { 230, 152, 86 }
+        end
+
+        local gfx_h = draw_podium_place_gfx(sw / 2, top_y, place, gfx_scale, fb_txt, fb_col)
+
+        if show_name and racer then
+            local name_txt   = format_podium_racer_name(racer, rt.human_count)
+            local name_scale = (place == 1) and (ui_cfg.name_scale_1st or 1.48) or (ui_cfg.name_scale or 1.25)
+            local name_y     = top_y + gfx_h + (ui_cfg.name_gap or 16)
+            local nr, ng, nb = 255, 255, 255
+            if place == 1 and not racer.is_human then
+                nr, ng, nb = 255, 225, 95
+            end
+            draw_bold_centered_text(sw / 2, name_y, name_txt, nr, ng, nb, 255, name_scale)
+        end
+        return
+    end
+
+    -- Stage 8: Clean unobstructed 3D podium showcase + subtle skip hint
+    if p == "PODIUM_SHOWCASE" then
+        draw_podium_skip_hint(sw, sh)
+        return
+    end
+
+    -- Stages 9 & 10: Split-Screen / Single-Player Final Messages over live PODIUM
+    if p == "FINAL_MESSAGES" or p == "MESSAGES_HOLD" then
+        if rt.winner_is_human then
+            -- Part 1 (Top): "Congratulations!"
+            if rt.msg_step >= 1 then
+                local txt1 = podium_text("congrats", "podium_congrats")
+                local w1 = clamp((measure_ui_text(sprite_safe(txt1), 1.15) or 460) + 120, 520, sw - 140)
+                local x1, y1, h1 = (sw - w1) / 2, 74, 96
+                ml.draw_rect(x1 - 8, y1 - 8, w1 + 16, h1 + 16, 12, 15, 24, 200)
+                draw_frame(x1, y1, w1, h1, 245, 205, 45, 255, 1.0)
+                draw_bold_centered_text(sw / 2, y1 + 26, txt1, 255, 220, 65, 255, 1.15)
+            end
+
+            -- Part 2 (Middle): "<Winner Name>: You are the winner!"
+            if rt.msg_step >= 2 then
+                local txt2 = podium_text("winner_line", "podium_winner_line", rt.winner_name)
+                local w2 = clamp((measure_ui_text(sprite_safe(txt2), 0.94) or 640) + 120, 640, sw - 120)
+                local x2, y2, h2 = (sw - w2) / 2, math.floor(sh * 0.44), 94
+                ml.draw_rect(x2 - 8, y2 - 8, w2 + 16, h2 + 16, 12, 15, 24, 205)
+                draw_frame(x2, y2, w2, h2, tr, tg, tb, 255, 1.0)
+                draw_centered_sprite_text(sw / 2, y2 + 30, txt2, 255, 255, 255, 255, 0.94)
+            end
+
+            -- Part 3 (Bottom): 2nd/3rd human podium callout and/or remaining humans "Better luck next time!"
+            if rt.msg_step >= 3 and (rt.podium_str or rt.rest_str) then
+                local lines = {}
+                if rt.podium_str then
+                    lines[#lines + 1] = {
+                        txt = podium_text("podium_humans", "podium_other_med", rt.podium_str),
+                        col = { 215, 235, 255 },
+                    }
+                end
+                if rt.rest_str then
+                    lines[#lines + 1] = {
+                        txt = podium_text("better_luck_sub", "podium_better_sub", rt.rest_str),
+                        col = { 235, 210, 175 },
+                    }
+                end
+                local max_tw = 540
+                for _, ln in ipairs(lines) do
+                    local tw = measure_ui_text(sprite_safe(ln.txt), 0.78) or 0
+                    if tw > max_tw then max_tw = tw end
+                end
+                local w3 = clamp(max_tw + 110, 600, sw - 120)
+                local h3 = (#lines == 2) and 118 or 80
+                local x3, y3 = (sw - w3) / 2, sh - h3 - 96
+                ml.draw_rect(x3 - 8, y3 - 8, w3 + 16, h3 + 16, 12, 15, 24, 205)
+                draw_frame(x3, y3, w3, h3, tr, tg, tb, 255, 0.9)
+                for idx, ln in ipairs(lines) do
+                    draw_centered_sprite_text(sw / 2, y3 + 22 + (idx - 1) * 44, ln.txt, ln.col[1], ln.col[2], ln.col[3], 255, 0.78)
+                end
+            end
+        else
+            -- Option 2: CPU won 1st -> Row 1: all human names; Row 2: "Better luck next time!"
+            local row1 = rt.all_humans_str or ""
+            local row2 = podium_text("better_luck_all", "podium_better_all")
+            local tw1  = measure_ui_text(sprite_safe(row1), 0.90) or 460
+            local tw2  = measure_ui_text(sprite_safe(row2), 0.96) or 460
+            local bw   = clamp(math.max(tw1, tw2) + 120, 620, sw - 120)
+            local bh   = 146
+            local bx   = (sw - bw) / 2
+            local by   = math.floor((sh - bh) / 2)
+            ml.draw_rect(bx - 8, by - 8, bw + 16, bh + 16, 12, 15, 24, 210)
+            draw_frame(bx, by, bw, bh, tr, tg, tb, 255, 1.0)
+            draw_centered_sprite_text(sw / 2, by + 30, row1, 255, 255, 255, 255, 0.90)
+            draw_centered_sprite_text(sw / 2, by + 84, row2, 255, 210, 120, 255, 0.96)
+        end
+        draw_podium_skip_hint(sw, sh)
+        return
+    end
+
+    -- Stage 11: Full-screen Single-Column Final Championship Standings over live PODIUM
+    if p == "FINAL_STANDINGS" then
+        draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
     end
 end
 
@@ -3627,6 +5185,30 @@ end
 function on_key_pressed(key, action, player_id)
     if ml.is_in_loading_screen() then return end
 
+    -- -dev calibration hotkeys in frontend (completely inactive outside -dev mode)
+    if not ml.is_in_race() and ml.is_dev_mode_enabled and ml.is_dev_mode_enabled() then
+        if key == KEY_F7 then
+            DevCalib.log_snapshot("F7")
+            return
+        end
+        if key == KEY_F6 and (App.state == "IDLE" or App.state == "PODIUM_CEREMONY") then
+            DevCalib.toggle_freecam()
+            return
+        end
+        if key == KEY_F8 and (App.state == "IDLE" or App.state == "PODIUM_CEREMONY") then
+            DevCalib.start_mock_podium(ml.is_key_down(KEY_LSHIFT))
+            return
+        end
+        if DevCalib.active then
+            if key == KEY_0 then DevCalib.unfreeze_all_cars(); return end
+            if key == KEY_1 then DevCalib.place_wincar_at_focus(0); return end
+            if key == KEY_2 then DevCalib.place_wincar_at_focus(1); return end
+            if key == KEY_3 then DevCalib.place_wincar_at_focus(2); return end
+            if key == KEY_T then DevCalib.toggle_test_cup(); return end
+            return
+        end
+    end
+
     if App.state == "PRE_START_SETTINGS" then
         handle_prestart_key(key, action)
         return
@@ -3678,26 +5260,31 @@ function on_key_pressed(key, action, player_id)
     end
 
     if App.state == "PODIUM_CEREMONY" then
-        local scroll_delta = 0
-        if is_up_input(key, action) then scroll_delta = -1
-        elseif is_down_input(key, action) then scroll_delta = 1
-        elseif is_left_input(key, action) then scroll_delta = -4
-        elseif is_right_input(key, action) then scroll_delta = 4 end
+        if Podium.rt and Podium.rt.phase == "FINAL_STANDINGS" then
+            local scroll_delta = 0
+            if is_up_input(key, action) then scroll_delta = -1
+            elseif is_down_input(key, action) then scroll_delta = 1
+            elseif is_left_input(key, action) then scroll_delta = -6
+            elseif is_right_input(key, action) then scroll_delta = 6 end
 
-        if scroll_delta ~= 0 then
-            local lay = get_podium_layout()
-            if lay.max_scroll > 0 then
-                local next_row = clamp((App.podium_scroll_row or 0) + scroll_delta, 0, lay.max_scroll)
-                if next_row ~= App.podium_scroll_row then
-                    App.podium_scroll_row = next_row
-                    ml.play_2d_sound(SFX.NAV, 80)
+            if scroll_delta ~= 0 then
+                local _, sh = ml.get_screen_size()
+                local lay = get_podium_layout(sh or 1080)
+                if lay.max_scroll > 0 then
+                    local next_row = clamp((App.podium_scroll_row or 0) + scroll_delta, 0, lay.max_scroll)
+                    if next_row ~= App.podium_scroll_row then
+                        App.podium_scroll_row = next_row
+                        ml.play_2d_sound(SFX.NAV, 80)
+                    end
                 end
+                return
             end
-            return
         end
 
-        if ml.time_now() >= App.input_unlock_time and (is_accept_input(key, action) or is_back_input(key, action)) then
-            Podium.exit_to_main_menu()
+        if is_accept_input(key, action) then
+            Podium.handle_accept()
+        elseif is_back_input(key, action) then
+            Podium.jump_to_final_standings()
         end
         return
     end
@@ -3708,9 +5295,19 @@ function update(dt)
 
     -- Frontend Menu Flow
     if not ml.is_in_race() then
+        if DevCalib.active then
+            DevCalib.update(dt)
+        end
+
         if App.state == "PODIUM_CEREMONY" then
             Podium.update(dt)
             UI.draw_podium_overlay(dt)
+            if DevCalib.active then DevCalib.draw_hud() end
+            return
+        end
+
+        if DevCalib.active then
+            DevCalib.draw_hud()
             return
         end
 
@@ -3832,7 +5429,9 @@ end
 function on_profile_change(previous_profile, current_profile)
     log_info(string.format("Profile changed: '%s' -> '%s'; resetting championship state.",
         tostring(previous_profile), tostring(current_profile)))
+    DevCalib.cleanup()
     SettingsBackup.restore_all()
+    Podium.rt             = nil
     App.state             = "IDLE"
     App.fade_source       = nil
     App.pending_save      = nil
@@ -3841,9 +5440,11 @@ function on_profile_change(previous_profile, current_profile)
 end
 
 function on_quit()
+    DevCalib.cleanup()
     SettingsBackup.restore_all()
 end
 
 function shutdown()
+    DevCalib.cleanup()
     SettingsBackup.restore_all()
 end

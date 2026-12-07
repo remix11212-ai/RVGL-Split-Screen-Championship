@@ -53,6 +53,7 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) — Detailed requirements, installation, custom point schemes (`point_schemes.txt`), and `-dev` hot-reload workflow.
 - [docs/USAGE.md](docs/USAGE.md) — Complete gameplay walkthrough, Pre-Start options, controls, pause menu behavior, scoring, tie-breakers, and Save/Resume.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Complete technical documentation of `mods/splitscreen_championship.lua` (modules, state machine, data formats, Modloader callbacks, and engine invariants).
+- [docs/PODIUM_SCENE.md](docs/PODIUM_SCENE.md) — Dedicated specification & rework plan for the post-championship Finale / Podium Ceremony (camera `CAMPOS` system, 12-stage flow, car drops, trophy, VFX, and overlays).
 - [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) — Current development status, verified tests, known issues, and remaining roadmap tasks.
 
 ---
@@ -69,6 +70,7 @@ RVGL-Split-Screen-Championship/
 │   ├── INSTALLATION.md                # Setup, dependencies & custom point schemes
 │   ├── USAGE.md                       # End-user gameplay guide
 │   ├── ARCHITECTURE.md                # Technical code documentation
+│   ├── PODIUM_SCENE.md                # Dedicated Finale / Podium Ceremony plan & spec
 │   └── PROJECT_STATE.md               # Development status & roadmap
 └── README.md
 ```
