@@ -46,8 +46,8 @@ local PODIUM_CONFIG = {
     -- Angles are in degrees (converted internally via math.rad). Fine-tune x/y/z & yaw/pitch/roll here.
     stock_pedestals = {
         [1] = { x = -1632.3, y = -602.8, z = 1739.8, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
-        [2] = { x = -1799.8, y = -588.2, z = 1569.9, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
-        [3] = { x = -1465.6, y = -542.9, z = 1936.4, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
+        [2] = { x = -1799.8, y = -528.2, z = 1569.9, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
+        [3] = { x = -1465.6, y = -430.9, z = 1936.4, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
     },
 
     -- 3. Custom frontend car placement adjustments (auto-derived from PODIUMVIEW1..3 Focus in <folder>.txt)
@@ -70,11 +70,11 @@ local PODIUM_CONFIG = {
     -- 5. 3D Cup Trophy (Object ID 48) in Stage 6.8 (1st place)
     trophy = {
         enabled          = true,  -- Set false to hide/disable the 3D Cup object completely
-        variant_override = nil,   -- nil = auto cup tier (0=Bronze, 1=Silver, 2=Gold, 3=Platinum; custom=3); or force 0..3
+        variant_override = 3,   -- nil = auto cup tier (0=Bronze, 1=Silver, 2=Gold, 3=Platinum; custom=3); or force 0..3
         offset_from_1st  = { x = 65, y = 0, z = -65 }, -- Fallback offset relative to 1st pedestal (used on custom frontends or if absolute_pos is nil)
-        absolute_pos     = { -1495.0, -287.6, 1769.8 }, -- Stock frontend Cup resting pos (nil = use offset_from_1st)
+        absolute_pos     = { -1495.0, -291.6, 1769.8 }, -- Stock frontend Cup resting pos (nil = use offset_from_1st)
         start_y_offset   = -220,  -- Spawn offset along Y above final resting spot (negative = higher)
-        drop_speed       = 110,   -- Smooth vertical descent speed (units/sec)
+        drop_speed       = 250,   -- Smooth vertical descent speed (units/sec)
         yaw_deg          = 270,     -- Fine-tune yaw offset in degrees added to auto-facing PODIUM camera yaw (e.g. -90/0/90/180)
         pitch_deg        = 0,     -- Keep 0 so trophy stands upright on podium
         roll_deg         = 0,     -- Keep 0 so trophy stands upright on podium
@@ -96,6 +96,7 @@ local PODIUM_CONFIG = {
     timings = {
         init_settle_sec     = 0.05, -- Brief settle to capture default menu camera
         cam_glide_sec       = 1.60, -- Smooth camera glide duration between CAMPOS targets
+        exit_glide_sec      = 1.20, -- Smooth camera glide back to GUI 0 Main Menu when ceremony ends (0 = instant snap)
         cup_finished_sec    = 4.00, -- Stage 3 hold duration
         title_delay_sec     = 1.00, -- Delay after camera arrives before "3rd/2nd/1st place" appears
         name_delay_sec      = 1.00, -- Delay after rank title before racer name + car drop
@@ -115,10 +116,10 @@ local PODIUM_CONFIG = {
         place_2nd       = nil, -- e.g. "2nd place"
         place_1st       = nil, -- e.g. "1st place"
         congrats        = nil, -- e.g. "Congratulations!"
-        winner_line     = nil, -- e.g. "%s: You are the winner!"
-        podium_humans   = nil, -- e.g. "%s: Great podium finish!"
-        better_luck_sub = nil, -- e.g. "%s: Better luck next time!"
-        better_luck_all = nil, -- e.g. "Better luck next time!"
+        winner_line     = nil, -- e.g. "You are the winner!" (shown centered below Winner name)
+        podium_humans   = nil, -- e.g. "Great podium finish!" (shown centered below 2nd/3rd human names)
+        better_luck_sub = nil, -- e.g. "Better luck next time!" (shown centered below 4th+ human names)
+        better_luck_all = nil, -- e.g. "Better luck next time!" (Option 2: CPU won)
         showcase_hint   = nil, -- e.g. "Press ENTER / FIRE to continue"
     },
 
@@ -134,6 +135,22 @@ local PODIUM_CONFIG = {
         name_gap              = 52,    -- Vertical gap below bottom of place graphic to borderless racer name
         name_scale            = 1.55,  -- Borderless racer name scale for 3rd & 2nd place
         name_scale_1st        = 1.78,  -- Borderless racer name scale for 1st place
+    },
+
+    -- 10. Stages 9-10 Final Messages UI (borderless translucent strips, clustered around screen center, 2-line centered blocks)
+    final_msg_ui = {
+        center_y_ratio   = 0.45,  -- Vertical center anchor for Block 2 (Winner) as fraction of screen height
+        block_gap        = 26,    -- Vertical gap (px) between sequential message blocks (Block 1 above, Blocks 3 & 4 below)
+        inner_line_gap   = 8,     -- Vertical gap (px) between Line 1 (player name/names) and Line 2 (message text) inside a block
+        scale_mult       = 1.0,   -- Master multiplier applied to all Stage 9-10 message font scales
+        congrats_scale   = 1.72,  -- Block 1 ("Congratulations!") font scale
+        winner_scale     = 1.42,  -- Block 2 (Winner name + "You are the winner!") font scale
+        others_scale     = 1.18,  -- Blocks 3 & 4 (2nd/3rd podium humans, then 4th+ humans) font scale
+        lose_names_scale = 1.35,  -- Option 2 (CPU won) Line 1 player list font scale
+        lose_msg_scale   = 1.45,  -- Option 2 (CPU won) Line 2 "Better luck next time!" font scale
+        bg_rgba          = { 10, 12, 20, 145 }, -- Borderless translucent background strip (matches bottom skip hint)
+        bg_pad_x         = 28,    -- Horizontal padding around each message block
+        bg_pad_y         = 12,    -- Vertical padding around each message block
     },
 }
 
@@ -553,9 +570,9 @@ local STRINGS = {
         podium_place_2nd   = "2nd place",
         podium_place_1st   = "1st place",
         podium_congrats    = "Congratulations!",
-        podium_winner_line = "%s: You are the winner!",
-        podium_other_med   = "%s: Great podium finish!",
-        podium_better_sub  = "%s: Better luck next time!",
+        podium_winner_line = "You are the winner!",
+        podium_other_med   = "Great podium finish!",
+        podium_better_sub  = "Better luck next time!",
         podium_better_all  = "Better luck next time!",
         podium_skip_hint   = "Press ENTER / FIRE to continue",
         podium_hint        = "Press ENTER / FIRE to return to Main Menu",
@@ -647,9 +664,9 @@ local STRINGS = {
         podium_place_2nd   = "2. miejsce",
         podium_place_1st   = "1. miejsce",
         podium_congrats    = "Gratulacje!",
-        podium_winner_line = "%s: Zwyciestwo!",
-        podium_other_med   = "%s: Swietne miejsce na podium!",
-        podium_better_sub  = "%s: Powodzenia nastepnym razem!",
+        podium_winner_line = "Zwyciestwo!",
+        podium_other_med   = "Swietne miejsce na podium!",
+        podium_better_sub  = "Powodzenia nastepnym razem!",
         podium_better_all  = "Powodzenia nastepnym razem!",
         podium_skip_hint   = "Nacisnij ENTER / FIRE aby kontynuowac",
         podium_hint        = "Nacisnij ENTER / FIRE aby wrocic do menu glownego",
@@ -1026,6 +1043,11 @@ function SettingsBackup.restore_podium_scene()
                 end
             end
         end
+    end
+    if pb.menu_cam then
+        local mc = pb.menu_cam
+        if mc.x ~= nil then ml.set_camera_pos(mc.x, mc.y, mc.z) end
+        if mc.yaw ~= nil then ml.set_camera_angles(mc.yaw, mc.pitch or 0, mc.roll or 0) end
     end
     if pb.prev_screensaver ~= nil then
         ml.enable_frontend_screensaver(pb.prev_screensaver)
@@ -2934,11 +2956,51 @@ local function podium_prepare_final_messages(sorted)
         end
     end
 
-    local has_bottom = (#podium_humans > 0) or (#rest_humans > 0)
-    local msg_max_step = 1
+    local msg_blocks = {}
     if winner_is_human then
-        msg_max_step = has_bottom and 3 or 2
+        -- Block 1 (above center): "Congratulations!"
+        msg_blocks[#msg_blocks + 1] = {
+            kind  = "congrats",
+            line1 = podium_text("congrats", "podium_congrats"),
+            col1  = { 255, 220, 65 },
+        }
+        -- Block 2 (center): Winner name on line 1, message centered on line 2
+        local w_msg = podium_text("winner_line", "podium_winner_line")
+        if w_msg:find("%%s") then w_msg = string.format(w_msg, "") end
+        msg_blocks[#msg_blocks + 1] = {
+            kind  = "winner",
+            line1 = winner and format_podium_racer_name(winner, human_count) or "",
+            line2 = w_msg,
+            col1  = { 255, 255, 255 },
+            col2  = { 255, 255, 255 },
+        }
+        -- Block 3 (optional, below center): 2nd/3rd-place human player(s) as their own timed step
+        if #podium_humans > 0 then
+            local p_msg = podium_text("podium_humans", "podium_other_med")
+            if p_msg:find("%%s") then p_msg = string.format(p_msg, "") end
+            msg_blocks[#msg_blocks + 1] = {
+                kind  = "podium_humans",
+                line1 = table.concat(podium_humans, ", "),
+                line2 = p_msg,
+                col1  = { 255, 255, 255 },
+                col2  = { 215, 235, 255 },
+            }
+        end
+        -- Block 4 (optional, below Block 3): 4th+ off-podium human player(s) as their own timed step
+        if #rest_humans > 0 then
+            local r_msg = podium_text("better_luck_sub", "podium_better_sub")
+            if r_msg:find("%%s") then r_msg = string.format(r_msg, "") end
+            msg_blocks[#msg_blocks + 1] = {
+                kind  = "rest_humans",
+                line1 = table.concat(rest_humans, ", "),
+                line2 = r_msg,
+                col1  = { 255, 255, 255 },
+                col2  = { 235, 210, 175 },
+            }
+        end
     end
+
+    local msg_max_step = winner_is_human and math.max(1, #msg_blocks) or 1
 
     return {
         human_count     = human_count,
@@ -2947,6 +3009,7 @@ local function podium_prepare_final_messages(sorted)
         all_humans_str  = table.concat(all_humans, ", "),
         podium_str      = (#podium_humans > 0) and table.concat(podium_humans, ", ") or nil,
         rest_str        = (#rest_humans > 0) and table.concat(rest_humans, ", ") or nil,
+        msg_blocks      = msg_blocks,
         msg_max_step    = msg_max_step,
     }
 end
@@ -2991,10 +3054,11 @@ function Podium.begin(is_mock)
     local msg_info = podium_prepare_final_messages(App.podium_sorted)
 
     local init_x, init_y, init_z = ml.get_camera_pos()
-    local init_yaw, init_pitch   = ml.get_camera_angles()
-    local init_eye, init_focus
+    local init_yaw, init_pitch, init_roll = ml.get_camera_angles()
+    local init_eye, init_focus, menu_raw
     if init_x and init_yaw then
         init_eye, init_focus = pose_to_eye_focus(init_x, init_y, init_z, init_yaw, init_pitch or 0)
+        menu_raw = { x = init_x, y = init_y, z = init_z, yaw = init_yaw, pitch = init_pitch or 0, roll = init_roll or 0 }
     elseif campos.PODIUMSTART then
         init_eye   = copy_vec3(campos.PODIUMSTART.eye)
         init_focus = copy_vec3(campos.PODIUMSTART.focus)
@@ -3038,6 +3102,7 @@ function Podium.begin(is_mock)
     SettingsBackup.podium_backup = {
         wincars          = wincars,
         spawned_objects  = {},
+        menu_cam         = menu_raw,
         prev_screensaver = prev_ss,
     }
 
@@ -3049,6 +3114,9 @@ function Podium.begin(is_mock)
         pedestals       = pedestals,
         cur_eye         = init_eye,
         cur_focus       = init_focus,
+        menu_eye        = copy_vec3(init_eye),
+        menu_focus      = copy_vec3(init_focus),
+        menu_raw        = menu_raw,
         cam_anim        = nil,
         phase           = "INIT_POSE",
         phase_timer     = 0,
@@ -3063,6 +3131,7 @@ function Podium.begin(is_mock)
         all_humans_str  = msg_info.all_humans_str,
         podium_str      = msg_info.podium_str,
         rest_str        = msg_info.rest_str,
+        msg_blocks      = msg_info.msg_blocks,
         msg_step        = 0,
         msg_max_step    = msg_info.msg_max_step,
     }
@@ -3258,11 +3327,17 @@ function Podium.update(dt)
         rt.phase_timer = rt.phase_timer + step_dt
         if rt.phase_timer >= (tm.init_settle_sec or 0.05) then
             if rt.is_3d then
-                -- Re-capture settled native menu camera so glide starts seamlessly from the exact menu frame
+                -- Re-capture settled native GUI 0 menu camera so intro starts & exit returns cleanly to exact menu pose
                 local sx, sy, sz = ml.get_camera_pos()
-                local syaw, spitch = ml.get_camera_angles()
+                local syaw, spitch, sroll = ml.get_camera_angles()
                 if sx and syaw then
                     rt.cur_eye, rt.cur_focus = pose_to_eye_focus(sx, sy, sz, syaw, spitch or 0)
+                    rt.menu_eye   = copy_vec3(rt.cur_eye)
+                    rt.menu_focus = copy_vec3(rt.cur_focus)
+                    rt.menu_raw   = { x = sx, y = sy, z = sz, yaw = syaw, pitch = spitch or 0, roll = sroll or 0 }
+                    if SettingsBackup.podium_backup then
+                        SettingsBackup.podium_backup.menu_cam = rt.menu_raw
+                    end
                     App.podium_cam = eye_focus_to_pose(rt.cur_eye, rt.cur_focus)
                 end
                 podium_enter_phase("CAM_TO_START")
@@ -3319,6 +3394,30 @@ function Podium.update(dt)
         if rt.phase_timer >= (tm.msg_hold_sec or 15.0) then
             podium_enter_phase("FINAL_STANDINGS")
         end
+    elseif p == "EXIT_CAM_GLIDE" then
+        if not rt.cam_anim or rt.cam_anim.done then
+            Podium.exit_to_main_menu()
+        end
+    end
+end
+
+local function podium_begin_exit_to_menu()
+    local rt = Podium.rt
+    local dur = PODIUM_CONFIG.timings.exit_glide_sec or 1.20
+    if rt and rt.is_3d and rt.menu_eye and rt.menu_focus and dur > 0.01 then
+        rt.phase       = "EXIT_CAM_GLIDE"
+        rt.phase_timer = 0
+        rt.cam_anim    = {
+            from_eye   = copy_vec3(rt.cur_eye),
+            from_focus = copy_vec3(rt.cur_focus),
+            to_eye     = copy_vec3(rt.menu_eye),
+            to_focus   = copy_vec3(rt.menu_focus),
+            elapsed    = 0,
+            duration   = dur,
+            done       = false,
+        }
+    else
+        Podium.exit_to_main_menu()
     end
 end
 
@@ -3378,6 +3477,8 @@ function Podium.handle_accept()
     elseif p == "MESSAGES_HOLD" then
         podium_enter_phase("FINAL_STANDINGS")
     elseif p == "FINAL_STANDINGS" then
+        podium_begin_exit_to_menu()
+    elseif p == "EXIT_CAM_GLIDE" then
         Podium.exit_to_main_menu()
     end
 end
@@ -3391,6 +3492,9 @@ function Podium.jump_to_final_standings()
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
 
     if rt.phase == "FINAL_STANDINGS" then
+        podium_begin_exit_to_menu()
+        return
+    elseif rt.phase == "EXIT_CAM_GLIDE" then
         Podium.exit_to_main_menu()
         return
     end
@@ -3571,11 +3675,13 @@ function DevCalib.start_mock_podium(cpu_wins)
             { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points =  6, wins = 0, best_place = 5, last_place = 6 },
         }
     else
+        -- 3-player mock (P1 1st, P2 2nd on podium, P3 4th off podium) so F8 exercises all 4 sequential Stage 9 message blocks
+        App.player_count = 3
         App.roster = {
             { slot = 1, car_id = 0, is_human = true,  player_id = 1, name = "Player 1",                                              model_id = safe_mid(0), skin_id = 0, points = 40, wins = 3, best_place = 1, last_place = 1 },
             { slot = 2, car_id = 1, is_human = true,  player_id = 2, name = "Player 2",                                              model_id = safe_mid(1), skin_id = 0, points = 30, wins = 1, best_place = 1, last_place = 2 },
-            { slot = 3, car_id = 2, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(2)) or "CPU Three",  model_id = safe_mid(2), skin_id = 0, points = 22, wins = 0, best_place = 2, last_place = 3 },
-            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Four",   model_id = safe_mid(3), skin_id = 0, points = 16, wins = 0, best_place = 3, last_place = 4 },
+            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Three",  model_id = safe_mid(3), skin_id = 0, points = 22, wins = 0, best_place = 2, last_place = 3 },
+            { slot = 3, car_id = 2, is_human = true,  player_id = 3, name = "Player 3",                                              model_id = safe_mid(2), skin_id = 0, points = 16, wins = 0, best_place = 3, last_place = 4 },
             { slot = 5, car_id = 4, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(4)) or "CPU Five",   model_id = safe_mid(4), skin_id = 0, points = 10, wins = 0, best_place = 4, last_place = 5 },
             { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points =  4, wins = 0, best_place = 5, last_place = 6 },
         }
@@ -4798,8 +4904,8 @@ function UI.draw_podium_overlay(dt)
     local sorted = App.podium_sorted or {}
     local p = rt.phase
 
-    -- Stage 1, 2, 7: clean camera glides (no blocking UI)
-    if p == "INIT_POSE" or p == "CAM_TO_START" or p == "CAM_TO_PODIUM" then
+    -- Stage 1, 2, 7, 12-glide: clean camera glides (no blocking UI)
+    if p == "INIT_POSE" or p == "CAM_TO_START" or p == "CAM_TO_PODIUM" or p == "EXIT_CAM_GLIDE" then
         return
     end
 
@@ -4901,72 +5007,107 @@ function UI.draw_podium_overlay(dt)
         return
     end
 
-    -- Stages 9 & 10: Split-Screen / Single-Player Final Messages over live PODIUM
+    -- Stages 9 & 10: Split-Screen / Single-Player Final Messages over live PODIUM (borderless strips, 2-line centered blocks)
     if p == "FINAL_MESSAGES" or p == "MESSAGES_HOLD" then
+        local mcfg       = PODIUM_CONFIG.final_msg_ui or {}
+        local mult       = mcfg.scale_mult or 1.0
+        local mid_y      = math.floor(sh * (mcfg.center_y_ratio or 0.45))
+        local block_gap  = mcfg.block_gap or 26
+        local inner_gap  = mcfg.inner_line_gap or 8
+        local bg         = mcfg.bg_rgba or { 10, 12, 20, 145 }
+        local pad_x      = mcfg.bg_pad_x or 28
+        local pad_y      = mcfg.bg_pad_y or 12
+        local max_text_w = sw - 80
+
+        local function fit_scale(txt, base_scale)
+            local sc = (base_scale or 1.0) * mult
+            local tw = measure_ui_text(sprite_safe(txt), sc) or 0
+            if tw > max_text_w and tw > 0 then
+                sc = sc * (max_text_w / tw)
+            end
+            return sc
+        end
+
+        local function measure_msg_block(line1, sc1_base, line2, sc2_base)
+            local sc1 = fit_scale(line1 or "", sc1_base)
+            local w1, h1 = measure_ui_text(sprite_safe(line1 or ""), sc1)
+            w1 = (w1 and w1 > 0) and w1 or 320
+            h1 = (h1 and h1 > 0) and h1 or (32 * sc1)
+            local sc2, w2, h2 = nil, 0, 0
+            local inner_h = h1
+            if line2 and line2 ~= "" then
+                sc2 = fit_scale(line2, sc2_base or sc1_base)
+                w2, h2 = measure_ui_text(sprite_safe(line2), sc2)
+                w2 = (w2 and w2 > 0) and w2 or 320
+                h2 = (h2 and h2 > 0) and h2 or (32 * sc2)
+                inner_h = h1 + inner_gap + h2
+            end
+            local box_w = math.max(w1, w2) + pad_x * 2
+            local box_h = inner_h + pad_y * 2
+            return {
+                sc1 = sc1, h1 = h1,
+                sc2 = sc2, h2 = h2,
+                box_w = box_w, box_h = box_h,
+            }
+        end
+
+        local function draw_msg_block(top_y, m, line1, col1, line2, col2)
+            ml.draw_rect((sw - m.box_w) / 2, top_y, m.box_w, m.box_h, bg[1], bg[2], bg[3], bg[4])
+            local y1 = top_y + pad_y
+            draw_bold_centered_text(sw / 2, y1, line1, col1[1], col1[2], col1[3], 255, m.sc1)
+            if line2 and line2 ~= "" and m.sc2 then
+                local y2 = y1 + m.h1 + inner_gap
+                draw_bold_centered_text(sw / 2, y2, line2, col2[1], col2[2], col2[3], 255, m.sc2)
+            end
+        end
+
         if rt.winner_is_human then
-            -- Part 1 (Top): "Congratulations!"
-            if rt.msg_step >= 1 then
-                local txt1 = podium_text("congrats", "podium_congrats")
-                local w1 = clamp((measure_ui_text(sprite_safe(txt1), 1.15) or 460) + 120, 520, sw - 140)
-                local x1, y1, h1 = (sw - w1) / 2, 74, 96
-                ml.draw_rect(x1 - 8, y1 - 8, w1 + 16, h1 + 16, 12, 15, 24, 200)
-                draw_frame(x1, y1, w1, h1, 245, 205, 45, 255, 1.0)
-                draw_bold_centered_text(sw / 2, y1 + 26, txt1, 255, 220, 65, 255, 1.15)
+            local blocks = rt.msg_blocks or {}
+            local measured = {}
+            for i, blk in ipairs(blocks) do
+                local bsc
+                if blk.kind == "congrats" then
+                    bsc = mcfg.congrats_scale or 1.72
+                elseif blk.kind == "winner" then
+                    bsc = mcfg.winner_scale or 1.42
+                else
+                    bsc = mcfg.others_scale or 1.18
+                end
+                measured[i] = measure_msg_block(blk.line1, bsc, blk.line2, bsc)
             end
 
-            -- Part 2 (Middle): "<Winner Name>: You are the winner!"
-            if rt.msg_step >= 2 then
-                local txt2 = podium_text("winner_line", "podium_winner_line", rt.winner_name)
-                local w2 = clamp((measure_ui_text(sprite_safe(txt2), 0.94) or 640) + 120, 640, sw - 120)
-                local x2, y2, h2 = (sw - w2) / 2, math.floor(sh * 0.44), 94
-                ml.draw_rect(x2 - 8, y2 - 8, w2 + 16, h2 + 16, 12, 15, 24, 205)
-                draw_frame(x2, y2, w2, h2, tr, tg, tb, 255, 1.0)
-                draw_centered_sprite_text(sw / 2, y2 + 30, txt2, 255, 255, 255, 255, 0.94)
+            -- Anchor Block 2 (Winner) vertically centered at mid_y; Block 1 sits above it, Blocks 3 & 4 stack cleanly below
+            local m2 = measured[2]
+            local y2_top = m2 and math.floor(mid_y - m2.box_h / 2) or mid_y
+
+            -- Block 1 (slightly above center): "Congratulations!"
+            if rt.msg_step >= 1 and blocks[1] and measured[1] then
+                local y1_top = y2_top - block_gap - measured[1].box_h
+                draw_msg_block(y1_top, measured[1], blocks[1].line1, blocks[1].col1, nil, nil)
             end
 
-            -- Part 3 (Bottom): 2nd/3rd human podium callout and/or remaining humans "Better luck next time!"
-            if rt.msg_step >= 3 and (rt.podium_str or rt.rest_str) then
-                local lines = {}
-                if rt.podium_str then
-                    lines[#lines + 1] = {
-                        txt = podium_text("podium_humans", "podium_other_med", rt.podium_str),
-                        col = { 215, 235, 255 },
-                    }
+            -- Block 2 (center): Winner name + "You are the winner!"
+            if rt.msg_step >= 2 and blocks[2] and m2 then
+                draw_msg_block(y2_top, m2, blocks[2].line1, blocks[2].col1, blocks[2].line2, blocks[2].col2)
+            end
+
+            -- Blocks 3 & 4 (stacked below center, each appearing as its own sequential timed step)
+            local next_y = y2_top + (m2 and m2.box_h or 0) + block_gap
+            for i = 3, #blocks do
+                if rt.msg_step >= i and measured[i] then
+                    draw_msg_block(next_y, measured[i], blocks[i].line1, blocks[i].col1, blocks[i].line2, blocks[i].col2)
                 end
-                if rt.rest_str then
-                    lines[#lines + 1] = {
-                        txt = podium_text("better_luck_sub", "podium_better_sub", rt.rest_str),
-                        col = { 235, 210, 175 },
-                    }
-                end
-                local max_tw = 540
-                for _, ln in ipairs(lines) do
-                    local tw = measure_ui_text(sprite_safe(ln.txt), 0.78) or 0
-                    if tw > max_tw then max_tw = tw end
-                end
-                local w3 = clamp(max_tw + 110, 600, sw - 120)
-                local h3 = (#lines == 2) and 118 or 80
-                local x3, y3 = (sw - w3) / 2, sh - h3 - 96
-                ml.draw_rect(x3 - 8, y3 - 8, w3 + 16, h3 + 16, 12, 15, 24, 205)
-                draw_frame(x3, y3, w3, h3, tr, tg, tb, 255, 0.9)
-                for idx, ln in ipairs(lines) do
-                    draw_centered_sprite_text(sw / 2, y3 + 22 + (idx - 1) * 44, ln.txt, ln.col[1], ln.col[2], ln.col[3], 255, 0.78)
+                if measured[i] then
+                    next_y = next_y + measured[i].box_h + block_gap
                 end
             end
         else
-            -- Option 2: CPU won 1st -> Row 1: all human names; Row 2: "Better luck next time!"
+            -- Option 2: CPU won 1st -> Unified 2-line centered block (Line 1: all human names, Line 2: "Better luck next time!")
             local row1 = rt.all_humans_str or ""
             local row2 = podium_text("better_luck_all", "podium_better_all")
-            local tw1  = measure_ui_text(sprite_safe(row1), 0.90) or 460
-            local tw2  = measure_ui_text(sprite_safe(row2), 0.96) or 460
-            local bw   = clamp(math.max(tw1, tw2) + 120, 620, sw - 120)
-            local bh   = 146
-            local bx   = (sw - bw) / 2
-            local by   = math.floor((sh - bh) / 2)
-            ml.draw_rect(bx - 8, by - 8, bw + 16, bh + 16, 12, 15, 24, 210)
-            draw_frame(bx, by, bw, bh, tr, tg, tb, 255, 1.0)
-            draw_centered_sprite_text(sw / 2, by + 30, row1, 255, 255, 255, 255, 0.90)
-            draw_centered_sprite_text(sw / 2, by + 84, row2, 255, 210, 120, 255, 0.96)
+            local m = measure_msg_block(row1, mcfg.lose_names_scale or 1.35, row2, mcfg.lose_msg_scale or 1.45)
+            local top_y = math.floor(mid_y - m.box_h / 2)
+            draw_msg_block(top_y, m, row1, { 255, 255, 255 }, row2, { 255, 210, 120 })
         end
         draw_podium_skip_hint(sw, sh)
         return
