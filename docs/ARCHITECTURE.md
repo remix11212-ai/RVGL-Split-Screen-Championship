@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~3,843 lines).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~5,591 lines).
 
 ---
 
@@ -71,6 +71,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 
 - **User-Configurable Settings (top of file):**
   - `MAX_LAPS_OVERRIDE = 50` — maximum selectable fixed lap count in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
+  - `PODIUM_CONFIG` — centralized 10-section static tuning block for the 12-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `custom_pedestal`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"`
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
@@ -140,7 +141,7 @@ Centralized state-guard ensuring RVGL's user settings, profile unlocks, GUI stri
 | `restore_cup_unlocks()` | Restores every cup's original profile unlock flag immediately upon leaving `GUI 17` (preventing false unlocks in mods like `AdditionalUnlocks`). |
 | `restore_pause_patch()` | Restores the replaced `GUI 1` string (`string_id = 124`) via `ml.replace_string` and calls `ml.stop_gui_override()` if active. |
 | `set_track_sfx_muted(muted)` | Mutes/unmutes GUI sound type `3` while inside Car Selection (`GUI 5`/`24`) so background track preview SFX do not bleed during `GUI 6` interception. |
-| `restore_podium_scene()` | Deletes spawned trophy object (`trophy_obj_id`), restores wincars (`model_id`, `skin_id`, rendering offset, position, angles), and restores `screensaver`. |
+| `restore_podium_scene()` | Deletes all tracked spawned objects (`spawned_objects`: trophy, sparks, strobe), restores wincars (`model_id`, `skin_id`, rendering offset, position, angles, `controller`, `top_speed`, `steer_rate`, `wheel_engine_ratio[0..3]`), restores the snapshotted `GUI 0` camera (`menu_cam`), and restores `screensaver`. |
 | `set_standings_override(enabled)` | Tracks and toggles `ml.start_gui_override()` / `ml.stop_gui_override()` for the post-race standings overlay. |
 | `restore_all()` | Calls all restore routines in safe order (`pause_patch`, `standings_override`, `cup_unlocks`, `track_sfx_muted`, `podium_scene`, `game_settings`). |
 
@@ -221,12 +222,12 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
   - Re-sorts `App.standings_rows` on every `+1` tally tick (`TALLY_TICK_SECONDS = 0.30s`) while updating `cur_rank` (rendered smoothly via exponential lerp on `visual_slot`).
   - `finalize_tally()` commits final `points`, `wins`, `best_place`, `last_place` onto `App.roster`, increments `App.stage_index`, persists or clears save state, and enters `POST_RACE_FINAL` with a `0.45s` input unlock delay.
 
-### Module 7 — `Podium`
+### Module 7 — `Podium` & `DevCalib`
 
-> **Dedicated Podium Documentation:** The full Finale / Podium Ceremony design, camera `CAMPOS` specification, and 12-stage rework plan have been moved to [PODIUM_SCENE.md](PODIUM_SCENE.md).
+> **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 12-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` calibration hotkeys.
 
-- **Current Legacy Implementation (pending rework per [PODIUM_SCENE.md](PODIUM_SCENE.md)):**
-  - `Podium.begin()` / `Podium.update(dt)` / `Podium.exit_to_main_menu()` manage `App.state == "PODIUM_CEREMONY"` in `levels/frontend`, swapping wincars `car_id = 0..2`, rotating them under a single static camera, and restoring frontend state via `SettingsBackup.restore_podium_scene()` on exit.
+- **`Podium`:** Drives the 12-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), parsing `levels/<folder>/<folder>.txt` `CAMPOS` with stock defaults and 2D card fallback (`FALLBACK_2D_CARDS`), disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`) and Spark (`16`) / Strobe (`14`) VFX, and smoothly gliding the camera back to `GUI 0` on exit.
+- **`DevCalib` (`-dev` only):** Provides `F8` / `LShift+F8` mock podium previews, `F6` Free-Cam with `1`/`2`/`3` frozen wincar placement (`0` unfreeze) & `T` test Cup, and `F7` `modloader.log` snapshot logging.
 
 ### Module 8 — `MenuFlow`
 
@@ -257,7 +258,7 @@ Handles all native RVGL menu integration and navigation guards.
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
-| `UI.draw_podium_overlay(dt)` | `PODIUM_CEREMONY` | Podium ceremony overlays & Final Standings panel (legacy single-screen implementation; see [PODIUM_SCENE.md](PODIUM_SCENE.md) for the dedicated rework specification). |
+| `UI.draw_podium_overlay(dt)` | `PODIUM_CEREMONY` | Stage-aware podium renderer: Stage 3 banner, 2D Gold/Silver/Bronze fallback cards, Stages 4–6 native `gfx/font.bmo` big red `3rd`/`2nd`/`1st` sprites + borderless larger names, Stage 8 subtle skip hint, Stages 9–10 sequential centered 2-line translucent-strip message blocks, and Stage 11 full-screen scrollable single-column Final Standings (`#`, Carbox, Racer, `PTS`, `W`, `BEST`) over the live `PODIUM` scene. |
 
 ---
 
@@ -274,10 +275,10 @@ All 11 global callbacks registered with RVGL Lua Modloader:
 | `on_car_lap_complete(car_id, new_lap)` | Calls `record_car_finish(car_id, "lap_cb")` when `new_lap > App.race_laps`. |
 | `on_car_track_zone_change(car_id, old_zone, new_zone, valid_zone)` | Tracks per-car `race_last_zone` and track-wide `race_max_zone` for unfinished-CPU time estimation. |
 | `on_gui_response(gui_id, response)` | Delegates directly to `MenuFlow.on_gui_response(gui_id, response)`. |
-| `on_key_pressed(key, action, player_id)` | Handles custom screen input (`PRE_START_SETTINGS`, `WAITING_FOR_CONFIRM`, `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL`, `PODIUM_CEREMONY`) with `input_unlock_time` debouncing. |
-| `on_profile_change(prev, cur)` | Calls `SettingsBackup.restore_all()` and resets `App` state so saves and state never leak across profiles. |
-| `on_quit()` | Calls `SettingsBackup.restore_all()`. |
-| `shutdown()` | Calls `SettingsBackup.restore_all()`. |
+| `on_key_pressed(key, action, player_id)` | Handles `-dev` frontend calibration hotkeys (`F6`, `F7`, `F8`, `0`–`3`, `T`) and custom screen input (`PRE_START_SETTINGS`, `WAITING_FOR_CONFIRM`, `POST_RACE_*`, `PODIUM_CEREMONY` two-step skip / `Esc` jump / Stage 11 scroll) with `input_unlock_time` debouncing. |
+| `on_profile_change(prev, cur)` | Calls `DevCalib.cleanup()` + `SettingsBackup.restore_all()` and resets `App` / `Podium.rt` state so saves and state never leak across profiles. |
+| `on_quit()` | Calls `DevCalib.cleanup()` + `SettingsBackup.restore_all()`. |
+| `shutdown()` | Calls `DevCalib.cleanup()` + `SettingsBackup.restore_all()`. |
 
 ---
 

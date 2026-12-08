@@ -7,13 +7,13 @@
 ## 1. Current Project Snapshot
 
 - **Target Environment:** Standalone RVGL Build `23.1030a1` (win64) + [RVGL Lua Modloader](https://www.revoltworld.net/dl/rvgl-lua-modloader/) (Lua 5.4) + mandatory external `CustomGuiUtility` (`mods/custom_gui_utility.lua` + `mods/images/spruwire_white.png`).
-- **Implementation:** Single modular Lua script `mods/splitscreen_championship.lua` (~5,217 lines, 9 internal modules + `DevCalib` `-dev` helper + 11 Modloader callbacks).
+- **Implementation:** Single modular Lua script `mods/splitscreen_championship.lua` (~5,591 lines, 9 internal modules + `DevCalib` `-dev` helper + 11 Modloader callbacks).
 - **Documentation Suite (English):**
   - `README.md` — Project overview, features, requirements, quick start, and limitations.
   - `docs/INSTALLATION.md` — Prerequisites (including Standalone RVGL requirement), deployment script, custom `point_schemes.txt`, and `-dev` workflow.
   - `docs/USAGE.md` — Complete gameplay guide, Pre-Start rules, controls, pause menu, scoring/tie-breakers, and Save/Resume.
   - `docs/ARCHITECTURE.md` — Technical documentation of `mods/splitscreen_championship.lua`.
-  - `docs/PODIUM_SCENE.md` — Dedicated Finale / Podium Ceremony rework plan & technical specification.
+  - `docs/PODIUM_SCENE.md` — Dedicated Finale / Podium Ceremony technical specification, `PODIUM_CONFIG` reference, and `-dev` calibration guide.
   - `docs/PROJECT_STATE.md` — This status & roadmap tracker.
 - **Deployment Helper:** `scripts/deploy.ps1 -RvglDir "<path>" [-RemoveLegacyMain]`.
 
@@ -25,15 +25,14 @@
 - **Full Championship Flow (PASS):** Multi-stage custom cup, natural all-car finish, forced unfinished-CPU finish (0 crashes), 3-phase points tally (`0.30s` tick), Reverse Championship Grid on Stages 2+, and `1.0s` stage transition fade.
 - **Pause Menu & Restarts (PASS):** `Skip Track` (mid-cup & final stage, `+0` pts, advances to podium), mid-race `Restart` preserving roster & laps, and skipping a 1-track cup (0-point tie, no crash).
 - **Finish-Line Accuracy (PASS — verified via `modloader.log`):** Exact finish-crossing capture (`cap_time` matches RVGL `lb_time` to `0.000s` across all 16 cars, immune to post-finish AI rank drift).
+- **Reworked 12-Stage Finale / Podium Ceremony (PASS on stock `levels/frontend`):** Verified `CAMPOS` camera glides, calibrated `stock_campos` / `stock_pedestals` / `trophy` coordinates, native `gfx/font.bmo` big red `3rd`/`2nd`/`1st` badges + borderless names, flicker-free native-gravity drops with AI disabled (`controller = 0`), `PODIUM`-aimed Cup trophy (`48`), Spark/Strobe VFX, 4-step sequential 2-line translucent-strip victory messages, Stage 11 full-screen Final Standings, smooth `EXIT_CAM_GLIDE` return to `GUI 0`, and 2-car real Cup completion (skipping 3rd place cleanly).
 
 ---
 
 ## 3. Known Open Issues
 
 1. **Animated Post-Race Cup Standings UX/Visual Redesign:** Functional logic works, but the visual layout and animation polish of `POST_RACE_PRE_TALLY` / `POST_RACE_TALLYING` / `POST_RACE_FINAL` still need a dedicated UX/UI overhaul once remaining functional tests wrap up.
-2. **3D Frontend Podium Ceremony Rework (see [PODIUM_SCENE.md](PODIUM_SCENE.md)):**
-   - The legacy single-camera podium is scheduled for a full 12-stage rework documented in [PODIUM_SCENE.md](PODIUM_SCENE.md) (`CAMPOS` camera transitions, sequential 3rd → 2nd → 1st XZ-locked car drops, descending Cup trophy `object_id = 48`, celebratory VFX, split-screen winner messages, and full-screen final standings over the live podium).
-   - Known technical items carried into that rework: stock frontend wincars spawn off-stage at identical `y = -250.0` (`(-1600, -250, -1100)`, `(-1700, -250, -1200)`, `(-1500, -250, -1000)`), and `ml.spawn_object(48, ...)` logs a non-fatal `[WARNING] Object 52 Reverse-Pointer mismatch! Using Wrapper Math.`.
+2. **Non-Fatal Trophy Object Warning:** `ml.spawn_object(48, ...)` (Cup trophy in Stage 6.8) logs a harmless `[WARNING] Object 52 Reverse-Pointer mismatch! Using Wrapper Math.` in `modloader.log` (visual spawns and animates cleanly).
 3. **Redundant Double Save on Stage Advance:** `Persistence.save()` is called in both `finalize_tally()` and `start_current_stage()`, producing two identical `Saved championship progress` log entries per stage transition (harmless, minor cleanup).
 
 ---
@@ -48,10 +47,10 @@
 - [ ] **3–4 Player Split-Screen & Profile Switch:** Verify 3P/4P setup, HUD/controls, and `on_profile_change()` state reset and save isolation.
 - [ ] **Custom `point_schemes.txt` & Polish UI:** Verify custom point file loading and Polish (`Polski`) strings across all screens.
 - [ ] **Mod Coexistence:** Verify side-by-side operation with `cargame_mode.lua` and `additional_unlocks.lua`.
-- [ ] **Podium Visual Inspection:** Inspect 3D frontend podium framing and 2D fallback on a custom frontend.
+- [ ] **Podium Edge-Case Verification:** Verify 3+ car real Cup podium (including 3rd-place pedestal height `y = -430.9` with heavy cars like Col. Moss), custom frontend with `CAMPOS` in `<folder>.txt`, and custom frontend 2D Gold/Silver/Bronze cards fallback.
 
 ### B. Polish, Fixes & Code Cleanup
 - [ ] **Redesign Animated Real-Time Cup Standings Screen:** Overhaul layout, animations, readability, and polish for `POST_RACE_PRE_TALLY` / `POST_RACE_TALLYING` / `POST_RACE_FINAL`.
-- [ ] **Calibrate & Verify Reworked Finale / Podium Ceremony (see [PODIUM_SCENE.md](PODIUM_SCENE.md)):** Core 12-stage ceremony, `PODIUM_CONFIG`, `CAMPOS` parser, 2D fallback, full-screen Stage 11 standings, and `-dev` calibration helpers (`F6`/`F7`/`F8`) are implemented; run live `-dev` calibration to lock exact stock `levels/frontend` `CAMPOS`, pedestal positions, Cup `48` tier flags, and VFX offsets.
+- [x] **Rebuild & Calibrate Finale / Podium Ceremony (see [PODIUM_SCENE.md](PODIUM_SCENE.md)):** Implemented full 12-stage ceremony, `PODIUM_CONFIG` static tuning block, `CAMPOS` parser + calibrated stock `levels/frontend` coordinates, native `gfx/font.bmo` `3rd`/`2nd`/`1st` badges, flicker-free AI-disabled native car drops, `PODIUM`-aimed descending Cup trophy, Spark/Strobe VFX, 4-step sequential 2-line victory messages, full-screen scrollable Stage 11 Final Standings, smooth `EXIT_CAM_GLIDE` back to `GUI 0`, 2D fallback cards, and `-dev` calibration tools (`F6`/`F7`/`F8`).
 - [x] **Add `gfx/font.bmp` Runtime Guard:** Detect missing `gfx/font.bmp` at init (and on zero-width runtime measurement), log a clear Standalone-RVGL warning to `modloader.log`, and automatically fall back to `ml.draw_text()` / `ml.measure_text()` with dynamic scale calibration.
 - [ ] **Deduplicate Stage-Advance Save Call:** Remove redundant `Persistence.save()` between `finalize_tally()` and `start_current_stage()`.

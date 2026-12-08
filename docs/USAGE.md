@@ -98,12 +98,18 @@ When two racers have the same total points, standings are broken in the followin
 
 ## 5. Final Podium Ceremony
 
-> **Planned Rework:** A dedicated specification for the upcoming multi-stage cinematic podium ceremony (`PODIUMSTART` → `PODIUMVIEW3/2/1` → `PODIUM`, car drops, Cup trophy, and split-screen victory messages) is maintained in [PODIUM_SCENE.md](PODIUM_SCENE.md). Below describes the current legacy behavior.
+> For full technical details, `PODIUM_CONFIG` tuning knobs, and `-dev` preview hotkeys (`F6` / `F7` / `F8`), see [PODIUM_SCENE.md](PODIUM_SCENE.md).
 
 After the final stage's standings screen:
 
-- RVGL returns to the frontend (`levels/frontend`).
-- **Default Frontend (3D Podium):** Places the Top 3 finishers' cars and skins onto the frontend wincars (`car_id = 0..2`), rotates them under a live showcase camera (hiding unused pedestals when there are fewer than 3 total racers), and plays the fanfare.
-- **Custom Frontend (2D Fallback):** Automatically renders 2D Gold / Silver / Bronze podium cards with carboxes, names, and point totals.
-- **Final Standings Overlay:** Displays the complete championship table (1 column for up to 8 racers, 2 columns for 9–16 racers, and a scrollable 2-column viewport for 17–30 racers navigated via `Up`/`Down` or `Left`/`Right`) with total points and win counts.
-- Press `Enter`, `FIRE`, `Esc`, or `PAUSE` (after the debounce window) to restore the frontend scene and return to the RVGL Main Menu.
+- RVGL returns to the active frontend (`levels/<frontend>`) and runs a **12-stage cinematic podium ceremony**:
+  1. **Intro Glide & Cup Banner:** Smoothly glides from the Main Menu camera to `PODIUMSTART` and announces `"<Cup Name> Cup finished!"` (`4s`).
+  2. **Sequential 3rd → 2nd → 1st Reveals:** Smoothly glides to `PODIUMVIEW3` → `PODIUMVIEW2` → `PODIUMVIEW1` (skipping 3rd place automatically if there are only 2 total racers). Each reveal displays RVGL's native big red `3rd` / `2nd` / `1st` graphic from `gfx/font.bmo` with the racer's borderless name below, drops their car naturally onto the podium step with celebratory sparks (plus Strobe & fanfare for 1st place), and lowers the 3D Cup trophy next to the champion.
+  3. **Full Podium Showcase & Final Messages:** Pulls back to the wide `PODIUM` view (`30s` clean showcase with a subtle skip hint), then displays sequential centered victory / podium / encouragement messages tailored to the human players (including separate steps for 2nd/3rd-place podium finishers and 4th+ players, or a `"Better luck next time!"` screen if a CPU won).
+  4. **Full-Screen Final Standings:** Displays the complete single-column championship table (Rank, Carbox, Racer, Points, Wins, Best Finish — scrollable via `Up`/`Down` or `Left`/`Right` for `17–30` racers) over the live 3D podium background.
+  5. **Smooth Return to Main Menu:** Glides the camera smoothly back to the Main Menu (`GUI 0`) and restores all frontend cars, objects, and settings cleanly.
+- **Custom Frontends:** Automatically loads custom `CAMPOS` (`PODIUMSTART`, `PODIUM`, `PODIUMVIEW1..3`) from `levels/<folder>/<folder>.txt` when present; if a custom frontend omits podium `CAMPOS`, automatically falls back to **2D Gold / Silver / Bronze podium cards** followed by the final messages and Final Standings.
+- **Podium Controls:**
+  - **`Enter` / `FIRE`:** Two-step smart skip — on multi-step stages (reveals & messages), the first press completes the current stage immediately and the second press advances; on single-step stages it advances right away.
+  - **`Esc` / `PAUSE`:** Jumps directly from any cinematic stage straight to the Final Standings table (with all podium cars and trophy placed in the background), and exits to Main Menu from Final Standings.
+  - **`Up` / `Down` / `Left` / `Right`:** Scrolls the Final Standings table when there are more than 18 racers.

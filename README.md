@@ -19,7 +19,7 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 - **Persistent Roster & Reverse Championship Grid:** Human and CPU cars/skins are locked in once per cup and preserved across every stage and race restart (including dynamically spawned cars `17–30` on an adaptive 4-column/5-column track-aligned grid with human players at the back on Stage 1). Starting from Stage 2, the starting grid is arranged in **reverse championship standings order** (cup leader starts at the back, last place starts on pole).
 - **Accurate Post-Race Results & Animated Standings:** Holds on RVGL's native race results after all human players finish. Pressing `Enter` / `FIRE` finishes any remaining CPUs with monotonic progress-based time estimates (while finished cars keep exact crossing order and official RVGL leaderboard times) and opens a 3-phase `CustomGuiUtility` Cup Standings screen (`Pre-Tally` → live `+1` point `Tallying` with smooth row reordering → `Final`, with clipped `UP/DOWN` scrolling when `> 18` racers), followed by a `2.0s` stage transition fade.
 - **Championship-Aware Pause Menu:** Unlimited `Restart` (preserves roster, lap count, and pre-race standings), `Skip Track` replacing `Next Track` (with `GUI 21` confirmation, awarding `+0` points to all racers), and safe mid-race `Quit` (preserves the last saved checkpoint without scoring the abandoned race).
-- **Final Podium Ceremony:** Returns to `levels/frontend` for a 3D podium showcase using frontend wincars (`car_id = 0..2`) with rotating presentation and full final standings overlay (scrollable 2-column viewport for `17–30` racers), automatically falling back to 2D Gold/Silver/Bronze cards on custom frontends.
+- **12-Stage Cinematic Final Podium Ceremony:** Returns to the active frontend for a choreographed `CAMPOS` camera sequence (`PODIUMSTART` → `PODIUMVIEW3/2/1` → `PODIUM` → smooth return to `GUI 0`), featuring RVGL's native high-res `gfx/font.bmo` big red `3rd`/`2nd`/`1st` badges with borderless names, flicker-free AI-disabled native-gravity car drops onto the physical pedestals, Spark/Strobe VFX, a descending `PODIUM`-aimed 3D Cup trophy, sequential 2-line split-screen victory messages, and a full-screen scrollable single-column Final Standings overlay — automatically supporting custom frontend `frontend.txt` `CAMPOS` or falling back to 2D Gold/Silver/Bronze podium cards (see [docs/PODIUM_SCENE.md](docs/PODIUM_SCENE.md)).
 - **Per-Profile Auto-Save & Resume:** Automatically checkpoints progress to `mods/splitscreen_championship_data/save_state_<profile>.txt` with a native Resume prompt (`GUI 21`), player-count mismatch guard (`GUI 23`), and clean profile-switch isolation (`on_profile_change`).
 - **Built-in Localization:** English (`English`) and Polish (`Polski`) UI text selected automatically from RVGL's language setting.
 
@@ -53,7 +53,7 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) — Detailed requirements, installation, custom point schemes (`point_schemes.txt`), and `-dev` hot-reload workflow.
 - [docs/USAGE.md](docs/USAGE.md) — Complete gameplay walkthrough, Pre-Start options, controls, pause menu behavior, scoring, tie-breakers, and Save/Resume.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Complete technical documentation of `mods/splitscreen_championship.lua` (modules, state machine, data formats, Modloader callbacks, and engine invariants).
-- [docs/PODIUM_SCENE.md](docs/PODIUM_SCENE.md) — Dedicated specification & rework plan for the post-championship Finale / Podium Ceremony (camera `CAMPOS` system, 12-stage flow, car drops, trophy, VFX, and overlays).
+- [docs/PODIUM_SCENE.md](docs/PODIUM_SCENE.md) — Complete technical specification, `PODIUM_CONFIG` tuning reference, and `-dev` calibration guide for the 12-stage Finale / Podium Ceremony.
 - [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) — Current development status, verified tests, known issues, and remaining roadmap tasks.
 
 ---
@@ -70,7 +70,7 @@ RVGL-Split-Screen-Championship/
 │   ├── INSTALLATION.md                # Setup, dependencies & custom point schemes
 │   ├── USAGE.md                       # End-user gameplay guide
 │   ├── ARCHITECTURE.md                # Technical code documentation
-│   ├── PODIUM_SCENE.md                # Dedicated Finale / Podium Ceremony plan & spec
+│   ├── PODIUM_SCENE.md                # 12-stage Finale / Podium Ceremony specification & config reference
 │   └── PROJECT_STATE.md               # Development status & roadmap
 └── README.md
 ```
