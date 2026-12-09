@@ -9,7 +9,7 @@
 
 After the final stage's standings screen, the mod returns to RVGL's active frontend (`levels/<active_frontend>`) and runs a 12-stage cinematic championship finale:
 
-1. **Three-Tier `CAMPOS` Camera System (`PODIUMSTART`, `PODIUM`, `PODIUMVIEW1`, `PODIUMVIEW2`, `PODIUMVIEW3`):** Loads custom camera overrides from `levels/<folder>/<folder>.txt`, uses live-calibrated built-in defaults on stock `levels/frontend`, and falls back cleanly to **2D Gold/Silver/Bronze carbox podium cards** + final messages + Final Standings on custom frontends without podium `CAMPOS`.
+1. **Two-Mode Podium Resolution (Default Stock 3D vs. Custom Frontend 2D Cards):** Runs the full 3D animated ceremony (`PODIUMSTART`, `PODIUM`, `PODIUMVIEW1`–`3`) on stock `levels/frontend` using calibrated `PODIUM_CONFIG.stock_campos` and `stock_pedestals`, and cleanly uses **2D Gold/Silver/Bronze carbox podium cards** + final messages + Final Standings on any other (custom) frontend.
 2. **Sequential 3rd → 2nd → 1st Reveals:** Smooth cubic `(Eye, Focus)` camera glides, native high-res big red `3rd`/`2nd`/`1st` graphics sliced directly from `gfx/font.bmo` (auto-falling back to `gfx/font.bmp` and bold text) with borderless larger racer names below, flicker-free native-gravity car drops (Clockwork AI disabled via `controller = 0` + torque cutoff), upward Spark Generators (`16`) behind each car on landing, continuous sphere-randomized Fireworks (`19`), and a descending 3D Cup trophy (`object_id = 48`) auto-aimed toward the `PODIUM` camera.
 3. **Full Podium Showcase & Sequential Victory Messages:** Pulls back to the wide `PODIUM` shot (`30s` clean view with subtle bottom skip hint), reveals up to **4 sequential centered 2-line message blocks** (wrapped in borderless translucent strips) tailored to split-screen & future single-player rosters, and opens a full-screen scrollable single-column Final Championship Standings table over the live 3D podium.
 4. **Smooth Exit & Full Restoration:** Glides the camera smoothly back to the exact snapshotted `GUI 0` Main Menu camera (`EXIT_CAM_GLIDE`), cleans up all spawned objects, restores all 3 wincars (models, skins, positions, angles, controllers, and drive parameters), and re-opens `GUI 0`.
@@ -60,17 +60,16 @@ flowchart TD
 
 ---
 
-## 3. Camera System & `CAMPOS` Resolution
+## 3. Camera System & Two-Mode Resolution
 
 RVGL Lua Modloader has no native API to invoke built-in `CAMPOS` IDs (`18..23`) or a podium `gui_id`, so `Podium` drives the camera per-frame via `ml.set_camera_pos(x, y, z)` and `ml.set_camera_angles(yaw, pitch, roll)`.
 
-### 3.1 Three-Tier `CAMPOS` Pipeline
+### 3.1 Two-Mode Selection (`resolve_podium_scene`)
 
 Active `CAMPOS` keys: `PODIUMSTART (18)`, `PODIUM (19)`, `PODIUMVIEW1 (20)`, `PODIUMVIEW2 (21)`, `PODIUMVIEW3 (22)`. (`PODIUMLOSE (23)` is intentionally unused.)
 
-1. **Tier 1 — Active Frontend `<folder>.txt` Parser (`parse_frontend_campos`):** Reads `levels/<folder>/<folder>.txt` (case-insensitive lookup), strips `;` comments, and extracts `CAMPOS { ID / Name / Eye / Focus }` blocks.
-2. **Tier 2 — Calibrated Stock `levels/frontend` Defaults (`PODIUM_CONFIG.stock_campos`):** On stock `levels/frontend`, fills any `PODIUM*` camera not overridden in `frontend.txt` from the live-calibrated constants in `PODIUM_CONFIG.stock_campos`.
-3. **Tier 3 — Custom Frontend 2D Fallback (`FALLBACK_2D_CARDS`):** If a non-stock frontend omits required `PODIUM*` `CAMPOS` (or has `< 3` frontend cars), skips 3D camera glides/cars/trophy/VFX and runs: Stage 3 (`CUP_FINISHED`) → **2D Gold/Silver/Bronze Podium Cards** (`cards_2d_hold_sec = 8.0s`) → Stage 9/10 (`FINAL_MESSAGES` / `MESSAGES_HOLD`) → Stage 11 (`FINAL_STANDINGS`) → Stage 12 (`EXIT_TO_MENU`).
+1. **Mode 1 — Default Stock Frontend (`levels/frontend`, `>= 3` frontend cars):** Runs the full 12-stage 3D animated podium ceremony using the live-calibrated `PODIUM_CONFIG.stock_campos`, `stock_pedestals`, `trophy.absolute_pos`, and `vfx` settings.
+2. **Mode 2 — Any Custom Frontend (2D Podium Cards — `FALLBACK_2D_CARDS`):** Leaves the custom frontend's camera and cars untouched and runs: Stage 3 (`CUP_FINISHED`) → **2D Gold/Silver/Bronze Podium Cards** (`cards_2d_hold_sec = 8.0s`, with sphere-randomized Fireworks `19` launching `200` units in front of the live camera through the end of Stage 9) → Stage 9/10 (`FINAL_MESSAGES` / `MESSAGES_HOLD`) → Stage 11 (`FINAL_STANDINGS`) → Stage 12 (`EXIT_TO_MENU`).
 
 ### 3.2 Look-At Math, Smooth Glides & `GUI 0` Return
 
@@ -86,9 +85,9 @@ Active `CAMPOS` keys: `PODIUMSTART (18)`, `PODIUM (19)`, `PODIUMVIEW1 (20)`, `PO
 
 - **Immediate AI Cutoff at Stage 1 (`podium_disable_wincar_ai`):** Right at `Podium.begin()` (after snapshotting original `model_id`, `skin_id`, `pos`, `angles`, `body_rendering_offset`, `controller`, `top_speed`, `steer_rate`, and `wheel_engine_ratio[0..3]`), all 3 wincars are switched to static `controller = 0` (`ml.set_car_controller(cid, 0)` + `ml.inject_car_input(cid, 0, 0, "NONE")`) **and** have `top_speed`, `steer_rate`, and `wheel_engine_ratio[0..3]` zeroed as belt-and-suspenders, then hidden (`body_rendering_offset.y = 9999999`). This allows them to coast to a complete dead stop during Stages 1–3 before any drop begins (eliminating horizontal momentum flicker after a real Cup finish).
 - **Reveal & Native Gravity Drop (`podium_reveal_car` + `podium_update_cars_and_trophy`):**
-  - On reveal (Stages 4, 5, 6), assigns racer `model_id` & `skin_id`, calls `ml.refresh_car(cid)`, re-applies `podium_disable_wincar_ai(cid)` (since `refresh_car` reloads `parameters.txt`), resets `body_rendering_offset` to `(0, 0, 0)`, places the car once at its drop-spawn coordinate above the pedestal (`stock_pedestals[place]` on stock frontend; `PODIUMVIEW` `Focus` minus `custom_drop_height` on custom frontends), zeroes velocity once, and sets facing angles.
+  - On reveal (Stages 4, 5, 6), assigns racer `model_id` & `skin_id`, calls `ml.refresh_car(cid)`, re-applies `podium_disable_wincar_ai(cid)` (since `refresh_car` reloads `parameters.txt`), resets `body_rendering_offset` to `(0, 0, 0)`, places the car once at its drop-spawn coordinate above the pedestal (`stock_pedestals[place]`), zeroes velocity once, and sets facing angles.
   - Every frame thereafter, RVGL's native gravity and suspension drop and settle the car smoothly with **zero per-frame teleport jitter**. A per-frame controller guard re-applies `controller = 0` if RVGL ever reverts it, and a safety `max_xz_drift = 15` guard only re-centers X/Z (preserving vertical `vy`) if a car ever slides horizontally off-center.
-  - **Drop-height tuning note:** Pedestal spawn heights (`stock_pedestals[1..3].y`: `-602.8`, `-528.2`, `-430.9`) are stepped proportionally above the 1st/2nd/3rd podium blocks so cars land smoothly without excessive fall velocity tunneling through the hollow podium mesh.
+  - **Drop-height tuning note:** Pedestal spawn heights (`stock_pedestals[1..3].y`: `-602.8`, `-528.2`, `-450.9`) are stepped proportionally above the 1st/2nd/3rd podium blocks so cars land smoothly without excessive fall velocity tunneling through the hollow podium mesh.
 - **`< 3` Racers & Future Single-Player (`1P`) Compatibility:**
   - **2 total racers** (e.g. `2P + 0 CPU` or future `1P + 1 CPU`): runs the full 3D ceremony and automatically skips Stage 4 (`REVEAL_3RD`), keeping `cid = 2` hidden and omitting 3rd-place sparks.
   - **1 total racer** (future `1P + 0 CPU`): also skips Stage 5 (`REVEAL_2ND`), keeping `cid = 1` and `cid = 2` hidden.
@@ -98,14 +97,16 @@ Active `CAMPOS` keys: `PODIUMSTART (18)`, `PODIUM (19)`, `PODIUMVIEW1 (20)`, `PO
 
 - Spawns `ml.spawn_object(48, end_x, start_y, end_z, tyaw, tpitch, troll, { variant })`.
 - **Auto-Aim to `PODIUM` Camera:** Computes horizontal yaw via `safe_atan2(podium_eye[1] - end_x, podium_eye[3] - end_z) + math.rad(cfg.yaw_deg)` so the Cup faces the `PODIUM` camera on any frontend (`yaw_deg = 270` aligns the Cup mesh front on stock `levels/frontend`).
-- **Position & Variant:** Uses `trophy.absolute_pos` (`{ -1495.0, -291.6, 1769.8 }`) when on stock `levels/frontend`, and falls back to `offset_from_1st` on custom frontends. `variant_override` (`nil` = auto cup tier `0..3` with custom = Platinum `3`; currently set to `3`) and `enabled = true` are tunable in `PODIUM_CONFIG.trophy`.
+- **Position & Variant:** Uses `trophy.absolute_pos` (`{ -1495.0, -291.6, 1769.8 }`). `variant_override` (`nil` = auto cup tier `0..3` with custom = Platinum `3`; currently set to `3`) and `enabled = true` are tunable in `PODIUM_CONFIG.trophy`.
 - **Known Non-Fatal Engine Warning:** `ml.spawn_object(48, ...)` logs `[WARNING] Object 52 Reverse-Pointer mismatch! Using Wrapper Math.` in `modloader.log` (harmless; visual spawns and moves smoothly via `ml.set_object_pos()`).
 
 ### 4.3 Celebratory VFX & Audio
 
 - **Stages 4 & 5:** Once each car settles onto its pedestal (`phys_settled`), a `Spark Generator` (`object_id = 16`) spawns directly behind the car (`sparks_back_dist = 80` along the car's rear axis, `pitch = -90°` aiming upward, `Type = 0 (SPARK)`, `Spd = 240`, `Var = 60`; `Freq = 20` for 3rd, `100` for 2nd) + `SFX.CONFIRM`.
 - **Stage 6:** `Spark Generator` (`16`) behind 1st car on landing (`Freq = 200`, `pitch = -90°`) + `SFX.FANFARE` (`4`).
-- **Continuous Sphere Fireworks (`object_id = 19`):** Starts the moment the first place number (`3rd`, or `2nd`/`1st` if `< 3` racers) appears on screen and runs continuously until the last Stage 9 message appears (`MESSAGES_HOLD`). Each firework spawns at a uniform random point inside a sphere (`fireworks_center = { -1729.0, -593.0, 1852.0 }`, `fireworks_radius = 180.0`) at random intervals (`0.3s`–`1.5s`).
+- **Continuous Sphere Fireworks (`object_id = 19`):**
+  - **Stock 3D Podium:** Starts the moment the first place number (`3rd`, or `2nd`/`1st` if `< 3` racers) appears on screen and runs until the last Stage 9 message appears (`MESSAGES_HOLD`), centered at `fireworks_center` (`{ -1729.0, -593.0, 1852.0 }`, radius `180.0`, intervals `0.3s`–`1.5s`).
+  - **Custom Frontend 2D Cards:** Starts when `FALLBACK_2D_CARDS` appears and runs until the last Stage 9 message appears (`MESSAGES_HOLD`), with the sphere centered `fireworks_2d_cam_dist` (`200.0`) units in front of the player's live camera.
 - **VFX Stop & Cleanup:** Both Fireworks and all podium Spark Generators (`16`) are stopped and removed together the moment the last Stage 9 message appears (`MESSAGES_HOLD`, or earlier on `Esc` jump to `FINAL_STANDINGS`), while keeping the 3D Cup trophy (`48`) until exit. All remaining podium-spawned objects (`16`, `19`, `48`) are deleted cleanly on exit/abort.
 
 ---
@@ -135,14 +136,11 @@ local PODIUM_CONFIG = {
     stock_pedestals = {
         [1] = { x = -1632.3, y = -602.8, z = 1739.8, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
         [2] = { x = -1799.8, y = -528.2, z = 1569.9, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
-        [3] = { x = -1465.6, y = -430.9, z = 1936.4, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
+        [3] = { x = -1465.6, y = -450.9, z = 1936.4, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
     },
-
-    custom_pedestal = { focus_y_offset = 0, yaw_offset_deg = 0, pitch_deg = 0, roll_deg = 0 },
 
     car_drop = {
         spawn_y_offset     = 0,
-        custom_drop_height = 220,
         max_xz_drift       = 15,
         lock_angles        = false,
         settle_timeout_sec = 1.60,
@@ -151,7 +149,6 @@ local PODIUM_CONFIG = {
     trophy = {
         enabled          = true,
         variant_override = 3,
-        offset_from_1st  = { x = 65, y = 0, z = -65 },
         absolute_pos     = { -1495.0, -291.6, 1769.8 },
         start_y_offset   = -220,
         drop_speed       = 250,
@@ -161,25 +158,26 @@ local PODIUM_CONFIG = {
     },
 
     vfx = {
-        enabled                          = true,
-        sparks_on_land                   = true,
-        sparks_back_dist                 = 80,
-        sparks_offset                    = { x = 0, y = 0, z = 0 },
-        sparks_angles_deg                = { yaw = 0, pitch = -90, roll = 0 },
-        sparks_context_by_place          = {
+        enabled                 = true,
+        sparks_on_land          = true,
+        sparks_back_dist        = 80,
+        sparks_offset           = { x = 0, y = 0, z = 0 },
+        sparks_angles_deg       = { yaw = 0, pitch = -90, roll = 0 },
+        sparks_context_by_place = {
             [1] = { 0, 240, 60, 200 },
             [2] = { 0, 240, 60, 100 },
             [3] = { 0, 240, 60,  20 },
         },
-        sparks_context                   = nil,
-        fireworks_enabled                = true,
-        fireworks_center                 = { -1729.0, -593.0, 1852.0 },
-        fireworks_custom_offset_from_1st = { x = -96.7, y = 139.8, z = 112.2 },
-        fireworks_radius                 = 180.0,
-        fireworks_min_interval           = 0.3,
-        fireworks_max_interval           = 1.5,
-        fireworks_pitch_deg              = -85,
-        fireworks_pitch_var_deg          = 10,
+        sparks_context          = nil,
+        fireworks_enabled       = true,
+        fireworks_center        = { -1729.0, -593.0, 1852.0 },
+        fireworks_radius        = 180.0,
+        fireworks_2d_cam_dist   = 380.0,
+        fireworks_2d_radius     = nil,
+        fireworks_min_interval  = 0.3,
+        fireworks_max_interval  = 1.5,
+        fireworks_pitch_deg     = -85,
+        fireworks_pitch_var_deg = 10,
     },
 
     timings = {

@@ -71,7 +71,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 
 - **User-Configurable Settings (top of file):**
   - `MAX_LAPS_OVERRIDE = 50` — maximum selectable fixed lap count in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
-  - `PODIUM_CONFIG` — centralized 10-section static tuning block for the 12-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `custom_pedestal`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
+  - `PODIUM_CONFIG` — centralized static tuning block for the 12-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"`
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
@@ -226,7 +226,7 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
 
 > **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 12-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` calibration hotkeys.
 
-- **`Podium`:** Drives the 12-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), parsing `levels/<folder>/<folder>.txt` `CAMPOS` with stock defaults and 2D card fallback (`FALLBACK_2D_CARDS`), disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), and smoothly gliding the camera back to `GUI 0` on exit.
+- **`Podium`:** Drives the 12-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), running the full 3D ceremony on stock `levels/frontend` and 2D Gold/Silver/Bronze podium cards (`FALLBACK_2D_CARDS`) on any custom frontend, disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), and smoothly gliding the camera back to `GUI 0` on exit.
 - **`DevCalib` (`-dev` only):** Provides `F8` / `LShift+F8` mock podium previews, `F6` Free-Cam with `1`/`2`/`3` frozen wincar placement (`0` unfreeze) & `T` test Cup, and `F7` `modloader.log` snapshot logging.
 
 ### Module 8 — `MenuFlow`

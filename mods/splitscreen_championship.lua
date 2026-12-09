@@ -33,7 +33,7 @@ local PODIUM_CONFIG = {
         focus_log_distance = 500,   -- Forward distance used by F7 logger to compute Focus from camera angles
     },
 
-    -- 1. Stock frontend ("levels/frontend") CAMPOS defaults (used when frontend.txt omits IDs 18..22)
+    -- 1. Stock frontend ("levels/frontend") calibrated CAMPOS cameras (IDs 18..22)
     stock_campos = {
         PODIUMSTART = { eye = { -1138.3, -651.8, 1251.7 }, focus = { -1471.8, -795.3, 1595.5 } },
         PODIUM      = { eye = {  -938.9, -761.7, 1027.5 }, focus = { -1270.7, -903.0, 1373.8 } },
@@ -50,61 +50,54 @@ local PODIUM_CONFIG = {
         [3] = { x = -1465.6, y = -450.9, z = 1936.4, yaw_deg = 170.7, pitch_deg = 0.0, roll_deg = 0.0 },
     },
 
-    -- 3. Custom frontend car placement adjustments (auto-derived from PODIUMVIEW1..3 Focus in <folder>.txt)
-    custom_pedestal = {
-        focus_y_offset = 0, -- Added to PODIUMVIEW Focus.y (positive = lower, negative = higher)
-        yaw_offset_deg = 0, -- Added to auto camera-facing yaw
-        pitch_deg      = 0,
-        roll_deg       = 0,
-    },
-
-    -- 4. Native-gravity car drop (AI disabled via controller=0 + drive-torque fallback; vertical Y free)
+    -- 3. Native-gravity car drop (AI disabled via controller=0 + drive-torque fallback; vertical Y free)
     car_drop = {
         spawn_y_offset     = 0,     -- Extra Y offset added to stock_pedestals.y on spawn (negative = higher)
-        custom_drop_height = 220,   -- Height above custom frontend PODIUMVIEW Focus.y to start drop
         max_xz_drift       = 15,    -- Safety drift guard (units): only re-centers X/Z if car slides past this threshold (0 = always lock)
         lock_angles        = false, -- Keep false so landed car settles naturally on suspension with zero flicker
         settle_timeout_sec = 1.60,  -- Max wait before treating car as landed for two-step skip
     },
 
-    -- 5. 3D Cup Trophy (Object ID 48) in Stage 6.8 (1st place)
+    -- 4. 3D Cup Trophy (Object ID 48) in Stage 6.8 (1st place)
     trophy = {
         enabled          = true,  -- Set false to hide/disable the 3D Cup object completely
         variant_override = 3,   -- nil = auto cup tier (0=Bronze, 1=Silver, 2=Gold, 3=Platinum; custom=3); or force 0..3
-        offset_from_1st  = { x = 65, y = 0, z = -65 }, -- Fallback offset relative to 1st pedestal (used on custom frontends or if absolute_pos is nil)
-        absolute_pos     = { -1495.0, -291.6, 1769.8 }, -- Stock frontend Cup resting pos (nil = use offset_from_1st)
+        absolute_pos     = { -1495.0, -291.6, 1769.8 }, -- Stock frontend Cup resting pos
         start_y_offset   = -220,  -- Spawn offset along Y above final resting spot (negative = higher)
         drop_speed       = 250,   -- Smooth vertical descent speed (units/sec)
-        yaw_deg          = 270,     -- Fine-tune yaw offset in degrees added to auto-facing PODIUM camera yaw (e.g. -90/0/90/180)
+        yaw_deg          = 270,   -- Fine-tune yaw offset in degrees added to auto-facing PODIUM camera yaw (e.g. -90/0/90/180)
         pitch_deg        = 0,     -- Keep 0 so trophy stands upright on podium
         roll_deg         = 0,     -- Keep 0 so trophy stands upright on podium
     },
 
-    -- 6. Celebratory background VFX (Spark Generator ID 16 & Fireworks ID 19)
+    -- 5. Celebratory background VFX (Spark Generator ID 16 & Fireworks ID 19)
     vfx = {
-        enabled                          = true, -- Master toggle for podium 3D VFX
-        sparks_on_land                   = true, -- Wait for car to land on pedestal, then spawn sparks behind it
-        sparks_back_dist                 = 80,   -- Distance behind the car along its rear axis (-sin(yaw), -cos(yaw)); 0 = car center
-        sparks_offset                    = { x = 0, y = 0, z = 0 }, -- Optional extra world-space offset (+Y = lower)
-        sparks_angles_deg                = { yaw = 0, pitch = -90, roll = 0 }, -- -90 deg aims emitter straight UP (-Y in RVGL)
-        sparks_context_by_place          = {
+        enabled                 = true, -- Master toggle for podium 3D VFX
+        sparks_on_land          = true, -- Wait for car to land on pedestal, then spawn sparks behind it
+        sparks_back_dist        = 80,   -- Distance behind the car along its rear axis (-sin(yaw), -cos(yaw)); 0 = car center
+        sparks_offset           = { x = 0, y = 0, z = 0 }, -- Optional extra world-space offset (+Y = lower)
+        sparks_angles_deg       = { yaw = 0, pitch = -90, roll = 0 }, -- -90 deg aims emitter straight UP (-Y in RVGL)
+        sparks_context_by_place = {
             [1] = { 0, 240, 60, 200 }, -- 1st place: Type=0 (SPARK), Spd=240, Var=60, Freq=200
             [2] = { 0, 240, 60, 100 }, -- 2nd place: Type=0 (SPARK), Spd=240, Var=60, Freq=100
             [3] = { 0, 240, 60,  20 }, -- 3rd place: Type=0 (SPARK), Spd=240, Var=60, Freq=20
         },
-        sparks_context                   = nil,  -- Fallback context if sparks_context_by_place[place] is nil
-        -- Random sphere Fireworks (Object ID 19): active from 1st reveal number ("3rd") until last Stage 9 message appears
-        fireworks_enabled                = true,
-        fireworks_center                 = { -1729.0, -463.0, 1852.0 }, -- Stock frontend sphere center
-        fireworks_custom_offset_from_1st = { x = -96.7, y = 139.8, z = 112.2 }, -- Custom frontend fallback relative to 1st pedestal
-        fireworks_radius                 = 200.0, -- Sphere radius around center (tunable)
-        fireworks_min_interval           = 0.3,   -- Min seconds between random firework spawns
-        fireworks_max_interval           = 1.5,   -- Max seconds between random firework spawns
-        fireworks_pitch_deg              = -85,   -- Base launch pitch in degrees (-90 = straight up)
-        fireworks_pitch_var_deg          = 10,    -- Random pitch spread (+/- degrees)
+        sparks_context          = nil,  -- Fallback context if sparks_context_by_place[place] is nil
+        -- Random sphere Fireworks (Object ID 19):
+        -- 3D stock frontend: from 1st reveal number ("3rd") until last Stage 9 message appears
+        -- 2D custom frontend: from 2D podium cards screen until last Stage 9 message appears (centered in front of camera)
+        fireworks_enabled       = true,
+        fireworks_center        = { -1729.0, -463.0, 1852.0 }, -- Stock frontend sphere center
+        fireworks_radius        = 200.0, -- Sphere radius around center (tunable)
+        fireworks_2d_cam_dist   = 200.0, -- 2D custom frontend: sphere center distance in front of live camera
+        fireworks_2d_radius     = nil,   -- Optional separate radius for 2D mode (nil = use fireworks_radius)
+        fireworks_min_interval  = 0.3,   -- Min seconds between random firework spawns
+        fireworks_max_interval  = 1.5,   -- Max seconds between random firework spawns
+        fireworks_pitch_deg     = -85,   -- Base launch pitch in degrees (-90 = straight up)
+        fireworks_pitch_var_deg = 10,    -- Random pitch spread (+/- degrees)
     },
 
-    -- 7. Stage & animation timings (seconds)
+    -- 6. Stage & animation timings (seconds)
     timings = {
         init_settle_sec     = 0.05, -- Brief settle to capture default menu camera
         cam_glide_sec       = 1.60, -- Smooth camera glide duration between CAMPOS targets
@@ -2447,7 +2440,7 @@ local function finalize_tally()
 end
 
 -- ################################################################################################################################ --
--- MODULE 7: PODIUM CEREMONY (12-STAGE CINEMATIC FINALE + CAMPOS PARSER + 2D FALLBACK + -DEV CALIBRATION)
+-- MODULE 7: PODIUM CEREMONY (STOCK 3D FINALE + CUSTOM-FRONTEND 2D CARDS + -DEV CALIBRATION)
 -- See docs/PODIUM_SCENE.md for the complete specification.
 -- ################################################################################################################################ --
 
@@ -2518,14 +2511,6 @@ local DEV_PARTICLE_NAMES = {
     [20] = "PROBE_SMOKE",  [21] = "SPRINKLER",    [22] = "SPRINKLER_BIG",[23] = "DOLPHIN",
     [24] = "DOLPHIN_BIG",  [25] = "SPARK3",       [26] = "ROADDUST",     [27] = "GRASSDUST",
     [28] = "SOILDUST",     [29] = "GRAVELDUST",   [30] = "SANDDUST",
-}
-
-local CAMPOS_ID_TO_NAME = {
-    [18] = "PODIUMSTART",
-    [19] = "PODIUM",
-    [20] = "PODIUMVIEW1",
-    [21] = "PODIUMVIEW2",
-    [22] = "PODIUMVIEW3",
 }
 
 local function podium_text(cfg_key, locale_key, ...)
@@ -2601,83 +2586,6 @@ local function pose_to_eye_focus(x, y, z, yaw, pitch, dist)
     return { x, y, z }, { fx, fy, fz }
 end
 
-local function find_frontend_txt_path(folder)
-    if not folder or folder == "" then return nil end
-    local direct = "levels/" .. folder .. "/" .. folder .. ".txt"
-    if ml.file_exists(direct) then return direct end
-    local files = ml.list_files("levels/" .. folder)
-    if not files then return nil end
-    local target = string.lower(folder) .. ".txt"
-    for _, fname in ipairs(files) do
-        if string.lower(fname) == target then
-            return "levels/" .. folder .. "/" .. fname
-        end
-    end
-    return nil
-end
-
-local function parse_frontend_campos(folder)
-    local path = find_frontend_txt_path(folder)
-    if not path then return {}, nil end
-    local content = ml.read_file(path)
-    if not content then return {}, path end
-
-    local parsed = {}
-    local in_campos = false
-    local cur = nil
-    local float_pat = "([-+]?%d*%.?%d+)"
-
-    for raw_line in content:gmatch("[^\r\n]+") do
-        local line = trim(raw_line:gsub(";.*$", ""))
-        if line ~= "" then
-            if not in_campos then
-                if line:upper():match("^CAMPOS%s*{") or line:upper() == "CAMPOS" then
-                    in_campos = true
-                    cur = {}
-                end
-            else
-                if line:find("}") then
-                    if cur and cur.eye and cur.focus then
-                        local cname = nil
-                        if cur.name then
-                            local up = string.upper(cur.name)
-                            if up == "PODIUMSTART" or up == "PODIUM" or up == "PODIUMVIEW1" or up == "PODIUMVIEW2" or up == "PODIUMVIEW3" then
-                                cname = up
-                            end
-                        end
-                        if not cname and cur.id then
-                            cname = CAMPOS_ID_TO_NAME[cur.id]
-                        end
-                        if cname then
-                            parsed[cname] = { eye = cur.eye, focus = cur.focus }
-                        end
-                    end
-                    in_campos = false
-                    cur = nil
-                else
-                    local id_str = line:match("^[Ii][Dd]%s+(%d+)")
-                    if id_str then
-                        cur.id = tonumber(id_str)
-                    end
-                    local qname = line:match('^[Nn][Aa][Mm][Ee]%s+"([^"]+)"') or line:match("^[Nn][Aa][Mm][Ee]%s+(%S+)")
-                    if qname then
-                        cur.name = qname
-                    end
-                    local ex, ey, ez = line:match("^[Ee][Yy][Ee]%s+" .. float_pat .. "%s+" .. float_pat .. "%s+" .. float_pat)
-                    if ex and ey and ez then
-                        cur.eye = { tonumber(ex), tonumber(ey), tonumber(ez) }
-                    end
-                    local fx, fy, fz = line:match("^[Ff][Oo][Cc][Uu][Ss]%s+" .. float_pat .. "%s+" .. float_pat .. "%s+" .. float_pat)
-                    if fx and fy and fz then
-                        cur.focus = { tonumber(fx), tonumber(fy), tonumber(fz) }
-                    end
-                end
-            end
-        end
-    end
-    return parsed, path
-end
-
 local function resolve_cup_trophy_variant()
     if PODIUM_CONFIG.trophy.variant_override ~= nil then
         return clamp(math.floor(PODIUM_CONFIG.trophy.variant_override), 0, 3)
@@ -2691,86 +2599,40 @@ local function resolve_cup_trophy_variant()
     return 3 -- Custom cups default to Platinum
 end
 
-local function resolve_podium_scene(folder, racer_count)
-    local is_stock = (string.lower(folder or "") == "frontend")
-    local parsed, txt_path = parse_frontend_campos(folder)
-    local campos = {}
-    local names = { "PODIUMSTART", "PODIUM", "PODIUMVIEW1", "PODIUMVIEW2", "PODIUMVIEW3" }
-
-    for _, cname in ipairs(names) do
-        if parsed[cname] then
-            campos[cname] = { eye = copy_vec3(parsed[cname].eye), focus = copy_vec3(parsed[cname].focus) }
-        elseif is_stock and PODIUM_CONFIG.stock_campos[cname] then
-            campos[cname] = {
-                eye   = copy_vec3(PODIUM_CONFIG.stock_campos[cname].eye),
-                focus = copy_vec3(PODIUM_CONFIG.stock_campos[cname].focus),
-            }
-        end
-    end
-
-    -- Verify required cameras exist for active racer count
-    local needed = { "PODIUMSTART", "PODIUM", "PODIUMVIEW1" }
-    if racer_count >= 2 then needed[#needed + 1] = "PODIUMVIEW2" end
-    if racer_count >= 3 then needed[#needed + 1] = "PODIUMVIEW3" end
-    local has_all_cam = true
-    for _, cname in ipairs(needed) do
-        if not campos[cname] then
-            has_all_cam = false
-            break
-        end
-    end
-
+-- Two-mode podium resolution:
+--   1) Default stock frontend ("levels/frontend", >= 3 frontend cars) -> Full 3D animated ceremony
+--   2) Any other (custom) frontend                                     -> 2D Gold/Silver/Bronze podium cards
+local function resolve_podium_scene(folder)
+    local is_stock  = (string.lower(folder or "") == "frontend")
     local car_count = ml.get_car_count() or 0
-    if not has_all_cam or car_count < 3 then
-        log_info(string.format("Podium 2D fallback active: level='%s' txt='%s' has_all_cam=%s car_count=%d",
-            tostring(folder), tostring(txt_path or "none"), tostring(has_all_cam), car_count))
-        return false, campos, {}
+    if not is_stock or car_count < 3 then
+        log_info(string.format("Podium 2D cards active: level='%s' stock=%s car_count=%d",
+            tostring(folder), tostring(is_stock), car_count))
+        return false, {}, {}
     end
 
-    -- Resolve 1st/2nd/3rd pedestal positions & orientations
+    local campos = {}
+    for _, cname in ipairs({ "PODIUMSTART", "PODIUM", "PODIUMVIEW1", "PODIUMVIEW2", "PODIUMVIEW3" }) do
+        local sc = PODIUM_CONFIG.stock_campos[cname]
+        if sc then
+            campos[cname] = { eye = copy_vec3(sc.eye), focus = copy_vec3(sc.focus) }
+        end
+    end
+
     local pedestals = {}
     for place = 1, 3 do
-        if is_stock and not parsed["PODIUMVIEW" .. tostring(place)] then
-            local sp = PODIUM_CONFIG.stock_pedestals[place]
-            pedestals[place] = {
-                x     = sp.x,
-                y     = sp.y,
-                z     = sp.z,
-                yaw   = math.rad(sp.yaw_deg or 0),
-                pitch = math.rad(sp.pitch_deg or 0),
-                roll  = math.rad(sp.roll_deg or 0),
-            }
-        else
-            local cv = campos["PODIUMVIEW" .. tostring(place)]
-            if cv then
-                local cp = PODIUM_CONFIG.custom_pedestal
-                local dx = cv.eye[1] - cv.focus[1]
-                local dz = cv.eye[3] - cv.focus[3]
-                local face_yaw = safe_atan2(dx, dz) + math.rad(cp.yaw_offset_deg or 0)
-                pedestals[place] = {
-                    x     = cv.focus[1],
-                    y     = cv.focus[2] + (cp.focus_y_offset or 0),
-                    z     = cv.focus[3],
-                    yaw   = face_yaw,
-                    pitch = math.rad(cp.pitch_deg or 0),
-                    roll  = math.rad(cp.roll_deg or 0),
-                }
-            else
-                local sp = PODIUM_CONFIG.stock_pedestals[place]
-                pedestals[place] = {
-                    x     = sp.x,
-                    y     = sp.y,
-                    z     = sp.z,
-                    yaw   = math.rad(sp.yaw_deg or 0),
-                    pitch = math.rad(sp.pitch_deg or 0),
-                    roll  = math.rad(sp.roll_deg or 0),
-                }
-            end
-        end
+        local sp = PODIUM_CONFIG.stock_pedestals[place]
+        pedestals[place] = {
+            x     = sp.x,
+            y     = sp.y,
+            z     = sp.z,
+            yaw   = math.rad(sp.yaw_deg or 0),
+            pitch = math.rad(sp.pitch_deg or 0),
+            roll  = math.rad(sp.roll_deg or 0),
+        }
     end
 
-    log_info(string.format("Podium 3D active: level='%s' stock=%s txt='%s'",
-        tostring(folder), tostring(is_stock), tostring(txt_path or "none")))
+    log_info(string.format("Podium 3D active: level='%s' (default stock frontend)", tostring(folder)))
     return true, campos, pedestals
 end
 
@@ -2812,14 +2674,8 @@ local function podium_snap_cam(target_name)
     App.podium_cam = eye_focus_to_pose(rt.cur_eye, rt.cur_focus)
 end
 
-local function podium_get_car_spawn_pos(rt, ped)
-    local start_y
-    if rt.is_stock then
-        start_y = ped.y + (PODIUM_CONFIG.car_drop.spawn_y_offset or 0)
-    else
-        start_y = ped.y - (PODIUM_CONFIG.car_drop.custom_drop_height or 220)
-    end
-    return ped.x, start_y, ped.z
+local function podium_get_car_spawn_pos(ped)
+    return ped.x, ped.y + (PODIUM_CONFIG.car_drop.spawn_y_offset or 0), ped.z
 end
 
 local function podium_spawn_sparks(place, base_x, base_y, base_z, car_yaw)
@@ -2898,22 +2754,30 @@ end
 local function podium_spawn_one_firework()
     local rt = Podium.rt
     local vcfg = PODIUM_CONFIG.vfx
-    if not rt or not rt.is_3d or not vcfg.enabled or not vcfg.fireworks_enabled then return end
+    if not rt or not vcfg.enabled or not vcfg.fireworks_enabled then return end
 
-    local cx, cy, cz
-    if rt.is_stock and vcfg.fireworks_center then
-        cx, cy, cz = vcfg.fireworks_center[1], vcfg.fireworks_center[2], vcfg.fireworks_center[3]
+    local cx, cy, cz, radius
+    if rt.is_3d then
+        local fc = vcfg.fireworks_center
+        if not fc then return end
+        cx, cy, cz = fc[1], fc[2], fc[3]
+        radius = math.max(0, vcfg.fireworks_radius or 200.0)
     else
-        local ped1 = rt.pedestals and rt.pedestals[1]
-        if not ped1 then return end
-        local off = vcfg.fireworks_custom_offset_from_1st or { x = -96.7, y = 139.8, z = 112.2 }
-        cx = ped1.x + (off.x or 0)
-        cy = ped1.y + (off.y or 0)
-        cz = ped1.z + (off.z or 0)
+        local cam_x, cam_y, cam_z = ml.get_camera_pos()
+        local cam_yaw, cam_pitch  = ml.get_camera_angles()
+        if not cam_x or not cam_yaw then
+            local mr = rt.menu_raw
+            if not mr or not mr.x then return end
+            cam_x, cam_y, cam_z = mr.x, mr.y, mr.z
+            cam_yaw, cam_pitch  = mr.yaw or 0, mr.pitch or 0
+        end
+        local dist = vcfg.fireworks_2d_cam_dist or 200.0
+        local _, center = pose_to_eye_focus(cam_x, cam_y, cam_z, cam_yaw, cam_pitch or 0, dist)
+        cx, cy, cz = center[1], center[2], center[3]
+        radius = math.max(0, vcfg.fireworks_2d_radius or vcfg.fireworks_radius or 200.0)
     end
 
     -- Uniform random point inside a 3D sphere of radius R
-    local radius = math.max(0, vcfg.fireworks_radius or 200.0)
     local u = math.random()
     local v = math.random()
     local theta = u * 2.0 * math.pi
@@ -2935,7 +2799,7 @@ end
 local function podium_start_fireworks()
     local rt = Podium.rt
     local vcfg = PODIUM_CONFIG.vfx
-    if not rt or not rt.is_3d or rt.fireworks_active then return end
+    if not rt or rt.fireworks_active then return end
     if not vcfg.enabled or not vcfg.fireworks_enabled then return end
     rt.fireworks_active = true
     podium_spawn_one_firework()
@@ -2944,7 +2808,7 @@ end
 
 local function podium_update_fireworks(dt)
     local rt = Podium.rt
-    if not rt or not rt.is_3d or not rt.fireworks_active then return end
+    if not rt or not rt.fireworks_active then return end
     rt.fireworks_timer = (rt.fireworks_timer or 0) - dt
     if rt.fireworks_timer <= 0 then
         podium_spawn_one_firework()
@@ -2962,7 +2826,7 @@ local function podium_spawn_pedestal_vfx(place)
 
     local vcfg = PODIUM_CONFIG.vfx
     if vcfg.sparks_on_land == false then
-        local sx, sy, sz = podium_get_car_spawn_pos(rt, ped)
+        local sx, sy, sz = podium_get_car_spawn_pos(ped)
         podium_spawn_sparks(place, sx, sy, sz, ped.yaw)
     end
 end
@@ -3012,7 +2876,7 @@ local function podium_reveal_car(place, snap_landed)
         ml.refresh_car(cid)
         ml.set_car_body_rendering_offset(cid, 0, 0, 0)
         local ai_disabled = podium_disable_wincar_ai(cid)
-        local spawn_x, start_y, spawn_z = podium_get_car_spawn_pos(rt, ped)
+        local spawn_x, start_y, spawn_z = podium_get_car_spawn_pos(ped)
         state = {
             cid          = cid,
             ai_disabled  = ai_disabled,
@@ -3043,13 +2907,10 @@ local function podium_spawn_trophy(snap_final)
 
     local cfg = PODIUM_CONFIG.trophy
     local end_x, end_y, end_z
-    if cfg.absolute_pos and rt.is_stock then
+    if cfg.absolute_pos then
         end_x, end_y, end_z = cfg.absolute_pos[1], cfg.absolute_pos[2], cfg.absolute_pos[3]
     else
-        local off = cfg.offset_from_1st or { x = 65, y = 0, z = -65 }
-        end_x = ped1.x + (off.x or 0)
-        end_y = ped1.y + (off.y or 0)
-        end_z = ped1.z + (off.z or 0)
+        end_x, end_y, end_z = ped1.x + 65, ped1.y, ped1.z - 65
     end
 
     -- Aim trophy horizontally toward the PODIUM camera eye (with cfg.yaw_deg as optional fine-tune offset)
@@ -3104,6 +2965,8 @@ local function podium_enter_phase(phase)
         podium_start_cam_glide("PODIUMSTART", PODIUM_CONFIG.timings.cam_glide_sec)
     elseif phase == "CUP_FINISHED" then
         if rt.is_3d then podium_snap_cam("PODIUMSTART") end
+    elseif phase == "FALLBACK_2D_CARDS" then
+        podium_start_fireworks()
     elseif phase == "REVEAL_3RD" then
         rt.reveal_place = 3
         rt.reveal_sub   = "CAM_GLIDE"
@@ -3270,7 +3133,7 @@ function Podium.begin(is_mock)
     end
 
     local folder = ml.get_current_level_folder() or ""
-    local is_3d, campos, pedestals = resolve_podium_scene(folder, #App.podium_sorted)
+    local is_3d, campos, pedestals = resolve_podium_scene(folder)
     App.podium_is_3d = is_3d
 
     local msg_info = podium_prepare_final_messages(App.podium_sorted)
@@ -3326,13 +3189,12 @@ function Podium.begin(is_mock)
         wincars              = wincars,
         spawned_objects      = {},
         initial_object_count = init_obj_count,
-        menu_cam             = menu_raw,
+        menu_cam             = is_3d and menu_raw or nil,
         prev_screensaver     = prev_ss,
     }
 
     Podium.rt = {
         is_3d                = is_3d,
-        is_stock             = (string.lower(folder or "") == "frontend"),
         is_mock              = (is_mock == true),
         initial_object_count = init_obj_count,
         campos               = campos,
