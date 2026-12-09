@@ -53,7 +53,7 @@ local PODIUM_CONFIG = {
     -- 3. Native-gravity car drop (AI disabled via controller=0 + drive-torque fallback; vertical Y free)
     car_drop = {
         spawn_y_offset     = 0,     -- Extra Y offset added to stock_pedestals.y on spawn (negative = higher)
-        max_xz_drift       = 15,    -- Safety drift guard (units): only re-centers X/Z if car slides past this threshold (0 = always lock)
+        max_xz_drift       = 20,    -- Safety drift guard (units): only re-centers X/Z if car slides past this threshold (0 = always lock)
         lock_angles        = false, -- Keep false so landed car settles naturally on suspension with zero flicker
         settle_timeout_sec = 1.60,  -- Max wait before treating car as landed for two-step skip
     },
@@ -3064,13 +3064,9 @@ local function podium_enter_phase(phase)
     elseif phase == "FINAL_MESSAGES" then
         if rt.is_3d then podium_snap_cam("PODIUM") end
         rt.msg_step = 1
-        if not rt.winner_is_human then
-            -- Option 2: both rows show immediately -> hold
-            rt.msg_step  = rt.msg_max_step
-            rt.phase     = "MESSAGES_HOLD"
-            rt.phase_timer = 0
-        elseif rt.msg_max_step <= 1 then
-            rt.phase     = "MESSAGES_HOLD"
+        if (rt.msg_max_step or 1) <= 1 then
+            rt.msg_step    = rt.msg_max_step or 1
+            rt.phase       = "MESSAGES_HOLD"
             rt.phase_timer = 0
         end
     elseif phase == "MESSAGES_HOLD" then
@@ -3107,43 +3103,46 @@ local function podium_prepare_final_messages(sorted)
     local winner_is_human = (winner ~= nil and winner.is_human == true)
 
     local all_humans     = {}
-    local podium_humans  = {} -- other humans in 2nd or 3rd
-    local rest_humans    = {} -- other humans in 4th+
+    local podium_humans  = {} -- human player(s) finishing 2nd or 3rd (even if CPU won 1st)
+    local rest_humans    = {} -- human player(s) finishing 4th+
 
     for rank, entry in ipairs(sorted) do
         if entry.is_human then
             local fname = format_podium_racer_name(entry, human_count)
             all_humans[#all_humans + 1] = fname
-            if winner_is_human and rank > 1 then
-                if rank == 2 or rank == 3 then
-                    local ord = (rank == 2) and Locale.t("place_2nd") or Locale.t("place_3rd")
-                    podium_humans[#podium_humans + 1] = string.format("%s (%s)", fname, ord)
-                else
-                    rest_humans[#rest_humans + 1] = fname
-                end
+            if rank == 2 or rank == 3 then
+                local ord = (rank == 2) and Locale.t("place_2nd") or Locale.t("place_3rd")
+                podium_humans[#podium_humans + 1] = string.format("%s (%s)", fname, ord)
+            elseif rank > 3 then
+                rest_humans[#rest_humans + 1] = fname
             end
         end
     end
 
+    local any_human_on_podium = winner_is_human or (#podium_humans > 0)
+    local all_humans_str      = table.concat(all_humans, ", ")
+
     local msg_blocks = {}
-    if winner_is_human then
+    if any_human_on_podium then
         -- Block 1 (above center): "Congratulations!"
         msg_blocks[#msg_blocks + 1] = {
             kind  = "congrats",
             line1 = podium_text("congrats", "podium_congrats"),
             col1  = { 255, 220, 65 },
         }
-        -- Block 2 (center): Winner name on line 1, message centered on line 2
-        local w_msg = podium_text("winner_line", "podium_winner_line")
-        if w_msg:find("%%s") then w_msg = string.format(w_msg, "") end
-        msg_blocks[#msg_blocks + 1] = {
-            kind  = "winner",
-            line1 = winner and format_podium_racer_name(winner, human_count) or "",
-            line2 = w_msg,
-            col1  = { 255, 255, 255 },
-            col2  = { 255, 255, 255 },
-        }
-        -- Block 3 (optional, below center): 2nd/3rd-place human player(s) as their own timed step
+        -- Winner block (if a human won 1st)
+        if winner_is_human then
+            local w_msg = podium_text("winner_line", "podium_winner_line")
+            if w_msg:find("%%s") then w_msg = string.format(w_msg, "") end
+            msg_blocks[#msg_blocks + 1] = {
+                kind  = "winner",
+                line1 = winner and format_podium_racer_name(winner, human_count) or "",
+                line2 = w_msg,
+                col1  = { 255, 255, 255 },
+                col2  = { 255, 255, 255 },
+            }
+        end
+        -- 2nd/3rd-place human player(s) block (shown whenever any human finishes 2nd or 3rd)
         if #podium_humans > 0 then
             local p_msg = podium_text("podium_humans", "podium_other_med")
             if p_msg:find("%%s") then p_msg = string.format(p_msg, "") end
@@ -3155,7 +3154,7 @@ local function podium_prepare_final_messages(sorted)
                 col2  = { 215, 235, 255 },
             }
         end
-        -- Block 4 (optional, below Block 3): 4th+ off-podium human player(s) as their own timed step
+        -- 4th+ off-podium human player(s) block (shown when at least one human is on podium and others are 4th+)
         if #rest_humans > 0 then
             local r_msg = podium_text("better_luck_sub", "podium_better_sub")
             if r_msg:find("%%s") then r_msg = string.format(r_msg, "") end
@@ -3167,19 +3166,37 @@ local function podium_prepare_final_messages(sorted)
                 col2  = { 235, 210, 175 },
             }
         end
+    else
+        -- No human reached the podium (all human player(s) finished 4th+)
+        -- 1 player only -> podium_better_sub; 2+ players -> podium_better_all
+        local lose_msg
+        if human_count <= 1 then
+            lose_msg = podium_text("better_luck_sub", "podium_better_sub")
+        else
+            lose_msg = podium_text("better_luck_all", "podium_better_all")
+        end
+        if lose_msg:find("%%s") then lose_msg = string.format(lose_msg, "") end
+        msg_blocks[1] = {
+            kind  = (human_count <= 1) and "lose_solo" or "lose_all",
+            line1 = all_humans_str,
+            line2 = lose_msg,
+            col1  = { 255, 255, 255 },
+            col2  = { 255, 210, 120 },
+        }
     end
 
-    local msg_max_step = winner_is_human and math.max(1, #msg_blocks) or 1
+    local msg_max_step = math.max(1, #msg_blocks)
 
     return {
-        human_count     = human_count,
-        winner_is_human = winner_is_human,
-        winner_name     = winner and format_podium_racer_name(winner, human_count) or "",
-        all_humans_str  = table.concat(all_humans, ", "),
-        podium_str      = (#podium_humans > 0) and table.concat(podium_humans, ", ") or nil,
-        rest_str        = (#rest_humans > 0) and table.concat(rest_humans, ", ") or nil,
-        msg_blocks      = msg_blocks,
-        msg_max_step    = msg_max_step,
+        human_count         = human_count,
+        winner_is_human     = winner_is_human,
+        any_human_on_podium = any_human_on_podium,
+        winner_name         = winner and format_podium_racer_name(winner, human_count) or "",
+        all_humans_str      = all_humans_str,
+        podium_str          = (#podium_humans > 0) and table.concat(podium_humans, ", ") or nil,
+        rest_str            = (#rest_humans > 0) and table.concat(rest_humans, ", ") or nil,
+        msg_blocks          = msg_blocks,
+        msg_max_step        = msg_max_step,
     }
 end
 
@@ -3304,9 +3321,10 @@ function Podium.begin(is_mock)
         fireworks_active     = false,
         fireworks_timer      = 0,
         trophy          = nil,
-        human_count     = msg_info.human_count,
-        winner_is_human = msg_info.winner_is_human,
-        winner_name     = msg_info.winner_name,
+        human_count         = msg_info.human_count,
+        winner_is_human     = msg_info.winner_is_human,
+        any_human_on_podium = msg_info.any_human_on_podium,
+        winner_name         = msg_info.winner_name,
         all_humans_str  = msg_info.all_humans_str,
         podium_str      = msg_info.podium_str,
         rest_str        = msg_info.rest_str,
@@ -6250,14 +6268,14 @@ function UI.draw_podium_overlay(dt)
             end
         end
 
-        if rt.winner_is_human then
-            local blocks = rt.msg_blocks or {}
+        local blocks = rt.msg_blocks or {}
+        if rt.any_human_on_podium then
             local measured = {}
             for i, blk in ipairs(blocks) do
                 local bsc
                 if blk.kind == "congrats" then
                     bsc = mcfg.congrats_scale or 1.72
-                elseif blk.kind == "winner" then
+                elseif blk.kind == "winner" or (i == 2 and blk.kind == "podium_humans") then
                     bsc = mcfg.winner_scale or 1.42
                 else
                     bsc = mcfg.others_scale or 1.18
@@ -6265,7 +6283,8 @@ function UI.draw_podium_overlay(dt)
                 measured[i] = measure_msg_block(blk.line1, bsc, blk.line2, bsc)
             end
 
-            -- Anchor Block 2 (Winner) vertically centered at mid_y; Block 1 sits above it, Blocks 3 & 4 stack cleanly below
+            -- Anchor Block 2 (1st Winner, or 2nd/3rd Podium Human(s) if CPU won 1st) centered at mid_y;
+            -- Block 1 ("Congratulations!") sits above it, remaining blocks stack cleanly below
             local m2 = measured[2]
             local y2_top = m2 and math.floor(mid_y - m2.box_h / 2) or mid_y
 
@@ -6275,12 +6294,12 @@ function UI.draw_podium_overlay(dt)
                 draw_msg_block(y1_top, measured[1], blocks[1].line1, blocks[1].col1, nil, nil)
             end
 
-            -- Block 2 (center): Winner name + "You are the winner!"
+            -- Block 2 (center): Winner or Podium Human(s)
             if rt.msg_step >= 2 and blocks[2] and m2 then
                 draw_msg_block(y2_top, m2, blocks[2].line1, blocks[2].col1, blocks[2].line2, blocks[2].col2)
             end
 
-            -- Blocks 3 & 4 (stacked below center, each appearing as its own sequential timed step)
+            -- Subsequent blocks (stacked below center, each appearing as its own sequential timed step)
             local next_y = y2_top + (m2 and m2.box_h or 0) + block_gap
             for i = 3, #blocks do
                 if rt.msg_step >= i and measured[i] then
@@ -6291,12 +6310,15 @@ function UI.draw_podium_overlay(dt)
                 end
             end
         else
-            -- Option 2: CPU won 1st -> Unified 2-line centered block (Line 1: all human names, Line 2: "Better luck next time!")
-            local row1 = rt.all_humans_str or ""
-            local row2 = podium_text("better_luck_all", "podium_better_all")
+            -- All human player(s) finished 4th+ (below podium) -> Single centered 2-line block
+            local blk = blocks[1]
+            local row1 = (blk and blk.line1) or rt.all_humans_str or ""
+            local row2 = (blk and blk.line2) or podium_text("better_luck_all", "podium_better_all")
+            local col1 = (blk and blk.col1) or { 255, 255, 255 }
+            local col2 = (blk and blk.col2) or { 255, 210, 120 }
             local m = measure_msg_block(row1, mcfg.lose_names_scale or 1.35, row2, mcfg.lose_msg_scale or 1.45)
             local top_y = math.floor(mid_y - m.box_h / 2)
-            draw_msg_block(top_y, m, row1, { 255, 255, 255 }, row2, { 255, 210, 120 })
+            draw_msg_block(top_y, m, row1, col1, row2, col2)
         end
         draw_podium_skip_hint(sw, sh)
         return
