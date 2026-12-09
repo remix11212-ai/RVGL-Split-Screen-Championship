@@ -89,7 +89,7 @@ local PODIUM_CONFIG = {
         fireworks_enabled       = true,
         fireworks_center        = { -1729.0, -463.0, 1852.0 }, -- Stock frontend sphere center
         fireworks_radius        = 200.0, -- Sphere radius around center (tunable)
-        fireworks_2d_cam_dist   = 200.0, -- 2D custom frontend: sphere center distance in front of live camera
+        fireworks_2d_cam_dist   = 380.0, -- 2D custom frontend: sphere center distance in front of live camera
         fireworks_2d_radius     = nil,   -- Optional separate radius for 2D mode (nil = use fireworks_radius)
         fireworks_min_interval  = 0.3,   -- Min seconds between random firework spawns
         fireworks_max_interval  = 1.5,   -- Max seconds between random firework spawns
@@ -579,6 +579,7 @@ local STRINGS = {
         col_add            = "+PTS",
         col_wins           = "W",
         col_best           = "BEST",
+        col_total          = "TOTAL",
         prompt_award       = "Press ENTER / FIRE to award points",
         prompt_tallying    = "Awarding points... (Press ENTER / FIRE to finish)",
         prompt_next_track  = "Press ENTER / FIRE for Next Track: %s",
@@ -586,7 +587,12 @@ local STRINGS = {
         loading_next_track = "NEXT TRACK: %s",
         loading_podium     = "PREPARING FINAL PODIUM...",
         podium_title       = "CHAMPIONSHIP COMPLETE!",
-        podium_standings   = "FINAL CHAMPIONSHIP STANDINGS",
+        podium_standings           = "FINAL CHAMPIONSHIP STANDINGS",
+        podium_race_summary        = "ALL RACES SUMMARY",
+        podium_standings_next_hint = "Press ENTER / FIRE for All Races Summary  |  ESC: Main Menu",
+        summary_skip_cell          = "SKIP",
+        summary_scroll_rows        = "UP/DOWN: Cars (%d-%d / %d)",
+        summary_scroll_cols        = "LEFT/RIGHT: Tracks (%d-%d / %d)",
         podium_champion    = "CHAMPION: %s",
         podium_cup_done    = "%s Cup finished!",
         podium_place_3rd   = "3rd place",
@@ -673,6 +679,7 @@ local STRINGS = {
         col_add            = "+PKT",
         col_wins           = "W",
         col_best           = "NAJL.",
+        col_total          = "SUMA",
         prompt_award       = "Nacisnij ENTER / FIRE aby przyznac punkty",
         prompt_tallying    = "Naliczanie punktow... (ENTER / FIRE aby pominac)",
         prompt_next_track  = "Nacisnij ENTER / FIRE - Nastepny tor: %s",
@@ -680,7 +687,12 @@ local STRINGS = {
         loading_next_track = "NASTEPNY TOR: %s",
         loading_podium     = "PRZYGOTOWYWANIE PODIUM...",
         podium_title       = "MISTRZOSTWA ZAKONCZONE!",
-        podium_standings   = "KONCOWA KLASYFIKACJA MISTRZOSTW",
+        podium_standings           = "KONCOWA KLASYFIKACJA MISTRZOSTW",
+        podium_race_summary        = "PODSUMOWANIE WSZYSTKICH WYSCIGOW",
+        podium_standings_next_hint = "ENTER / FIRE: Podsumowanie wyscigow  |  ESC: Menu glowne",
+        summary_skip_cell          = "POMIN.",
+        summary_scroll_rows        = "GORA/DOL: Auta (%d-%d / %d)",
+        summary_scroll_cols        = "LEWO/PRAWO: Tory (%d-%d / %d)",
         podium_champion    = "MISTRZ: %s",
         podium_cup_done    = "Puchar %s zakonczony!",
         podium_place_3rd   = "3. miejsce",
@@ -1160,6 +1172,7 @@ local App = {
     active_points       = {},   -- [rank] = points
     point_scheme_name   = "",
     roster              = {},   -- [1..total_cars] = { slot, car_id, is_human, player_id, name, model_id, skin_id, points, wins, best_place, last_place }
+    stage_results       = {},   -- 2D table: [stage_idx][slot] = { place = rank|nil, points = number, skipped = boolean }
 
     -- Per-race live tracking
     race_laps           = 3,
@@ -1187,13 +1200,17 @@ local App = {
     fade_source             = nil, -- "prestart" | "resume" | "standings"
 
     -- Podium animation state
-    podium_is_3d            = false,
-    podium_sorted           = {},
-    podium_cids             = {},   -- { [1]=cid1st, [2]=cid2nd, [3]=cid3rd }
-    podium_yaw              = 0,
-    podium_cam              = nil,  -- { x, y, z, yaw, pitch, roll }
-    podium_scroll_row       = 0,    -- 0-based top visible 2-col row for >16-car scrollable podium
-    podium_scroll_visual    = 0,    -- smoothed pixel offset
+    podium_is_3d                    = false,
+    podium_sorted                   = {},
+    podium_cids                     = {},   -- { [1]=cid1st, [2]=cid2nd, [3]=cid3rd }
+    podium_yaw                      = 0,
+    podium_cam                      = nil,  -- { x, y, z, yaw, pitch, roll }
+    podium_scroll_row               = 0,    -- 0-based top visible row for scrollable Stage 11 standings
+    podium_scroll_visual            = 0,    -- smoothed pixel offset (Stage 11)
+    podium_summary_scroll_row       = 0,    -- 0-based top visible row for Stage 12 race-by-race summary
+    podium_summary_scroll_row_vis   = 0,    -- smoothed vertical pixel offset (Stage 12)
+    podium_summary_scroll_col       = 0,    -- 0-based leftmost visible track column for Stage 12 summary
+    podium_summary_scroll_col_vis   = 0,    -- smoothed horizontal pixel offset (Stage 12)
 
     -- Pending resume save cache
     pending_save        = nil,
@@ -1969,6 +1986,28 @@ function Persistence.save()
             r.points, r.wins, r.best_place, r.last_place)
     end
 
+    if App.stage_results then
+        for st_idx = 1, #App.stages do
+            local st_map = App.stage_results[st_idx]
+            if st_map then
+                local parts = {}
+                local any_skipped = false
+                for _, r in ipairs(App.roster) do
+                    local rec = st_map[r.slot]
+                    if rec then
+                        if rec.skipped then any_skipped = true end
+                        parts[#parts + 1] = string.format("%d:%d:%d",
+                            r.slot, rec.place or 0, rec.points or 0)
+                    end
+                end
+                if #parts > 0 then
+                    lines[#lines + 1] = string.format("stage_history=%d|%s|%s",
+                        st_idx, tostring(any_skipped), table.concat(parts, ","))
+                end
+            end
+        end
+    end
+
     local ok = ml.write_file(get_save_rel_under_mods(), table.concat(lines, "\n"), false)
     if ok then
         log_info("Saved championship progress (Stage " .. tostring(App.stage_index) .. "/" .. tostring(#App.stages) .. ")")
@@ -1995,6 +2034,7 @@ function Persistence.load()
     local kv = {}
     local stages = {}
     local roster = {}
+    local stage_results = {}
 
     for line in content:gmatch("[^\n]+") do
         local k, v = line:match("^([^=]+)=(.*)$")
@@ -2028,6 +2068,26 @@ function Persistence.load()
                     last_place = tonumber(p[11]) or 99,
                 }
             end
+        elseif k == "stage_history" then
+            local p = split_str(v, "|")
+            local st_idx = tonumber(p[1])
+            local is_skipped = (p[2] == "true")
+            if st_idx and st_idx >= 1 and p[3] then
+                stage_results[st_idx] = stage_results[st_idx] or {}
+                for token in tostring(p[3]):gmatch("[^,]+") do
+                    local s_str, pl_str, pt_str = token:match("^(%d+):(%d+):(%-?%d+)$")
+                    local slot = tonumber(s_str)
+                    local pl   = tonumber(pl_str)
+                    local pts  = tonumber(pt_str) or 0
+                    if slot then
+                        stage_results[st_idx][slot] = {
+                            place   = (pl and pl > 0 and not is_skipped) and pl or nil,
+                            points  = pts,
+                            skipped = is_skipped,
+                        }
+                    end
+                end
+            end
         elseif k then
             kv[k] = v
         end
@@ -2058,6 +2118,7 @@ function Persistence.load()
         allow_custom      = (kv.allow_custom == "true"),
         stages            = stages,
         roster            = roster,
+        stage_results     = stage_results,
     }
 end
 
@@ -2076,6 +2137,7 @@ function Persistence.apply_loaded_save(saved)
     App.opt_allow_custom  = saved.allow_custom
     App.stages            = saved.stages
     App.roster            = saved.roster
+    App.stage_results     = saved.stage_results or {}
     App.human_players     = {}
     for _, r in ipairs(App.roster) do
         if r.is_human then
@@ -2385,6 +2447,14 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
     App.input_unlock_time = ml.time_now() + DEBOUNCE_SECONDS
 
     if was_skipped then
+        -- Record skipped stage in 2D race history (+0 points to all)
+        App.stage_results = App.stage_results or {}
+        local st_rec = {}
+        for _, entry in ipairs(App.roster) do
+            st_rec[entry.slot] = { place = nil, points = 0, skipped = true }
+        end
+        App.stage_results[App.stage_index] = st_rec
+
         -- Commit immediately (+0 points to all) and jump directly to POST_RACE_FINAL
         App.stage_index = App.stage_index + 1
         if App.stage_index <= #App.stages then
@@ -2414,10 +2484,17 @@ local function sort_standings_rows_live()
 end
 
 local function finalize_tally()
+    App.stage_results = App.stage_results or {}
+    local st_rec = {}
     for _, row in ipairs(App.standings_rows) do
         row.display_points = row.base_points + row.awarded_points
         row.pending_points = 0
         row.entry.points   = row.display_points
+        st_rec[row.entry.slot] = {
+            place   = row.race_rank,
+            points  = row.awarded_points or 0,
+            skipped = false,
+        }
         if row.race_rank then
             row.entry.last_place = row.race_rank
             if row.race_rank < row.entry.best_place then
@@ -2428,6 +2505,7 @@ local function finalize_tally()
             end
         end
     end
+    App.stage_results[App.stage_index] = st_rec
     sort_standings_rows_live()
     App.stage_index = App.stage_index + 1
     if App.stage_index <= #App.stages then
@@ -3001,10 +3079,16 @@ local function podium_enter_phase(phase)
         if rt.is_3d then podium_snap_cam("PODIUM") end
         App.podium_scroll_row    = 0
         App.podium_scroll_visual = 0
+    elseif phase == "FINAL_RACE_SUMMARY" then
+        if rt.is_3d then podium_snap_cam("PODIUM") end
+        App.podium_summary_scroll_row     = 0
+        App.podium_summary_scroll_row_vis = 0
+        App.podium_summary_scroll_col     = 0
+        App.podium_summary_scroll_col_vis = 0
     end
 
     -- Stop celebratory fireworks & remove sparks once the last Stage 9 message appears (MESSAGES_HOLD) or on later stages
-    if rt.phase == "MESSAGES_HOLD" or rt.phase == "FINAL_STANDINGS" or rt.phase == "EXIT_CAM_GLIDE" then
+    if rt.phase == "MESSAGES_HOLD" or rt.phase == "FINAL_STANDINGS" or rt.phase == "FINAL_RACE_SUMMARY" or rt.phase == "EXIT_CAM_GLIDE" then
         rt.fireworks_active = false
         podium_stop_sparks()
     end
@@ -3120,12 +3204,16 @@ function Podium.begin(is_mock)
         ml.enable_frontend_screensaver(false)
     end
 
-    App.podium_sorted        = RosterManager.sort_standings_copy(App.roster)
-    App.podium_cids          = { 0, 1, 2 }
-    App.podium_cam           = nil
-    App.podium_scroll_row    = 0
-    App.podium_scroll_visual = 0
-    App.state                = "PODIUM_CEREMONY"
+    App.podium_sorted                 = RosterManager.sort_standings_copy(App.roster)
+    App.podium_cids                   = { 0, 1, 2 }
+    App.podium_cam                    = nil
+    App.podium_scroll_row             = 0
+    App.podium_scroll_visual          = 0
+    App.podium_summary_scroll_row     = 0
+    App.podium_summary_scroll_row_vis = 0
+    App.podium_summary_scroll_col     = 0
+    App.podium_summary_scroll_col_vis = 0
+    App.state                         = "PODIUM_CEREMONY"
     App.input_unlock_time    = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
 
     if ml.get_gui() ~= -1 then
@@ -3578,13 +3666,16 @@ function Podium.handle_accept()
     elseif p == "MESSAGES_HOLD" then
         podium_enter_phase("FINAL_STANDINGS")
     elseif p == "FINAL_STANDINGS" then
+        podium_enter_phase("FINAL_RACE_SUMMARY")
+    elseif p == "FINAL_RACE_SUMMARY" then
         podium_begin_exit_to_menu()
     elseif p == "EXIT_CAM_GLIDE" then
         Podium.exit_to_main_menu()
     end
 end
 
--- Esc / PAUSE during Stages 1-10: jump straight to Stage 11 (Final Standings) with full 3D podium finalized
+-- Esc / PAUSE during Stages 1-10: jump straight to Stage 11 (Final Standings) with full 3D podium finalized;
+-- on Stage 11 or Stage 12: exit straight to Main Menu
 function Podium.jump_to_final_standings()
     local rt = Podium.rt
     if not rt then return end
@@ -3592,7 +3683,7 @@ function Podium.jump_to_final_standings()
     App.input_unlock_time = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
 
-    if rt.phase == "FINAL_STANDINGS" then
+    if rt.phase == "FINAL_STANDINGS" or rt.phase == "FINAL_RACE_SUMMARY" then
         podium_begin_exit_to_menu()
         return
     elseif rt.phase == "EXIT_CAM_GLIDE" then
@@ -3626,6 +3717,7 @@ function Podium.exit_to_main_menu()
     App.state         = "IDLE"
     App.podium_is_3d  = false
     App.podium_sorted = {}
+    App.stage_results = {}
     App.podium_cam    = nil
     ml.open_gui(0)
 end
@@ -4077,28 +4169,101 @@ function DevCalib.start_mock_podium(cpu_wins)
 
     App.cup_name     = "Platinum"
     App.cup_folder   = "platinum"
-    App.player_count = 2
+
+    -- Collect up to 10 real installed race tracks so Stage 12 previews real gfx thumbnails & horizontal scrolling
+    local mock_stages = {}
+    local total_levels = ml.get_total_levels_count and ml.get_total_levels_count() or 0
+    for lid = 0, total_levels - 1 do
+        local ltype = ml.get_level_type and ml.get_level_type(lid) or 0
+        local lfolder = ml.get_level_folder and ml.get_level_folder(lid) or ""
+        local lname = ml.get_level_name and ml.get_level_name(lid) or ("Track " .. tostring(lid + 1))
+        if ltype == 0 and lfolder ~= "" and string.lower(lfolder) ~= "frontend" then
+            mock_stages[#mock_stages + 1] = {
+                level_id = lid,
+                name     = lname,
+                folder   = lfolder,
+                laps     = 3,
+                mirrored = false,
+                reversed = false,
+            }
+            if #mock_stages >= 10 then break end
+        end
+    end
+    if #mock_stages == 0 then
+        for i = 1, 10 do
+            mock_stages[i] = { level_id = i - 1, name = "Mock Track " .. tostring(i), folder = "nhood1", laps = 3, mirrored = false, reversed = false }
+        end
+    end
+    App.stages = mock_stages
+
+    -- Ordered mock roster (index 1 = 1st overall ... index 8 = 8th overall)
+    local mock_roster
     if cpu_wins then
-        App.roster = {
-            { slot = 3, car_id = 2, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(2)) or "CPU Leader", model_id = safe_mid(2), skin_id = 0, points = 38, wins = 3, best_place = 1, last_place = 1 },
-            { slot = 1, car_id = 0, is_human = true,  player_id = 1, name = "Player 1",                                              model_id = safe_mid(0), skin_id = 0, points = 32, wins = 1, best_place = 1, last_place = 2 },
-            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Three",  model_id = safe_mid(3), skin_id = 0, points = 24, wins = 0, best_place = 2, last_place = 3 },
-            { slot = 2, car_id = 1, is_human = true,  player_id = 2, name = "Player 2",                                              model_id = safe_mid(1), skin_id = 0, points = 18, wins = 0, best_place = 3, last_place = 4 },
-            { slot = 5, car_id = 4, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(4)) or "CPU Five",   model_id = safe_mid(4), skin_id = 0, points = 12, wins = 0, best_place = 4, last_place = 5 },
-            { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points =  6, wins = 0, best_place = 5, last_place = 6 },
+        App.player_count = 2
+        mock_roster = {
+            { slot = 3, car_id = 2, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(2)) or "CPU Leader", model_id = safe_mid(2), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 1, car_id = 0, is_human = true,  player_id = 1, name = "Player 1",                                              model_id = safe_mid(0), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Three",  model_id = safe_mid(3), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 2, car_id = 1, is_human = true,  player_id = 2, name = "Player 2",                                              model_id = safe_mid(1), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 5, car_id = 4, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(4)) or "CPU Five",   model_id = safe_mid(4), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 7, car_id = 6, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(6)) or "CPU Seven",  model_id = safe_mid(6), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 8, car_id = 7, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(7)) or "CPU Eight",  model_id = safe_mid(7), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
         }
     else
         -- 3-player mock (P1 1st, P2 2nd on podium, P3 4th off podium) so F8 exercises all 4 sequential Stage 9 message blocks
         App.player_count = 3
-        App.roster = {
-            { slot = 1, car_id = 0, is_human = true,  player_id = 1, name = "Player 1",                                              model_id = safe_mid(0), skin_id = 0, points = 40, wins = 3, best_place = 1, last_place = 1 },
-            { slot = 2, car_id = 1, is_human = true,  player_id = 2, name = "Player 2",                                              model_id = safe_mid(1), skin_id = 0, points = 30, wins = 1, best_place = 1, last_place = 2 },
-            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Three",  model_id = safe_mid(3), skin_id = 0, points = 22, wins = 0, best_place = 2, last_place = 3 },
-            { slot = 3, car_id = 2, is_human = true,  player_id = 3, name = "Player 3",                                              model_id = safe_mid(2), skin_id = 0, points = 16, wins = 0, best_place = 3, last_place = 4 },
-            { slot = 5, car_id = 4, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(4)) or "CPU Five",   model_id = safe_mid(4), skin_id = 0, points = 10, wins = 0, best_place = 4, last_place = 5 },
-            { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points =  4, wins = 0, best_place = 5, last_place = 6 },
+        mock_roster = {
+            { slot = 1, car_id = 0, is_human = true,  player_id = 1, name = "Player 1",                                              model_id = safe_mid(0), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 2, car_id = 1, is_human = true,  player_id = 2, name = "Player 2",                                              model_id = safe_mid(1), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 4, car_id = 3, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(3)) or "CPU Three",  model_id = safe_mid(3), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 3, car_id = 2, is_human = true,  player_id = 3, name = "Player 3",                                              model_id = safe_mid(2), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 5, car_id = 4, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(4)) or "CPU Five",   model_id = safe_mid(4), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 6, car_id = 5, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(5)) or "CPU Six",    model_id = safe_mid(5), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 7, car_id = 6, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(6)) or "CPU Seven",  model_id = safe_mid(6), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
+            { slot = 8, car_id = 7, is_human = false, player_id = 0, name = ml.get_car_name_from_model(safe_mid(7)) or "CPU Eight",  model_id = safe_mid(7), skin_id = 0, points = 0, wins = 0, best_place = 99, last_place = 99 },
         }
     end
+
+    -- Build consistent 2D stage_results (6 scoring places + 2 zero-point places + 1 skipped stage) so totals match exactly
+    local mock_pts = { 10, 6, 4, 3, 2, 1, 0, 0 }
+    local stage_orders = {
+        { 1, 2, 3, 4, 5, 6, 7, 8 },
+        { 2, 1, 3, 4, 6, 5, 8, 7 },
+        { 1, 3, 2, 5, 4, 6, 7, 8 },
+        { 1, 2, 4, 3, 5, 7, 6, 8 },
+        { 2, 1, 3, 4, 5, 6, 8, 7 },
+        { 1, 2, 3, 4, 6, 5, 7, 8 },
+        { 1, 3, 2, 4, 5, 6, 7, 8 },
+        { 2, 1, 4, 3, 5, 6, 8, 7 },
+        nil, -- Stage 9 mocked as skipped so Stage 12 exercises SKIP cells too
+        { 1, 2, 3, 4, 5, 6, 7, 8 },
+    }
+    App.stage_results = {}
+    for s = 1, #mock_stages do
+        local st_map = {}
+        local ord = stage_orders[s]
+        if not ord then
+            for _, entry in ipairs(mock_roster) do
+                st_map[entry.slot] = { place = nil, points = 0, skipped = true }
+            end
+        else
+            for place, roster_idx in ipairs(ord) do
+                local entry = mock_roster[roster_idx]
+                if entry then
+                    local pts = mock_pts[place] or 0
+                    st_map[entry.slot] = { place = place, points = pts, skipped = false }
+                    entry.points = entry.points + pts
+                    entry.last_place = place
+                    if place < entry.best_place then entry.best_place = place end
+                    if place == 1 then entry.wins = entry.wins + 1 end
+                end
+            end
+        end
+        App.stage_results[s] = st_map
+    end
+
+    App.roster = mock_roster
     Podium.begin(true)
     if ml.announce then
         ml.announce(cpu_wins and "{FFCC44}DEV Mock Podium (CPU Winner)" or "{55FF77}DEV Mock Podium (Human Winner)", 1.8)
@@ -4984,6 +5149,281 @@ local function draw_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_rati
     ml.draw_rect(x, thumb_y, w, thumb_h, tr, tg, tb, 230)
 end
 
+function UI.draw_h_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_ratio, tr, tg, tb)
+    if max_scroll_px <= 0 then return end
+    ml.draw_rect(x, y, w, h, 24, 28, 42, 180)
+    local thumb_w = math.max(36, math.floor(w * clamp(visible_ratio, 0.1, 1.0)))
+    local frac = clamp(scroll_px / max_scroll_px, 0, 1)
+    local thumb_x = x + math.floor((w - thumb_w) * frac)
+    ml.draw_rect(thumb_x, y, thumb_w, h, tr, tg, tb, 230)
+end
+
+-- Track preview image resolver (gfx/<folder>.png/.jpg/.bmp/.tga, levels/<folder>/, then Re-Volt default gfx/acclaim.bmp)
+UI.track_gfx_cache = {
+    scanned         = false,
+    gfx_map         = {}, -- [lower_filename] = actual_filename
+    paths           = {}, -- [lower_folder] = resolved_path or false
+    default_checked = false,
+    default_path    = false,
+}
+
+function UI.ensure_gfx_dir_scanned()
+    if UI.track_gfx_cache.scanned then return end
+    UI.track_gfx_cache.scanned = true
+    local files = ml.list_files and ml.list_files("gfx") or nil
+    if files then
+        for _, fname in ipairs(files) do
+            UI.track_gfx_cache.gfx_map[string.lower(fname)] = fname
+        end
+    end
+end
+
+function UI.try_valid_image_path(path)
+    if not path or path == "" then return nil end
+    if ml.file_exists and not ml.file_exists(path) then return nil end
+    if ml.measure_image then
+        local iw, ih = ml.measure_image(path)
+        if iw and ih and iw > 0 and ih > 0 then
+            return path
+        end
+    end
+    return nil
+end
+
+function UI.resolve_track_gfx_path(stage)
+    if not stage then return nil end
+    local folder = stage.folder
+    if (not folder or folder == "") and stage.level_id ~= nil and ml.get_level_folder then
+        folder = ml.get_level_folder(stage.level_id) or ""
+    end
+    if not folder or folder == "" then return nil end
+
+    local key = string.lower(folder)
+    if UI.track_gfx_cache.paths[key] ~= nil then
+        return UI.track_gfx_cache.paths[key] or nil
+    end
+
+    UI.ensure_gfx_dir_scanned()
+    local exts = { ".png", ".jpg", ".bmp", ".tga" }
+    local found = nil
+
+    -- 1. Standard RVGL track preview in gfx/<folder>.<ext> (case-insensitive via directory listing)
+    for _, ext in ipairs(exts) do
+        local actual = UI.track_gfx_cache.gfx_map[key .. ext]
+        if actual then
+            found = UI.try_valid_image_path("gfx/" .. actual)
+            if found then break end
+        end
+    end
+
+    -- 2. Direct path probes in gfx/ and levels/<folder>/ (for custom tracks bundling their own preview)
+    if not found then
+        local prefixes = {
+            "gfx/" .. folder,
+            "gfx/" .. key,
+            "levels/" .. folder .. "/" .. folder,
+            "levels/" .. folder .. "/gfx/" .. folder,
+        }
+        for _, pref in ipairs(prefixes) do
+            for _, ext in ipairs(exts) do
+                found = UI.try_valid_image_path(pref .. ext)
+                if found then break end
+            end
+            if found then break end
+        end
+    end
+
+    UI.track_gfx_cache.paths[key] = found or false
+    return found
+end
+
+function UI.resolve_default_track_gfx_path()
+    if UI.track_gfx_cache.default_checked then
+        return UI.track_gfx_cache.default_path or nil
+    end
+    UI.track_gfx_cache.default_checked = true
+    UI.ensure_gfx_dir_scanned()
+
+    local found = nil
+    local exts = { ".bmp", ".png", ".jpg", ".tga" }
+    for _, ext in ipairs(exts) do
+        local actual = UI.track_gfx_cache.gfx_map["acclaim" .. ext]
+        if actual then
+            found = UI.try_valid_image_path("gfx/" .. actual)
+            if found then break end
+        end
+    end
+    if not found then
+        found = UI.try_valid_image_path("gfx/acclaim.bmp")
+    end
+
+    UI.track_gfx_cache.default_path = found or false
+    return found
+end
+
+function UI.format_place_ordinal(rank)
+    local r = tonumber(rank)
+    if not r or r < 1 then return "--" end
+    local lang = ml.get_game_language and ml.get_game_language() or "English"
+    if lang == "Polski" then
+        return tostring(r) .. "."
+    end
+    local mod100 = r % 100
+    if mod100 >= 11 and mod100 <= 13 then
+        return tostring(r) .. "th"
+    end
+    local mod10 = r % 10
+    if mod10 == 1 then return tostring(r) .. "st" end
+    if mod10 == 2 then return tostring(r) .. "nd" end
+    if mod10 == 3 then return tostring(r) .. "rd" end
+    return tostring(r) .. "th"
+end
+
+function UI.truncate_ui_text(text, max_w, scale)
+    local safe = sprite_safe(text or "")
+    if safe == "" or not max_w or max_w <= 0 then return safe end
+    local tw = measure_ui_text(safe, scale) or 0
+    if tw <= max_w then return safe end
+    local ell = ".."
+    local len = #safe
+    while len > 1 do
+        len = len - 1
+        local cand = safe:sub(1, len) .. ell
+        local cw = measure_ui_text(cand, scale) or 0
+        if cw <= max_w then
+            return cand
+        end
+    end
+    return safe:sub(1, 1)
+end
+
+function UI.truncate_colored_text(text, max_w, scale)
+    local safe = sprite_safe(text or "")
+    if safe == "" or not max_w or max_w <= 0 then return safe end
+    local plain = safe:gsub("{%x%x%x%x%x%x}", "")
+    local tw = measure_ui_text(plain, scale) or 0
+    if tw <= max_w then return safe end
+    local lead_tag = safe:match("^({%x%x%x%x%x%x})") or ""
+    local trunc_plain = UI.truncate_ui_text(plain, max_w, scale)
+    if lead_tag ~= "" then
+        return lead_tag .. trunc_plain .. "{FFFFFF}"
+    end
+    return trunc_plain
+end
+
+function UI.draw_track_gfx_thumb(stage, x, y, w, h, alpha)
+    local a = alpha or 255
+    ml.draw_rect(x - 2, y - 2, w + 4, h + 4, 80, 95, 130, math.floor(a * 0.7))
+    ml.draw_rect(x, y, w, h, 18, 22, 34, a)
+    local path = UI.resolve_track_gfx_path(stage) or UI.resolve_default_track_gfx_path()
+    if path then
+        ml.draw_image(path, x, y, w, h, 255, 255, 255, a)
+    else
+        local lbl = (stage and stage.folder and stage.folder ~= "") and string.upper(stage.folder) or "TRACK"
+        local fit = UI.truncate_ui_text(lbl, w - 8, 0.44)
+        draw_centered_sprite_text(x + w / 2, y + (h - 14) / 2, fit, 145, 165, 200, a, 0.44)
+    end
+end
+
+function UI.get_podium_summary_layout(sw, sh)
+    local screen_w = sw or 1920
+    local screen_h = sh or 1080
+    local n = #(App.podium_sorted or {})
+    local m = #(App.stages or {})
+
+    local row_h, box_sz, font_sc
+    if n <= 8 then
+        row_h, box_sz, font_sc = 56, 44, 0.68
+    elseif n <= 12 then
+        row_h, box_sz, font_sc = 46, 36, 0.62
+    else
+        row_h, box_sz, font_sc = 38, 30, 0.56
+    end
+
+    local max_win_w = math.min(screen_w - 64, 1820)
+    local pad_l     = 20
+    local pad_r     = 28
+    local col_pos_w = 50
+    local name_w    = (screen_w >= 1600) and 220 or math.max(145, math.floor(screen_w * 0.13))
+    local left_w    = col_pos_w + box_sz + 14 + name_w
+    local right_w   = 104
+    local sep_gap   = 12
+    local base_col_w = 148
+
+    local max_tracks_w = math.max(base_col_w, max_win_w - pad_l - left_w - sep_gap * 2 - right_w - pad_r)
+    local visible_cols, max_scroll_col, track_col_w, tracks_view_w
+    if m <= 0 then
+        visible_cols   = 0
+        max_scroll_col = 0
+        track_col_w    = base_col_w
+        tracks_view_w  = base_col_w
+    else
+        local fit_cols = math.max(1, math.floor(max_tracks_w / base_col_w))
+        if m <= fit_cols then
+            visible_cols   = m
+            max_scroll_col = 0
+            track_col_w    = clamp(math.floor(max_tracks_w / m), base_col_w, 178)
+            tracks_view_w  = m * track_col_w
+        else
+            visible_cols   = fit_cols
+            max_scroll_col = m - visible_cols
+            track_col_w    = math.floor(max_tracks_w / visible_cols)
+            tracks_view_w  = visible_cols * track_col_w
+        end
+    end
+
+    local desired_w = pad_l + left_w + sep_gap * 2 + tracks_view_w + right_w + pad_r
+    local win_w     = clamp(desired_w, math.min(max_win_w, 980), max_win_w)
+    local tracks_area_w = win_w - pad_l - left_w - sep_gap * 2 - right_w - pad_r
+    local tracks_offset_x = (max_scroll_col == 0 and m > 0 and tracks_area_w > tracks_view_w)
+        and math.floor((tracks_area_w - tracks_view_w) / 2) or 0
+
+    local header_h     = 198
+    local max_win_h    = screen_h - 68
+    local h_scrollable = (max_scroll_col > 0)
+    local h_bar_h      = h_scrollable and 16 or 0
+    local base_footer  = (h_scrollable and 96 or 72) + h_bar_h
+    local fits_v       = (header_h + (n * row_h) + base_footer + 18) <= max_win_h
+    local v_scrollable = not fits_v
+    local footer_h     = ((v_scrollable or h_scrollable) and 98 or 72) + h_bar_h
+    local max_list_h   = math.max(row_h, max_win_h - header_h - footer_h - 10)
+    local visible_rows = (n > 0) and math.min(n, math.max(1, math.floor(max_list_h / row_h))) or 0
+    local max_scroll_row = math.max(0, n - visible_rows)
+    local viewport_h   = math.max(row_h, visible_rows * row_h)
+    local win_h = (max_scroll_row == 0)
+        and math.min(max_win_h, header_h + math.max(row_h, n * row_h) + footer_h + 16)
+        or (header_h + viewport_h + footer_h + 14)
+
+    return {
+        n               = n,
+        m               = m,
+        row_h           = row_h,
+        box_sz          = box_sz,
+        font_sc         = font_sc,
+        pad_l           = pad_l,
+        pad_r           = pad_r,
+        col_pos_w       = col_pos_w,
+        name_w          = name_w,
+        left_w          = left_w,
+        right_w         = right_w,
+        sep_gap         = sep_gap,
+        track_col_w     = track_col_w,
+        tracks_view_w   = tracks_view_w,
+        tracks_area_w   = tracks_area_w,
+        tracks_offset_x = tracks_offset_x,
+        visible_cols    = visible_cols,
+        max_scroll_col  = max_scroll_col,
+        header_h        = header_h,
+        h_bar_h         = h_bar_h,
+        footer_h        = footer_h,
+        visible_rows    = visible_rows,
+        max_scroll_row  = max_scroll_row,
+        viewport_h      = viewport_h,
+        win_w           = win_w,
+        win_h           = win_h,
+    }
+end
+
 function UI.draw_post_race_standings(dt)
     if not ensure_gui_utility() then return end
     local sw, sh = ml.get_screen_size()
@@ -5345,9 +5785,302 @@ local function draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
         local first_vis = App.podium_scroll_row + 1
         local last_vis  = math.min(n, App.podium_scroll_row + lay.visible_rows)
         draw_centered_sprite_text(sw / 2, wy + win_h - 84, Locale.t("scroll_hint", first_vis, last_vis, n), 175, 215, 255, 255, 0.58)
-        draw_centered_sprite_text(sw / 2, wy + win_h - 48, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
+        draw_centered_sprite_text(sw / 2, wy + win_h - 48, Locale.t("podium_standings_next_hint"), 255, 225, 85, 255, 0.68)
     else
-        draw_centered_sprite_text(sw / 2, wy + win_h - 50, Locale.t("podium_hint"), 255, 225, 85, 255, 0.74)
+        draw_centered_sprite_text(sw / 2, wy + win_h - 50, Locale.t("podium_standings_next_hint"), 255, 225, 85, 255, 0.70)
+    end
+end
+
+function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+    local sorted = App.podium_sorted or {}
+    local stages = App.stages or {}
+    local lay    = UI.get_podium_summary_layout(sw, sh)
+    local n      = lay.n
+    local m      = lay.m
+    local row_h  = lay.row_h
+    local box_sz = lay.box_sz
+    local font_sc = lay.font_sc
+    local win_w  = lay.win_w
+    local win_h  = lay.win_h
+    local wx     = (sw - win_w) / 2
+    local wy     = (sh - win_h) / 2
+
+    local v_scrollable = (lay.max_scroll_row > 0)
+    local h_scrollable = (lay.max_scroll_col > 0)
+
+    App.podium_summary_scroll_row = clamp(App.podium_summary_scroll_row or 0, 0, lay.max_scroll_row)
+    App.podium_summary_scroll_col = clamp(App.podium_summary_scroll_col or 0, 0, lay.max_scroll_col)
+
+    local lerp_rate = math.min(1.0, (dt or 0.016) * 14.0)
+    local target_y_px = App.podium_summary_scroll_row * row_h
+    App.podium_summary_scroll_row_vis = (App.podium_summary_scroll_row_vis or 0) + (target_y_px - (App.podium_summary_scroll_row_vis or 0)) * lerp_rate
+    if math.abs(target_y_px - App.podium_summary_scroll_row_vis) < 0.5 then
+        App.podium_summary_scroll_row_vis = target_y_px
+    end
+
+    local target_x_px = App.podium_summary_scroll_col * lay.track_col_w
+    App.podium_summary_scroll_col_vis = (App.podium_summary_scroll_col_vis or 0) + (target_x_px - (App.podium_summary_scroll_col_vis or 0)) * lerp_rate
+    if math.abs(target_x_px - App.podium_summary_scroll_col_vis) < 0.5 then
+        App.podium_summary_scroll_col_vis = target_x_px
+    end
+
+    local scroll_y_vis = v_scrollable and App.podium_summary_scroll_row_vis or 0
+    local scroll_x_vis = h_scrollable and App.podium_summary_scroll_col_vis or 0
+
+    -- Translucent backdrop matching Stage 11 so the live 3D podium stays visible behind the table
+    ml.draw_rect(0, 0, sw, sh, 6, 8, 14, 155)
+    ml.draw_rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 218)
+    draw_frame(wx, wy, win_w, win_h, 230, 194, 0, 255, 1.0)
+
+    draw_centered_sprite_text(sw / 2, wy + 16, App.cup_name .. " - " .. Locale.t("podium_race_summary"), 255, 215, 70, 255, 0.84)
+    local champ = sorted[1]
+    if champ then
+        draw_centered_sprite_text(sw / 2, wy + 52, Locale.t("podium_champion", format_podium_racer_name(champ, rt.human_count)), 255, 255, 255, 255, 0.72)
+    end
+
+    -- 3-zone frozen layout: Left (#, Carbox, Racer) | Middle (2D Scrollable Tracks) | Right (Total PTS)
+    local left_x         = wx + lay.pad_l
+    local col_pos        = left_x + 4
+    local col_box        = left_x + lay.col_pos_w
+    local col_name       = col_box + box_sz + 10
+    local sep_l_x        = left_x + lay.left_w + math.floor(lay.sep_gap / 2)
+    local tracks_clip_x  = left_x + lay.left_w + lay.sep_gap
+    local tracks_clip_w  = lay.tracks_area_w
+    local tracks_start_x = tracks_clip_x + lay.tracks_offset_x
+    local sep_r_x        = tracks_clip_x + tracks_clip_w + math.floor(lay.sep_gap / 2)
+    local right_x        = tracks_clip_x + tracks_clip_w + lay.sep_gap
+    local right_cx       = right_x + lay.right_w / 2
+
+    local hdr_top        = wy + 86
+    local list_top       = wy + lay.header_h
+    local hdr_h          = list_top - hdr_top - 4
+    local viewport_h     = lay.viewport_h
+    local row_bg_x       = wx + 16
+    local row_bg_w       = (right_x + lay.right_w) - row_bg_x
+
+    -- Frozen Left & Right column headers
+    local side_hdr_y = list_top - 30
+    draw_ui_text(col_pos,  side_hdr_y, Locale.ts("col_pos"),   160, 200, 255, 255, 0.58)
+    draw_ui_text(col_name, side_hdr_y, Locale.ts("col_racer"), 160, 200, 255, 255, 0.58)
+    draw_centered_sprite_text(right_cx, side_hdr_y, Locale.t("col_total"), 255, 215, 70, 255, 0.58)
+
+    -- Horizontally clipped Track Headers (#s + gfx thumbnail + short track name)
+    if m > 0 then
+        if ml.set_clip_rect then
+            ml.set_clip_rect(tracks_clip_x, hdr_top, tracks_clip_w, hdr_h)
+        end
+        local thumb_w = math.min(92, lay.track_col_w - 22)
+        local thumb_h = 52
+        for s = 1, m do
+            local st = stages[s]
+            local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
+            if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
+                local col_mid = col_x + lay.track_col_w / 2
+                if s % 2 == 0 then
+                    ml.draw_rect(col_x, hdr_top, lay.track_col_w, hdr_h, 255, 255, 255, 10)
+                end
+                draw_centered_sprite_text(col_mid, hdr_top + 2, "#" .. tostring(s), 255, 215, 70, 255, 0.54)
+                UI.draw_track_gfx_thumb(st, math.floor(col_mid - thumb_w / 2), hdr_top + 24, thumb_w, thumb_h, 255)
+                local raw_tname = (st and st.name and st.name ~= "") and st.name or ((st and st.folder) or ("Track " .. tostring(s)))
+                local short_tname = UI.truncate_ui_text(raw_tname, lay.track_col_w - 10, 0.42)
+                draw_centered_sprite_text(col_mid, hdr_top + 82, short_tname, 185, 215, 255, 255, 0.42)
+            end
+        end
+        if ml.clear_clip_rect then
+            ml.clear_clip_rect()
+        end
+
+        -- Edge arrows when more tracks exist off-screen to the left or right
+        if h_scrollable then
+            local arrow_y = hdr_top + 40
+            if App.podium_summary_scroll_col > 0 then
+                draw_ui_text(tracks_clip_x - 10, arrow_y, "<", 255, 215, 70, 235, 0.56)
+            end
+            if App.podium_summary_scroll_col < lay.max_scroll_col then
+                draw_ui_text(tracks_clip_x + tracks_clip_w + 1, arrow_y, ">", 255, 215, 70, 235, 0.56)
+            end
+        end
+    end
+
+    -- PASS 1: Vertically clipped row strips & Frozen Left Pane (#, Carbox, Racer Name)
+    if ml.set_clip_rect then
+        ml.set_clip_rect(row_bg_x - 2, list_top, row_bg_w + 4, viewport_h)
+    end
+    for idx, entry in ipairs(sorted) do
+        local ry = list_top + (idx - 1) * row_h - scroll_y_vis
+        if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
+            if entry.is_human then
+                local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
+                ml.draw_rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 58)
+            elseif idx % 2 == 0 then
+                ml.draw_rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, 22, 27, 40, 100)
+            else
+                ml.draw_rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, 32, 38, 56, 100)
+            end
+
+            local _, th = measure_ui_text("Ag", font_sc)
+            local text_y = ry + (row_h - (th or 20)) / 2
+            local rc = get_standing_rank_color(idx)
+            draw_ui_text(col_pos, text_y, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+            draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
+
+            local name_str = format_podium_racer_name(entry, rt.human_count, rc.hex)
+            local fit_name = UI.truncate_colored_text(name_str, lay.name_w, font_sc)
+            draw_ui_text(col_name, text_y, fit_name, 255, 255, 255, 255, font_sc)
+        end
+    end
+    if ml.clear_clip_rect then
+        ml.clear_clip_rect()
+    end
+
+    -- PASS 2: 2D Clipped Track Cells (Place + colored "(+pts)")
+    if m > 0 then
+        if ml.set_clip_rect then
+            ml.set_clip_rect(tracks_clip_x, list_top, tracks_clip_w, viewport_h)
+        end
+
+        -- Subtle alternating column strips & vertical column gridlines
+        for s = 1, m do
+            local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
+            if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
+                if s % 2 == 0 then
+                    ml.draw_rect(col_x, list_top, lay.track_col_w, viewport_h, 255, 255, 255, 9)
+                end
+                if s > 1 then
+                    ml.draw_rect(col_x, list_top, 1, viewport_h, 140, 165, 210, 36)
+                end
+            end
+        end
+
+        local base_cell_sc = math.min(font_sc, 0.56)
+        local max_cell_w   = lay.track_col_w - 10
+        local results_2d   = App.stage_results or {}
+
+        for idx, entry in ipairs(sorted) do
+            local ry = list_top + (idx - 1) * row_h - scroll_y_vis
+            if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
+                for s = 1, m do
+                    local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
+                    if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
+                        local col_mid = col_x + lay.track_col_w / 2
+                        local st_map  = results_2d[s]
+                        local rec     = st_map and st_map[entry.slot] or nil
+
+                        if not rec then
+                            local _, th = measure_ui_text("--", base_cell_sc)
+                            draw_centered_sprite_text(col_mid, ry + (row_h - (th or 18)) / 2, "--", 125, 135, 155, 220, base_cell_sc)
+                        elseif rec.skipped or not rec.place then
+                            local sk_lbl = Locale.ts("summary_skip_cell")
+                            local _, th = measure_ui_text(sk_lbl, base_cell_sc)
+                            draw_centered_sprite_text(col_mid, ry + (row_h - (th or 18)) / 2, sk_lbl, 145, 152, 168, 225, base_cell_sc)
+                        else
+                            local place_str = UI.format_place_ordinal(rec.place)
+                            local pts_val   = rec.points or 0
+                            local pts_str   = string.format("(+%d)", pts_val)
+
+                            local cell_sc = base_cell_sc
+                            local gap_px  = 5
+                            local w1, h1  = measure_ui_text(place_str, cell_sc)
+                            local w2      = measure_ui_text(pts_str, cell_sc)
+                            local tot_w   = (w1 or 0) + gap_px + (w2 or 0)
+                            if tot_w > max_cell_w and tot_w > 0 then
+                                cell_sc = math.max(0.36, cell_sc * (max_cell_w / tot_w))
+                                gap_px  = 4
+                                w1, h1  = measure_ui_text(place_str, cell_sc)
+                                w2      = measure_ui_text(pts_str, cell_sc)
+                                tot_w   = (w1 or 0) + gap_px + (w2 or 0)
+                            end
+
+                            local start_x = col_mid - tot_w / 2
+                            local cell_y  = ry + (row_h - (h1 or 18)) / 2
+
+                            local pr, pg, pb = 220, 228, 240
+                            if rec.place == 1 then
+                                pr, pg, pb = 255, 220, 70
+                            elseif rec.place == 2 then
+                                pr, pg, pb = 215, 228, 245
+                            elseif rec.place == 3 then
+                                pr, pg, pb = 235, 165, 95
+                            end
+
+                            local gr, gg, gb = 135, 145, 160
+                            if pts_val > 0 then
+                                gr, gg, gb = 90, 255, 120
+                            end
+
+                            draw_ui_text(start_x, cell_y, place_str, pr, pg, pb, 255, cell_sc)
+                            draw_ui_text(start_x + (w1 or 0) + gap_px, cell_y, pts_str, gr, gg, gb, 255, cell_sc)
+                        end
+                    end
+                end
+            end
+        end
+
+        if ml.clear_clip_rect then
+            ml.clear_clip_rect()
+        end
+    end
+
+    -- PASS 3: Vertically clipped Frozen Right Pane (Total Points)
+    if ml.set_clip_rect then
+        ml.set_clip_rect(right_x - 2, list_top, lay.right_w + 4, viewport_h)
+    end
+    ml.draw_rect(right_x, list_top, lay.right_w, viewport_h, 230, 194, 0, 14)
+    for idx, entry in ipairs(sorted) do
+        local ry = list_top + (idx - 1) * row_h - scroll_y_vis
+        if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
+            local _, th = measure_ui_text("0", font_sc)
+            local text_y = ry + (row_h - (th or 20)) / 2
+            local rc = get_standing_rank_color(idx)
+            draw_centered_sprite_text(right_cx, text_y, tostring(entry.points or 0), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+        end
+    end
+    if ml.clear_clip_rect then
+        ml.clear_clip_rect()
+    end
+
+    -- Crisp divider rules on top of row strips separating header, frozen panes, and track scroll area
+    ml.draw_rect(row_bg_x, list_top - 3, row_bg_w, 2, 230, 194, 0, 145)
+    ml.draw_rect(sep_l_x, hdr_top + 2, 1, (list_top + viewport_h) - (hdr_top + 2), 160, 190, 235, 115)
+    ml.draw_rect(sep_r_x, hdr_top + 2, 1, (list_top + viewport_h) - (hdr_top + 2), 230, 194, 0, 135)
+
+    -- Vertical scrollbar (right edge)
+    if v_scrollable then
+        draw_scrollbar(
+            wx + win_w - 20, list_top + 2, 7, viewport_h - 4,
+            scroll_y_vis, lay.max_scroll_row * row_h,
+            lay.visible_rows / math.max(1, n),
+            230, 194, 0
+        )
+    end
+
+    -- Horizontal scrollbar (below track columns)
+    if h_scrollable then
+        UI.draw_h_scrollbar(
+            tracks_clip_x + 2, list_top + viewport_h + 6, tracks_clip_w - 4, 7,
+            scroll_x_vis, lay.max_scroll_col * lay.track_col_w,
+            lay.visible_cols / math.max(1, m),
+            230, 194, 0
+        )
+    end
+
+    -- Footer hints
+    if v_scrollable or h_scrollable then
+        local scroll_parts = {}
+        if v_scrollable then
+            local r1 = App.podium_summary_scroll_row + 1
+            local r2 = math.min(n, App.podium_summary_scroll_row + lay.visible_rows)
+            scroll_parts[#scroll_parts + 1] = Locale.t("summary_scroll_rows", r1, r2, n)
+        end
+        if h_scrollable then
+            local c1 = App.podium_summary_scroll_col + 1
+            local c2 = math.min(m, App.podium_summary_scroll_col + lay.visible_cols)
+            scroll_parts[#scroll_parts + 1] = Locale.t("summary_scroll_cols", c1, c2, m)
+        end
+        draw_centered_sprite_text(sw / 2, wy + win_h - 84, table.concat(scroll_parts, "   |   "), 175, 215, 255, 255, 0.56)
+        draw_centered_sprite_text(sw / 2, wy + win_h - 48, Locale.t("podium_hint"), 255, 225, 85, 255, 0.70)
+    else
+        draw_centered_sprite_text(sw / 2, wy + win_h - 50, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
     end
 end
 
@@ -5572,6 +6305,12 @@ function UI.draw_podium_overlay(dt)
     -- Stage 11: Full-screen Single-Column Final Championship Standings over live PODIUM
     if p == "FINAL_STANDINGS" then
         draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
+        return
+    end
+
+    -- Stage 12: Full-screen 2D-Scrollable All-Cars & All-Races Summary over live PODIUM
+    if p == "FINAL_RACE_SUMMARY" then
+        UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
     end
 end
 
@@ -5686,6 +6425,7 @@ local function handle_prestart_key(key, action)
             App.cup_folder        = App.cup_data.folder
             App.stages            = App.cup_data.stages
             App.stage_index       = 1
+            App.stage_results     = {}
             App.active_points     = scheme and scheme.points or { 10, 6, 4, 3, 2, 1 }
             App.point_scheme_name = scheme and scheme.name or ""
             RosterManager.build()
@@ -5894,6 +6634,38 @@ function on_key_pressed(key, action, player_id)
                 end
                 return
             end
+        elseif Podium.rt and Podium.rt.phase == "FINAL_RACE_SUMMARY" then
+            local fast = (ml.is_key_down and KEY_LSHIFT) and ml.is_key_down(KEY_LSHIFT) or false
+            local row_delta = 0
+            local col_delta = 0
+            if is_up_input(key, action) then row_delta = fast and -5 or -1
+            elseif is_down_input(key, action) then row_delta = fast and 5 or 1
+            elseif is_left_input(key, action) then col_delta = fast and -3 or -1
+            elseif is_right_input(key, action) then col_delta = fast and 3 or 1 end
+
+            if row_delta ~= 0 or col_delta ~= 0 then
+                local sw, sh = ml.get_screen_size()
+                local lay = UI.get_podium_summary_layout(sw or 1920, sh or 1080)
+                local moved = false
+                if row_delta ~= 0 and lay.max_scroll_row > 0 then
+                    local next_row = clamp((App.podium_summary_scroll_row or 0) + row_delta, 0, lay.max_scroll_row)
+                    if next_row ~= App.podium_summary_scroll_row then
+                        App.podium_summary_scroll_row = next_row
+                        moved = true
+                    end
+                end
+                if col_delta ~= 0 and lay.max_scroll_col > 0 then
+                    local next_col = clamp((App.podium_summary_scroll_col or 0) + col_delta, 0, lay.max_scroll_col)
+                    if next_col ~= App.podium_summary_scroll_col then
+                        App.podium_summary_scroll_col = next_col
+                        moved = true
+                    end
+                end
+                if moved then
+                    ml.play_2d_sound(SFX.NAV, 80)
+                end
+                return
+            end
         end
 
         if is_accept_input(key, action) then
@@ -6048,6 +6820,7 @@ function on_profile_change(previous_profile, current_profile)
     SettingsBackup.restore_all()
     Podium.rt             = nil
     App.state             = "IDLE"
+    App.stage_results     = {}
     App.fade_source       = nil
     App.pending_save      = nil
     App.active_yesno_mode = nil

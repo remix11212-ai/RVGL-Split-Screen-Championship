@@ -102,14 +102,15 @@ When two racers have the same total points, standings are broken in the followin
 
 After the final stage's standings screen:
 
-- RVGL returns to the active frontend (`levels/<frontend>`) and runs a **12-stage cinematic podium ceremony**:
+- RVGL returns to the active frontend (`levels/<frontend>`) and runs a **13-stage cinematic podium ceremony**:
   1. **Intro Glide & Cup Banner:** Smoothly glides from the Main Menu camera to `PODIUMSTART` and announces `"<Cup Name> Cup finished!"` (`4s`).
   2. **Sequential 3rd → 2nd → 1st Reveals:** Smoothly glides to `PODIUMVIEW3` → `PODIUMVIEW2` → `PODIUMVIEW1` (skipping 3rd place automatically if there are only 2 total racers). Each reveal displays RVGL's native big red `3rd` / `2nd` / `1st` graphic from `gfx/font.bmo` with the racer's borderless name below, drops their car naturally onto the podium step with celebratory sparks & fireworks (plus fanfare for 1st place), and lowers the 3D Cup trophy next to the champion.
   3. **Full Podium Showcase & Final Messages:** Pulls back to the wide `PODIUM` view (`30s` clean showcase with a subtle skip hint), then displays sequential centered victory / podium / encouragement messages tailored to the human players (including separate steps for 2nd/3rd-place podium finishers and 4th+ players, or a `"Better luck next time!"` screen if a CPU won).
-  4. **Full-Screen Final Standings:** Displays the complete single-column championship table (Rank, Carbox, Racer, Points, Wins, Best Finish — scrollable via `Up`/`Down` or `Left`/`Right` for `17–30` racers) over the live 3D podium background.
-  5. **Smooth Return to Main Menu:** Glides the camera smoothly back to the Main Menu (`GUI 0`) and restores all frontend cars, objects, and settings cleanly.
-- **Custom Frontends:** Any non-stock frontend automatically uses **2D Gold / Silver / Bronze podium cards** followed by the final messages and Final Standings (leaving the custom frontend's camera and scene untouched).
+  4. **Stage 11 — Full-Screen Final Standings:** Displays the complete single-column championship table (Rank, Carbox, Racer, Points, Wins, Best Finish — scrollable via `Up`/`Down` or `Left`/`Right` for `17–30` racers) over the live 3D podium background.
+  5. **Stage 12 — Full-Screen All-Races Summary (2D-Scrollable):** Pressing `Enter` / `FIRE` on Stage 11 opens the detailed All-Cars × All-Races breakdown table with frozen left (`#`, Carbox, Racer) and right (`TOTAL` points) columns, per-track column headers showing `#1`..`#M`, track `gfx` thumbnail, and short track name, and cells displaying exact place + points (e.g. `1st (+25)` in green for scoring finishes, muted grey `(+0)` for zero points, and `SKIP` for skipped tracks). Scroll cars vertically (`Up`/`Down`) and tracks horizontally (`Left`/`Right`) when a cup exceeds screen size (`LShift` scrolls faster).
+  6. **Smooth Return to Main Menu:** Glides the camera smoothly back to the Main Menu (`GUI 0`) and restores all frontend cars, objects, and settings cleanly.
+- **Custom Frontends:** Any non-stock frontend automatically uses **2D Gold / Silver / Bronze podium cards** followed by the final messages, Final Standings, and All-Races Summary (leaving the custom frontend's camera and scene untouched).
 - **Podium Controls:**
-  - **`Enter` / `FIRE`:** Two-step smart skip — on multi-step stages (reveals & messages), the first press completes the current stage immediately and the second press advances; on single-step stages it advances right away.
-  - **`Esc` / `PAUSE`:** Jumps directly from any cinematic stage straight to the Final Standings table (with all podium cars and trophy placed in the background), and exits to Main Menu from Final Standings.
-  - **`Up` / `Down` / `Left` / `Right`:** Scrolls the Final Standings table when there are more than 18 racers.
+  - **`Enter` / `FIRE`:** Two-step smart skip — on multi-step stages (reveals & messages), the first press completes the current stage immediately and the second press advances; advances Stage 11 → Stage 12 → Main Menu.
+  - **`Esc` / `PAUSE`:** Jumps directly from any cinematic stage (Stages 1–10) straight to Stage 11 (Final Standings) with all podium cars and trophy placed in the background, and exits straight to Main Menu from either Stage 11 or Stage 12.
+  - **`Up` / `Down` / `Left` / `Right`:** Scrolls rows on Stage 11 when there are more than 18 racers, and performs full 2D scrolling (`Up`/`Down` = cars, `Left`/`Right` = tracks) on Stage 12.

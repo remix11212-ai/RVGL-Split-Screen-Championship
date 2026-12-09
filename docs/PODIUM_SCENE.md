@@ -1,19 +1,19 @@
 # Finale & Podium Ceremony — Technical Specification & Reference
 
 > **Status:** Implemented & Calibrated on stock `levels/frontend` in `mods/splitscreen_championship.lua`.
-> This document owns the complete specification, 12-stage state machine, `CAMPOS` camera system, native-gravity car drop mechanics, `gfx/font.bmo` reveal graphics, Cup trophy, VFX, Stage 9–10 sequential message blocks, Stage 11 Final Standings, Stage 12 `GUI 0` return glide, `PODIUM_CONFIG` reference, and `-dev` calibration tooling.
+> This document owns the complete specification, 13-stage state machine, `CAMPOS` camera system, native-gravity car drop mechanics, `gfx/font.bmo` reveal graphics, Cup trophy, VFX, Stage 9–10 sequential message blocks, Stage 11 Final Standings, Stage 12 2D-scrollable All-Races Summary, Stage 13 `GUI 0` return glide, `PODIUM_CONFIG` reference, and `-dev` calibration tooling.
 
 ---
 
 ## 1. Overview & Features
 
-After the final stage's standings screen, the mod returns to RVGL's active frontend (`levels/<active_frontend>`) and runs a 12-stage cinematic championship finale:
+After the final stage's standings screen, the mod returns to RVGL's active frontend (`levels/<active_frontend>`) and runs a 13-stage cinematic championship finale:
 
-1. **Two-Mode Podium Resolution (Default Stock 3D vs. Custom Frontend 2D Cards):** Runs the full 3D animated ceremony (`PODIUMSTART`, `PODIUM`, `PODIUMVIEW1`–`3`) on stock `levels/frontend` using calibrated `PODIUM_CONFIG.stock_campos` and `stock_pedestals`, and cleanly uses **2D Gold/Silver/Bronze carbox podium cards** + final messages + Final Standings on any other (custom) frontend.
+1. **Two-Mode Podium Resolution (Default Stock 3D vs. Custom Frontend 2D Cards):** Runs the full 3D animated ceremony (`PODIUMSTART`, `PODIUM`, `PODIUMVIEW1`–`3`) on stock `levels/frontend` using calibrated `PODIUM_CONFIG.stock_campos` and `stock_pedestals`, and cleanly uses **2D Gold/Silver/Bronze carbox podium cards** + final messages + Final Standings + All-Races Summary on any other (custom) frontend.
 2. **Sequential 3rd → 2nd → 1st Reveals:** Smooth cubic `(Eye, Focus)` camera glides, native high-res big red `3rd`/`2nd`/`1st` graphics sliced directly from `gfx/font.bmo` (auto-falling back to `gfx/font.bmp` and bold text) with borderless larger racer names below, flicker-free native-gravity car drops (Clockwork AI disabled via `controller = 0` + torque cutoff), upward Spark Generators (`16`) behind each car on landing, continuous sphere-randomized Fireworks (`19`), and a descending 3D Cup trophy (`object_id = 48`) auto-aimed toward the `PODIUM` camera.
-3. **Full Podium Showcase & Sequential Victory Messages:** Pulls back to the wide `PODIUM` shot (`30s` clean view with subtle bottom skip hint), reveals up to **4 sequential centered 2-line message blocks** (wrapped in borderless translucent strips) tailored to split-screen & future single-player rosters, and opens a full-screen scrollable single-column Final Championship Standings table over the live 3D podium.
+3. **Full Podium Showcase, Victory Messages & Dual Final Tables:** Pulls back to the wide `PODIUM` shot (`30s` clean view with subtle bottom skip hint), reveals up to **4 sequential centered 2-line message blocks** (wrapped in borderless translucent strips) tailored to split-screen & future single-player rosters, then presents **Stage 11 (Final Championship Standings)** followed by **Stage 12 (2D-Scrollable All-Races Summary)** with frozen left/right columns, track `gfx` thumbnails, and color-coded per-race finish/points cells (`1st (+25)`) over the live 3D podium.
 4. **Smooth Exit & Full Restoration:** Glides the camera smoothly back to the exact snapshotted `GUI 0` Main Menu camera (`EXIT_CAM_GLIDE`), cleans up all spawned objects, restores all 3 wincars (models, skins, positions, angles, controllers, and drive parameters), and re-opens `GUI 0`.
-5. **Consistent Skipping:** `ENTER` / `FIRE` performs two-step smart skipping across every stage; `Esc` / `PAUSE` jumps directly from Stages 1–10 into Stage 11 (Final Standings) with all podium props cleanly finalized.
+5. **Consistent Skipping:** `ENTER` / `FIRE` performs two-step smart skipping across every stage and advances Stage 11 → Stage 12 → Exit; `Esc` / `PAUSE` jumps directly from Stages 1–10 into Stage 11 (Final Standings) with all podium props cleanly finalized, and exits straight to Main Menu from either Stage 11 or Stage 12.
 
 ---
 
@@ -37,8 +37,9 @@ flowchart TD
     S8 --> S9["9. FINAL_MESSAGES<br/>Option 1: Up to 4 sequential centered blocks (2s each)<br/>Option 2: CPU Won (2-line centered block)"]
     S9 --> S10["10. MESSAGES_HOLD<br/>Hold completed messages (15s)"]
     S10 --> S11["11. FINAL_STANDINGS<br/>Full-screen single-column table over live PODIUM"]
-    S11 --> S12G["12a. EXIT_CAM_GLIDE<br/>Smooth glide back to GUI 0 camera (1.2s)"]
-    S12G --> S12["12b. EXIT_TO_MENU<br/>Restore wincars/VFX/camera &amp; open GUI 0"]
+    S11 --> S12["12. FINAL_RACE_SUMMARY<br/>2D-scrollable All-Cars x All-Races grid with track gfx"]
+    S12 --> S13G["13a. EXIT_CAM_GLIDE<br/>Smooth glide back to GUI 0 camera (1.2s)"]
+    S13G --> S13["13b. EXIT_TO_MENU<br/>Restore wincars/VFX/camera &amp; open GUI 0"]
 ```
 
 ### Detailed Stage-by-Stage Behavior
@@ -55,8 +56,9 @@ flowchart TD
 | **8** | `PODIUM_SHOWCASE` | Hold `PODIUM` | Clean unobstructed 3D podium view with only a subtle bottom skip hint (`"Press ENTER / FIRE to continue"`). | `30.0s` | Advances to Stage 9 |
 | **9** | `FINAL_MESSAGES` | Hold `PODIUM` | Borderless translucent grey background strips (`bg_rgba = { 10, 12, 20, 145 }`), clustered around screen center, 2-line centered blocks:<br/>**Option 1 (Human won 1st):**<br/>• **Block 1** (`0s`, above center): `"Congratulations!"`<br/>• **Block 2** (`+2s`, centered): Line 1 `<Winner Name>` / Line 2 `"You are the winner!"`<br/>• **Block 3** (`+2s`, below Block 2, *only if other human(s) placed 2nd/3rd*): Line 1 `<Podium Human(s)>` / Line 2 `"Great podium finish!"`<br/>• **Block 4** (`+2s`, below Block 3, *only if other human(s) placed 4th+*): Line 1 `<Off-Podium Human(s)>` / Line 2 `"Better luck next time!"`<br/><br/>**Option 2 (CPU won 1st):**<br/>• Single centered 2-line block: Line 1 `<All Human Names>` / Line 2 `"Better luck next time!"` (enters `MESSAGES_HOLD` immediately). | `2.0s` per step (Option 1)<br/>Immediate (Option 2) | Reveals all remaining blocks immediately into Stage 10 (`MESSAGES_HOLD`) |
 | **10** | `MESSAGES_HOLD` | Hold `PODIUM` | Keeps all completed Stage 9 blocks visible over the live `PODIUM` scene. | `15.0s` | Advances to Stage 11 |
-| **11** | `FINAL_STANDINGS` | Hold `PODIUM` | Full-screen **single-column** Championship Final Standings (`#`, Carbox, Racer, `PTS`, `W`, `BEST`; scrollable via `UP/DOWN` and `LEFT/RIGHT` for `17–30` racers) over a translucent backdrop (`alpha = 155` screen / `215` panel) with live `PODIUM` visible behind it. | Indefinite | Enters Stage 12 (`EXIT_CAM_GLIDE`) |
-| **12** | `EXIT_CAM_GLIDE` → `EXIT_TO_MENU` | Smooth glide → saved `GUI 0` camera | Glides smoothly back to the snapshotted `GUI 0` camera (`exit_glide_sec = 1.20s`), snaps exact `menu_raw`, deletes all spawned VFX/trophy objects, restores all 3 wincars (models, skins, pos, angles, offsets, controllers, drive params) & settings, sets `App.state = "IDLE"`, and calls `ml.open_gui(0)`. | `exit_glide_sec` (`1.20s`) | Snaps immediately to `GUI 0` & exits |
+| **11** | `FINAL_STANDINGS` | Hold `PODIUM` | Full-screen **single-column** Championship Final Standings (`#`, Carbox, Racer, `PTS`, `W`, `BEST`; scrollable via `UP/DOWN` and `LEFT/RIGHT` for `17–30` racers) over a translucent backdrop (`alpha = 155` screen / `215` panel) with live `PODIUM` visible behind it. | Indefinite | Advances to Stage 12 (`FINAL_RACE_SUMMARY`) (`Esc` exits straight to Main Menu) |
+| **12** | `FINAL_RACE_SUMMARY` | Hold `PODIUM` | Full-screen **2D-scrollable** All-Cars × All-Races summary table over live `PODIUM`. Freezes left columns (`#`, Carbox, Racer) and right column (`TOTAL` points) while scrolling track columns horizontally (`LEFT/RIGHT`) and cars vertically (`UP/DOWN`, `LShift` for fast scroll). Track headers show `#1`..`#M`, track `gfx/<folder>` preview thumbnail (falling back to `levels/<folder>/`, then Re-Volt's default `gfx/acclaim.bmp`, then text placeholder if missing), and truncated track name. Cells show ordinal finish + points (`1st (+25)` with bright green for `>0` pts, muted grey `(+0)` for `0` pts, and `SKIP` for skipped stages). | Indefinite | Enters Stage 13 (`EXIT_CAM_GLIDE`) |
+| **13** | `EXIT_CAM_GLIDE` → `EXIT_TO_MENU` | Smooth glide → saved `GUI 0` camera | Glides smoothly back to the snapshotted `GUI 0` camera (`exit_glide_sec = 1.20s`), snaps exact `menu_raw`, deletes all spawned VFX/trophy objects, restores all 3 wincars (models, skins, pos, angles, offsets, controllers, drive params) & settings, sets `App.state = "IDLE"`, and calls `ml.open_gui(0)`. | `exit_glide_sec` (`1.20s`) | Snaps immediately to `GUI 0` & exits |
 
 ---
 
@@ -68,8 +70,8 @@ RVGL Lua Modloader has no native API to invoke built-in `CAMPOS` IDs (`18..23`) 
 
 Active `CAMPOS` keys: `PODIUMSTART (18)`, `PODIUM (19)`, `PODIUMVIEW1 (20)`, `PODIUMVIEW2 (21)`, `PODIUMVIEW3 (22)`. (`PODIUMLOSE (23)` is intentionally unused.)
 
-1. **Mode 1 — Default Stock Frontend (`levels/frontend`, `>= 3` frontend cars):** Runs the full 12-stage 3D animated podium ceremony using the live-calibrated `PODIUM_CONFIG.stock_campos`, `stock_pedestals`, `trophy.absolute_pos`, and `vfx` settings.
-2. **Mode 2 — Any Custom Frontend (2D Podium Cards — `FALLBACK_2D_CARDS`):** Leaves the custom frontend's camera and cars untouched and runs: Stage 3 (`CUP_FINISHED`) → **2D Gold/Silver/Bronze Podium Cards** (`cards_2d_hold_sec = 8.0s`, with sphere-randomized Fireworks `19` launching `200` units in front of the live camera through the end of Stage 9) → Stage 9/10 (`FINAL_MESSAGES` / `MESSAGES_HOLD`) → Stage 11 (`FINAL_STANDINGS`) → Stage 12 (`EXIT_TO_MENU`).
+1. **Mode 1 — Default Stock Frontend (`levels/frontend`, `>= 3` frontend cars):** Runs the full 13-stage 3D animated podium ceremony using the live-calibrated `PODIUM_CONFIG.stock_campos`, `stock_pedestals`, `trophy.absolute_pos`, and `vfx` settings.
+2. **Mode 2 — Any Custom Frontend (2D Podium Cards — `FALLBACK_2D_CARDS`):** Leaves the custom frontend's camera and cars untouched and runs: Stage 3 (`CUP_FINISHED`) → **2D Gold/Silver/Bronze Podium Cards** (`cards_2d_hold_sec = 8.0s`, with sphere-randomized Fireworks `19` launching `200` units in front of the live camera through the end of Stage 9) → Stage 9/10 (`FINAL_MESSAGES` / `MESSAGES_HOLD`) → Stage 11 (`FINAL_STANDINGS`) → Stage 12 (`FINAL_RACE_SUMMARY`) → Stage 13 (`EXIT_TO_MENU`).
 
 ### 3.2 Look-At Math, Smooth Glides & `GUI 0` Return
 
@@ -249,11 +251,11 @@ local PODIUM_CONFIG = {
 
 ### 6.1 Player Controls
 
-| Input | Stages 1–10 | Stage 11 (Final Standings) | Stage 12 (`EXIT_CAM_GLIDE`) |
-| :--- | :--- | :--- | :--- |
-| **`ENTER` / `FIRE`** | **Two-step smart skip:** On multi-step stages (Stages 4–6 & Stage 9), 1st press completes the stage into its `HOLD` view, 2nd press advances; single-step stages advance immediately. (`0.28s` debounce.) | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
-| **`Esc` / `PAUSE`** | **Jump directly to Stage 11:** reveals/places all Top-3 cars, VFX & trophy, snaps camera to `PODIUM`, and opens Final Standings. | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
-| **`UP` / `DOWN` / `LEFT` / `RIGHT`** | Ignored | Scrolls Final Standings (`±1` / `±6` rows) when `> 18` racers | Ignored |
+| Input | Stages 1–10 | Stage 11 (Final Standings) | Stage 12 (All Races Summary) | Stage 13 (`EXIT_CAM_GLIDE`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **`ENTER` / `FIRE`** | **Two-step smart skip:** On multi-step stages (Stages 4–6 & Stage 9), 1st press completes the stage into its `HOLD` view, 2nd press advances; single-step stages advance immediately. (`0.28s` debounce.) | Advances to Stage 12 (`FINAL_RACE_SUMMARY`) | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
+| **`Esc` / `PAUSE`** | **Jump directly to Stage 11:** reveals/places all Top-3 cars, VFX & trophy, snaps camera to `PODIUM`, and opens Final Standings. | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
+| **`UP` / `DOWN` / `LEFT` / `RIGHT`** | Ignored | Scrolls Final Standings vertically (`±1` / `±6` rows) when `> 18` racers | 2D scroll: `UP/DOWN` scrolls cars (`±1`, `LShift`: `±5`); `LEFT/RIGHT` scrolls track columns (`±1`, `LShift`: `±3`) | Ignored |
 
 ### 6.2 Built-In `-dev` Calibration Helper (`DevCalib`)
 
@@ -261,7 +263,7 @@ Active **only** when `ml.is_dev_mode_enabled() == true` in the frontend (complet
 
 | Hotkey | Action |
 | :--- | :--- |
-| **`F8`** | Launch instant **Mock Podium Preview** (3 human players: P1 1st, P2 2nd on podium, P3 4th off podium + CPUs) without modifying any real save file. |
+| **`F8`** | Launch instant **Mock Podium Preview** (3 human players: P1 1st, P2 2nd on podium, P3 4th off podium + CPUs across 10 real installed tracks with full 2D race history, `0`-pt finishes, and a mocked `SKIP` stage) without modifying any real save file. |
 | **`LShift + F8`** | Launch instant **Mock Podium Preview (CPU Winner / Option 2)**. |
 | **`F6`** | Toggle live **Free-Cam, Pedestal Calibrator & Object/VFX Lab** (`WASD` move, `Q`/`E` down/up, `Arrow Keys` look, `LShift` 3× fast, `LCtrl` 0.25× fine). |
 | **`1` / `2` / `3`** *(in `F6`)* | Place & **freeze** wincar `cid = 0 / 1 / 2` at the camera Focus point (re-applied every frame so frontend AI cannot drive it away). |

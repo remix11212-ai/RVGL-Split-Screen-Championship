@@ -71,7 +71,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 
 - **User-Configurable Settings (top of file):**
   - `MAX_LAPS_OVERRIDE = 50` — maximum selectable fixed lap count in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
-  - `PODIUM_CONFIG` — centralized static tuning block for the 12-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
+  - `PODIUM_CONFIG` — centralized static tuning block for the 13-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"`
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
@@ -194,6 +194,7 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
   - Header keys: `version`, `profile`, `cup_id`, `cup_folder`, `cup_name`, `stage_index`, `player_count`, `difficulty`, `pickups`, `laps_override`, `point_scheme_name`, `cpu_class_idx`, `allow_custom`, `active_points` (comma-separated).
   - Pipe-delimited `stage=` rows: `level_id|laps|mirrored|reversed|folder|name`
   - Pipe-delimited `roster=` rows: `slot|car_id|is_human|player_id|name|model_id|skin_id|points|wins|best_place|last_place`
+  - Optional `stage_history=` rows (backward-compatible with existing `SAVE_VERSION = 2` saves): `stage_idx|skipped|slot:place:points,slot:place:points,...` preserving the 2D `App.stage_results` table across quit/resume.
   - Field values are sanitized with `esc_field()` (replaces `|`, `\r`, `\n` with spaces).
 - **`Persistence.save()`:** Ensures `DATA_DIR` exists via `ml.create_dir(DATA_DIR)` and writes the serialized checkpoint.
 - **`Persistence.clear()`:** Truncates the profile's save file to `""` and clears `App.pending_save`.
@@ -212,7 +213,7 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
   - `are_all_roster_cars_finished()` verifies all active roster `car_id`s (`0..29`) directly instead of relying solely on RVGL's native `ml.is_race_finished(true)` when `#App.roster > 16`.
   - Prevents post-finish rank corruption caused by RVGL AI continuing to drive cars past the finish line.
 - **`compute_standings_rows_and_open_pre_tally(was_skipped)`:**
-  - **Skipped stage (`was_skipped == true`):** Awards `0` points to all racers, increments `App.stage_index`, saves/clears progress, and jumps straight to `POST_RACE_FINAL`.
+  - **Skipped stage (`was_skipped == true`):** Records `skipped = true, place = nil, points = 0` for all racers into `App.stage_results[App.stage_index]`, awards `0` points to all racers, increments `App.stage_index`, saves/clears progress, and jumps straight to `POST_RACE_FINAL`.
   - **Completed stage:**
     1. Separates roster into `finished_list` (sorted strictly by crossing `seq`, then `cap_time`, then `frozen_rank`, then `slot`) and `unfinished_list` (sorted by `live_rank`, then track `progress`, then `slot`).
     2. For each finished car, queries `ml.get_leaderboard_time(final_rank)` *after* sorting; uses official RVGL leaderboard time if within `2.5s` of captured `cap_time`.
@@ -220,13 +221,13 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
     4. Hides HUD (`ml.enable_hud(false)`), enables `standings_override`, closes `GUI 1` if open, builds `App.standings_rows` in previous standings order, sets `DEBOUNCE_SECONDS`, and enters `POST_RACE_PRE_TALLY`.
 - **`sort_standings_rows_live()` & `finalize_tally()`:**
   - Re-sorts `App.standings_rows` on every `+1` tally tick (`TALLY_TICK_SECONDS = 0.30s`) while updating `cur_rank` (rendered smoothly via exponential lerp on `visual_slot`).
-  - `finalize_tally()` commits final `points`, `wins`, `best_place`, `last_place` onto `App.roster`, increments `App.stage_index`, persists or clears save state, and enters `POST_RACE_FINAL` with a `0.45s` input unlock delay.
+  - `finalize_tally()` commits final `points`, `wins`, `best_place`, `last_place` onto `App.roster`, records every racer's exact race position and awarded points into the 2D `App.stage_results[App.stage_index][slot]` table, increments `App.stage_index`, persists or clears save state, and enters `POST_RACE_FINAL` with a `0.45s` input unlock delay.
 
 ### Module 7 — `Podium` & `DevCalib`
 
-> **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 12-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` calibration hotkeys.
+> **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 13-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` calibration hotkeys.
 
-- **`Podium`:** Drives the 12-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), running the full 3D ceremony on stock `levels/frontend` and 2D Gold/Silver/Bronze podium cards (`FALLBACK_2D_CARDS`) on any custom frontend, disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), and smoothly gliding the camera back to `GUI 0` on exit.
+- **`Podium`:** Drives the 13-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `FINAL_RACE_SUMMARY` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), running the full 3D ceremony on stock `levels/frontend` and 2D Gold/Silver/Bronze podium cards (`FALLBACK_2D_CARDS`) on any custom frontend, disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), and smoothly gliding the camera back to `GUI 0` on exit.
 - **`DevCalib` (`-dev` only):** Provides `F8` / `LShift+F8` mock podium previews, `F6` Free-Cam with `1`/`2`/`3` frozen wincar placement (`0` unfreeze) & `T` test Cup, and `F7` `modloader.log` snapshot logging.
 
 ### Module 8 — `MenuFlow`
@@ -258,7 +259,7 @@ Handles all native RVGL menu integration and navigation guards.
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
-| `UI.draw_podium_overlay(dt)` | `PODIUM_CEREMONY` | Stage-aware podium renderer: Stage 3 banner, 2D Gold/Silver/Bronze fallback cards, Stages 4–6 native `gfx/font.bmo` big red `3rd`/`2nd`/`1st` sprites + borderless larger names, Stage 8 subtle skip hint, Stages 9–10 sequential centered 2-line translucent-strip message blocks, and Stage 11 full-screen scrollable single-column Final Standings (`#`, Carbox, Racer, `PTS`, `W`, `BEST`) over the live `PODIUM` scene. |
+| `UI.draw_podium_overlay(dt)` | `PODIUM_CEREMONY` | Stage-aware podium renderer: Stage 3 banner, 2D Gold/Silver/Bronze fallback cards, Stages 4–6 native `gfx/font.bmo` big red `3rd`/`2nd`/`1st` sprites + borderless larger names, Stage 8 subtle skip hint, Stages 9–10 sequential centered 2-line translucent-strip message blocks, Stage 11 full-screen scrollable single-column Final Standings (`#`, Carbox, Racer, `PTS`, `W`, `BEST`), and Stage 12 full-screen 2D-scrollable All-Cars × All-Races summary (`#`, Carbox, Racer frozen left; `#s` + track `gfx` thumbnail + truncated track name columns scrolling horizontally with `1st (+25)` green/grey/SKIP cells; `TOTAL` frozen right) over the live `PODIUM` scene. |
 
 ---
 
