@@ -10,7 +10,7 @@
 After the final stage's standings screen, the mod returns to RVGL's active frontend (`levels/<active_frontend>`) and runs a 12-stage cinematic championship finale:
 
 1. **Three-Tier `CAMPOS` Camera System (`PODIUMSTART`, `PODIUM`, `PODIUMVIEW1`, `PODIUMVIEW2`, `PODIUMVIEW3`):** Loads custom camera overrides from `levels/<folder>/<folder>.txt`, uses live-calibrated built-in defaults on stock `levels/frontend`, and falls back cleanly to **2D Gold/Silver/Bronze carbox podium cards** + final messages + Final Standings on custom frontends without podium `CAMPOS`.
-2. **Sequential 3rd → 2nd → 1st Reveals:** Smooth cubic `(Eye, Focus)` camera glides, native high-res big red `3rd`/`2nd`/`1st` graphics sliced directly from `gfx/font.bmo` (auto-falling back to `gfx/font.bmp` and bold text) with borderless larger racer names below, flicker-free native-gravity car drops (Clockwork AI disabled via `controller = 0` + torque cutoff), Spark Generators (`16`) + 1st-place Strobe (`14`), and a descending 3D Cup trophy (`object_id = 48`) auto-aimed toward the `PODIUM` camera.
+2. **Sequential 3rd → 2nd → 1st Reveals:** Smooth cubic `(Eye, Focus)` camera glides, native high-res big red `3rd`/`2nd`/`1st` graphics sliced directly from `gfx/font.bmo` (auto-falling back to `gfx/font.bmp` and bold text) with borderless larger racer names below, flicker-free native-gravity car drops (Clockwork AI disabled via `controller = 0` + torque cutoff), upward Spark Generators (`16`) behind each car on landing, continuous sphere-randomized Fireworks (`19`), and a descending 3D Cup trophy (`object_id = 48`) auto-aimed toward the `PODIUM` camera.
 3. **Full Podium Showcase & Sequential Victory Messages:** Pulls back to the wide `PODIUM` shot (`30s` clean view with subtle bottom skip hint), reveals up to **4 sequential centered 2-line message blocks** (wrapped in borderless translucent strips) tailored to split-screen & future single-player rosters, and opens a full-screen scrollable single-column Final Championship Standings table over the live 3D podium.
 4. **Smooth Exit & Full Restoration:** Glides the camera smoothly back to the exact snapshotted `GUI 0` Main Menu camera (`EXIT_CAM_GLIDE`), cleans up all spawned objects, restores all 3 wincars (models, skins, positions, angles, controllers, and drive parameters), and re-opens `GUI 0`.
 5. **Consistent Skipping:** `ENTER` / `FIRE` performs two-step smart skipping across every stage; `Esc` / `PAUSE` jumps directly from Stages 1–10 into Stage 11 (Final Standings) with all podium props cleanly finalized.
@@ -31,7 +31,7 @@ flowchart TD
     S4 --> S5Check
     S5Check -->|Yes| S5["5. REVEAL_2ND<br/>PODIUMVIEW2 -&gt; 1s -&gt; big red 2nd GFX<br/>-&gt; 1s -&gt; Borderless Name + Native Drop + Sparks -&gt; 5s"]
     S5Check -->|No (future 1P solo)| S6
-    S5 --> S6["6. REVEAL_1ST<br/>PODIUMVIEW1 -&gt; 1s -&gt; big red 1st GFX<br/>-&gt; 1s -&gt; Name + Native Drop + Sparks/Strobe/Fanfare<br/>-&gt; 3s -&gt; Cup Trophy Descends -&gt; 5s"]
+    S5 --> S6["6. REVEAL_1ST<br/>PODIUMVIEW1 -&gt; 1s -&gt; big red 1st GFX<br/>-&gt; 1s -&gt; Name + Native Drop + Sparks/Fanfare<br/>-&gt; 3s -&gt; Cup Trophy Descends -&gt; 5s"]
     S6 --> S7["7. CAM_TO_PODIUM<br/>Smooth glide to PODIUM"]
     S7 --> S8["8. PODIUM_SHOWCASE<br/>Clean full podium + subtle skip hint (30s)"]
     S8 --> S9["9. FINAL_MESSAGES<br/>Option 1: Up to 4 sequential centered blocks (2s each)<br/>Option 2: CPU Won (2-line centered block)"]
@@ -50,7 +50,7 @@ flowchart TD
 | **3** | `CUP_FINISHED` | Hold `PODIUMSTART` | Framed gold headline `"<Cup Name> Cup finished!"` + subtle bottom skip hint. | `4.0s` | Advances to Stage 4 (or Stage 5 if `< 3` racers, or `FALLBACK_2D_CARDS` in 2D mode) |
 | **4** | `REVEAL_3RD` *(skipped if `< 3` racers)* | Smooth glide → `PODIUMVIEW3` | 1. Arrive at `PODIUMVIEW3`<br/>2. Wait `1.0s`<br/>3. Show big red **`3rd`** sprite (`gfx/font.bmo` → `gfx/font.bmp`) at center-top<br/>4. Wait `1.0s`<br/>5. Show borderless larger racer name below + reveal 3rd-place car (`cid = 2`) above pedestal 3 for flicker-free native gravity drop + Spark Generator (`16`) + confirm SFX<br/>6. Hold `5.0s` | `cam + 1s + 1s + 5s` | **Two-step smart skip:** 1st press snaps camera, text, sparks & marks 3rd car landed in `HOLD`; 2nd press advances to Stage 5 |
 | **5** | `REVEAL_2ND` *(skipped if `< 2` racers)* | Smooth glide → `PODIUMVIEW2` | Same cadence as Stage 4 for 2nd place (big red **`2nd`** sprite, `cid = 1`, `PODIUMVIEW2`, Spark Generator `16`, confirm SFX). | `cam + 1s + 1s + 5s` | **Two-step smart skip:** 1st press completes into `HOLD`; 2nd press advances to Stage 6 |
-| **6** | `REVEAL_1ST` | Smooth glide → `PODIUMVIEW1` | 1. Arrive at `PODIUMVIEW1`<br/>2. Wait `1.0s`<br/>3. Show larger big red **`1st`** sprite (`gfx_scale_1st = 5.4`) at center-top<br/>4. Wait `1.0s`<br/>5. Show larger borderless winner name + drop 1st-place car (`cid = 0`) + Spark Generator (`16`) + Strobe (`14`) + `SFX.FANFARE`<br/>6. Wait `3.0s`<br/>7. Spawn 3D Cup trophy (`object_id = 48`, auto-aimed toward `PODIUM` camera, upright `pitch = 0, roll = 0`) and descend smoothly along Y down to resting position<br/>8. Hold `5.0s` | `cam + 1s + 1s + 3s + trophy + 5s` | **Two-step smart skip:** 1st press completes camera, 1st car, VFX & Cup trophy into `HOLD`; 2nd press advances to Stage 7 |
+| **6** | `REVEAL_1ST` | Smooth glide → `PODIUMVIEW1` | 1. Arrive at `PODIUMVIEW1`<br/>2. Wait `1.0s`<br/>3. Show larger big red **`1st`** sprite (`gfx_scale_1st = 5.4`) at center-top<br/>4. Wait `1.0s`<br/>5. Show larger borderless winner name + drop 1st-place car (`cid = 0`) + Spark Generator (`16`) on landing + `SFX.FANFARE`<br/>6. Wait `3.0s`<br/>7. Spawn 3D Cup trophy (`object_id = 48`, auto-aimed toward `PODIUM` camera, upright `pitch = 0, roll = 0`) and descend smoothly along Y down to resting position<br/>8. Hold `5.0s` | `cam + 1s + 1s + 3s + trophy + 5s` | **Two-step smart skip:** 1st press completes camera, 1st car, VFX & Cup trophy into `HOLD`; 2nd press advances to Stage 7 |
 | **7** | `CAM_TO_PODIUM` | Smooth glide → `PODIUM` | Smooth glide to `PODIUM` (`ID 19`) showing the full podium, cars, trophy, and sparks. Always uses `PODIUM` (`PODIUMLOSE` is unused). | `cam_glide_sec` (`1.60s`) | Snaps to `PODIUM` & enters Stage 8 |
 | **8** | `PODIUM_SHOWCASE` | Hold `PODIUM` | Clean unobstructed 3D podium view with only a subtle bottom skip hint (`"Press ENTER / FIRE to continue"`). | `30.0s` | Advances to Stage 9 |
 | **9** | `FINAL_MESSAGES` | Hold `PODIUM` | Borderless translucent grey background strips (`bg_rgba = { 10, 12, 20, 145 }`), clustered around screen center, 2-line centered blocks:<br/>**Option 1 (Human won 1st):**<br/>• **Block 1** (`0s`, above center): `"Congratulations!"`<br/>• **Block 2** (`+2s`, centered): Line 1 `<Winner Name>` / Line 2 `"You are the winner!"`<br/>• **Block 3** (`+2s`, below Block 2, *only if other human(s) placed 2nd/3rd*): Line 1 `<Podium Human(s)>` / Line 2 `"Great podium finish!"`<br/>• **Block 4** (`+2s`, below Block 3, *only if other human(s) placed 4th+*): Line 1 `<Off-Podium Human(s)>` / Line 2 `"Better luck next time!"`<br/><br/>**Option 2 (CPU won 1st):**<br/>• Single centered 2-line block: Line 1 `<All Human Names>` / Line 2 `"Better luck next time!"` (enters `MESSAGES_HOLD` immediately). | `2.0s` per step (Option 1)<br/>Immediate (Option 2) | Reveals all remaining blocks immediately into Stage 10 (`MESSAGES_HOLD`) |
@@ -103,9 +103,10 @@ Active `CAMPOS` keys: `PODIUMSTART (18)`, `PODIUM (19)`, `PODIUMVIEW1 (20)`, `PO
 
 ### 4.3 Celebratory VFX & Audio
 
-- **Stages 4 & 5:** `Spark Generator` (`object_id = 16`) behind each revealed pedestal + `SFX.CONFIRM`.
-- **Stage 6:** `Spark Generator` (`16`) + `Strobe` (`14`) behind 1st pedestal + `SFX.FANFARE` (`4`).
-- All spawned object IDs are tracked in `SettingsBackup.podium_backup.spawned_objects` and deleted cleanly on exit/abort.
+- **Stages 4 & 5:** Once each car settles onto its pedestal (`phys_settled`), a `Spark Generator` (`object_id = 16`) spawns directly behind the car (`sparks_back_dist = 80` along the car's rear axis, `pitch = -90°` aiming upward, `Type = 0 (SPARK)`, `Spd = 240`, `Var = 60`; `Freq = 20` for 3rd, `100` for 2nd) + `SFX.CONFIRM`.
+- **Stage 6:** `Spark Generator` (`16`) behind 1st car on landing (`Freq = 200`, `pitch = -90°`) + `SFX.FANFARE` (`4`).
+- **Continuous Sphere Fireworks (`object_id = 19`):** Starts the moment the first place number (`3rd`, or `2nd`/`1st` if `< 3` racers) appears on screen and runs continuously until the last Stage 9 message appears (`MESSAGES_HOLD`). Each firework spawns at a uniform random point inside a sphere (`fireworks_center = { -1729.0, -593.0, 1852.0 }`, `fireworks_radius = 180.0`) at random intervals (`0.3s`–`1.5s`).
+- **VFX Stop & Cleanup:** Both Fireworks and all podium Spark Generators (`16`) are stopped and removed together the moment the last Stage 9 message appears (`MESSAGES_HOLD`, or earlier on `Esc` jump to `FINAL_STANDINGS`), while keeping the 3D Cup trophy (`48`) until exit. All remaining podium-spawned objects (`16`, `19`, `48`) are deleted cleanly on exit/abort.
 
 ---
 
@@ -160,14 +161,25 @@ local PODIUM_CONFIG = {
     },
 
     vfx = {
-        enabled           = true,
-        enable_strobe_1st = true,
-        sparks_offset     = { x = -90, y = -35, z = -90 },
-        sparks_angles_deg = { yaw = 0, pitch = 0, roll = 0 },
-        sparks_context    = nil,
-        strobe_offset_1st = { x = -70, y = -120, z = -70 },
-        strobe_angles_deg = { yaw = 0, pitch = 0, roll = 0 },
-        strobe_context    = nil,
+        enabled                          = true,
+        sparks_on_land                   = true,
+        sparks_back_dist                 = 80,
+        sparks_offset                    = { x = 0, y = 0, z = 0 },
+        sparks_angles_deg                = { yaw = 0, pitch = -90, roll = 0 },
+        sparks_context_by_place          = {
+            [1] = { 0, 240, 60, 200 },
+            [2] = { 0, 240, 60, 100 },
+            [3] = { 0, 240, 60,  20 },
+        },
+        sparks_context                   = nil,
+        fireworks_enabled                = true,
+        fireworks_center                 = { -1729.0, -593.0, 1852.0 },
+        fireworks_custom_offset_from_1st = { x = -96.7, y = 139.8, z = 112.2 },
+        fireworks_radius                 = 180.0,
+        fireworks_min_interval           = 0.3,
+        fireworks_max_interval           = 1.5,
+        fireworks_pitch_deg              = -85,
+        fireworks_pitch_var_deg          = 10,
     },
 
     timings = {
@@ -253,8 +265,18 @@ Active **only** when `ml.is_dev_mode_enabled() == true` in the frontend (complet
 | :--- | :--- |
 | **`F8`** | Launch instant **Mock Podium Preview** (3 human players: P1 1st, P2 2nd on podium, P3 4th off podium + CPUs) without modifying any real save file. |
 | **`LShift + F8`** | Launch instant **Mock Podium Preview (CPU Winner / Option 2)**. |
-| **`F6`** | Toggle live **Free-Cam & Pedestal Calibrator** (`WASD` move, `Q`/`E` down/up, `Arrow Keys` look, `LShift` 3× fast, `LCtrl` 0.25× fine). |
+| **`F6`** | Toggle live **Free-Cam, Pedestal Calibrator & Object/VFX Lab** (`WASD` move, `Q`/`E` down/up, `Arrow Keys` look, `LShift` 3× fast, `LCtrl` 0.25× fine). |
 | **`1` / `2` / `3`** *(in `F6`)* | Place & **freeze** wincar `cid = 0 / 1 / 2` at the camera Focus point (re-applied every frame so frontend AI cannot drive it away). |
 | **`0`** *(in `F6`)* | Unfreeze all `1`/`2`/`3`-placed wincars. |
 | **`T`** *(in `F6`)* | Toggle spawning a test Cup trophy (`object_id = 48`) at the camera Focus point. |
-| **`F7`** | Dump ready-to-paste `PODIUM_CONFIG` `Eye`, `Focus`, raw angles, `[FROZEN]` wincar coords, and test Cup coords to `modloader.log` (works both inside `F6` Free-Cam and passively anywhere in the frontend, including vanilla single-player podiums). |
+| **`R` / `LShift + R`** *(in `F6`)* | Snap Free-Cam directly to **`PODIUM`** wide camera (`LShift + R` cycles `PODIUM` → `PODIUMVIEW1` → `PODIUMVIEW2` → `PODIUMVIEW3` → `PODIUMSTART`). |
+| **`[` / `]`** *(in `F6`)* | Cycle selected spawnable object `type_id` (`0..71`; hold `LShift` to cycle **VFX favorites** only). |
+| **`4` / `5` / `6` / `7` / `8`** *(in `F6`)* | Select active parameter slot: `Flag1..4` (for Spark Generator `16`: **`Type 0..30`**, **`AvgSpeed`**, **`SpeedVar`**, **`Freq`**) and `8` = **Spawn Pitch** (`-90°..+90°`). |
+| **`-` / `=`** *(or Numpad `-`/`+`, in `F6`)* | Decrease / Increase active parameter (`LShift` = large step). Auto-refreshes **Live Spark (`V`)** in place so particle changes appear immediately. |
+| **`9`** *(in `F6`)* | Toggle `context` table passing (`ON` vs `nil`). |
+| **`V` / `LShift + V`** *(in `F6`)* | Place/move **Live Spark Generator (`16`)** at Focus (`LShift + V` removes it). |
+| **`F` / `LShift + F`** *(in `F6`)* | Launch a test **Firework (`19`)** at Focus using current Spawn Pitch (`LShift + F` aims along camera look vector). |
+| **`G`** *(in `F6`)* | Toggle continuous **Podium Fireworks Salvo** firing behind/around the 3 pedestals every `0.85s`. |
+| **`SPACE`** *(in `F6`)* | Stamp/spawn the currently selected object (`type_id`, angles, `context`) at Focus (stackable). |
+| **`Backspace` / `C`** *(in `F6`)* | `Backspace` removes last spawned object; `C` clears all spawned test objects, Live Spark, and Salvo. |
+| **`F7`** | Dump ready-to-paste `PODIUM_CONFIG` `Eye`, `Focus`, raw angles, `[FROZEN]` wincar coords, test Cup coords, and all **Live Spark / placed Object Lab entries** (with `offset_from_1st` & `context`) to `modloader.log` (works both inside `F6` Free-Cam and passively anywhere in the frontend, including vanilla single-player podiums). |

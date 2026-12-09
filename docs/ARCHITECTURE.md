@@ -141,7 +141,7 @@ Centralized state-guard ensuring RVGL's user settings, profile unlocks, GUI stri
 | `restore_cup_unlocks()` | Restores every cup's original profile unlock flag immediately upon leaving `GUI 17` (preventing false unlocks in mods like `AdditionalUnlocks`). |
 | `restore_pause_patch()` | Restores the replaced `GUI 1` string (`string_id = 124`) via `ml.replace_string` and calls `ml.stop_gui_override()` if active. |
 | `set_track_sfx_muted(muted)` | Mutes/unmutes GUI sound type `3` while inside Car Selection (`GUI 5`/`24`) so background track preview SFX do not bleed during `GUI 6` interception. |
-| `restore_podium_scene()` | Deletes all tracked spawned objects (`spawned_objects`: trophy, sparks, strobe), restores wincars (`model_id`, `skin_id`, rendering offset, position, angles, `controller`, `top_speed`, `steer_rate`, `wheel_engine_ratio[0..3]`), restores the snapshotted `GUI 0` camera (`menu_cam`), and restores `screensaver`. |
+| `restore_podium_scene()` | Deletes all podium-spawned objects (Sparks `16`, Fireworks `19`, Cup trophy `48`), restores wincars (`model_id`, `skin_id`, rendering offset, position, angles, `controller`, `top_speed`, `steer_rate`, `wheel_engine_ratio[0..3]`), restores the snapshotted `GUI 0` camera (`menu_cam`), and restores `screensaver`. |
 | `set_standings_override(enabled)` | Tracks and toggles `ml.start_gui_override()` / `ml.stop_gui_override()` for the post-race standings overlay. |
 | `restore_all()` | Calls all restore routines in safe order (`pause_patch`, `standings_override`, `cup_unlocks`, `track_sfx_muted`, `podium_scene`, `game_settings`). |
 
@@ -226,7 +226,7 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
 
 > **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 12-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` calibration hotkeys.
 
-- **`Podium`:** Drives the 12-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), parsing `levels/<folder>/<folder>.txt` `CAMPOS` with stock defaults and 2D card fallback (`FALLBACK_2D_CARDS`), disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`) and Spark (`16`) / Strobe (`14`) VFX, and smoothly gliding the camera back to `GUI 0` on exit.
+- **`Podium`:** Drives the 12-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), parsing `levels/<folder>/<folder>.txt` `CAMPOS` with stock defaults and 2D card fallback (`FALLBACK_2D_CARDS`), disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), and smoothly gliding the camera back to `GUI 0` on exit.
 - **`DevCalib` (`-dev` only):** Provides `F8` / `LShift+F8` mock podium previews, `F6` Free-Cam with `1`/`2`/`3` frozen wincar placement (`0` unfreeze) & `T` test Cup, and `F7` `modloader.log` snapshot logging.
 
 ### Module 8 — `MenuFlow`
