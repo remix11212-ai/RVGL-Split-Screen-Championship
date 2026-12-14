@@ -247,17 +247,17 @@ local PODIUM_CONFIG = {
 
 ---
 
-## 6. Controls, Skip Policy & `-dev` Calibration Tools
+## 6. Controls, Skip Policy & `-dev` Mock Preview
 
 ### 6.1 Player Controls
 
 | Input | Stages 1–10 | Stage 11 (Final Standings) | Stage 12 (All Races Summary) | Stage 13 (`EXIT_CAM_GLIDE`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **`ENTER` / `FIRE`** | **Two-step smart skip:** On multi-step stages (Stages 4–6 & Stage 9), 1st press completes the stage into its `HOLD` view, 2nd press advances; single-step stages advance immediately. (`0.28s` debounce.) | Advances to Stage 12 (`FINAL_RACE_SUMMARY`) | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
-| **`Esc` / `PAUSE`** | **Jump directly to Stage 11:** reveals/places all Top-3 cars, VFX & trophy, snaps camera to `PODIUM`, and opens Final Standings. | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
-| **`UP` / `DOWN` / `LEFT` / `RIGHT`** | Ignored | Scrolls Final Standings vertically (`±1` / `±6` rows) when `> 18` racers | 2D scroll: `UP/DOWN` scrolls cars (`±1`, `LShift`: `±5`); `LEFT/RIGHT` scrolls track columns (`±1`, `LShift`: `±3`) | Ignored |
+| **`ENTER` / `A` / `FIRE`** | **Two-step smart skip:** On multi-step stages (Stages 4–6 & Stage 9), 1st press completes the stage into its `HOLD` view, 2nd press advances; single-step stages advance immediately. (`0.28s` debounce.) | Advances to Stage 12 (`FINAL_RACE_SUMMARY`) | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
+| **`Esc` / `B` / `Back` / `Start` / `PAUSE`** | **Jump directly to Stage 11:** reveals/places all Top-3 cars, VFX & trophy, snaps camera to `PODIUM`, and opens Final Standings. | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
+| **`UP` / `DOWN` / `LEFT` / `RIGHT` (or `D-Pad`)** | Ignored | Scrolls Final Standings vertically (`±1` / `±6` rows) when `> 18` racers | 2D scroll: `UP/DOWN` (`D-Pad Up/Down`) scrolls cars (`±1`, `LShift`: `±5`); `LEFT/RIGHT` (`D-Pad Left/Right`) scrolls track columns (`±1`, `LShift`: `±3`) | Ignored |
 
-### 6.2 Built-In `-dev` Calibration Helper (`DevCalib`)
+### 6.2 Built-In `-dev` Mock Podium Preview
 
 Active **only** when `ml.is_dev_mode_enabled() == true` in the frontend (completely inactive in normal gameplay):
 
@@ -265,18 +265,3 @@ Active **only** when `ml.is_dev_mode_enabled() == true` in the frontend (complet
 | :--- | :--- |
 | **`F8`** | Launch instant **Mock Podium Preview** (3 human players: P1 1st, P2 2nd on podium, P3 4th off podium + CPUs across 10 real installed tracks with full 2D race history, `0`-pt finishes, and a mocked `SKIP` stage) without modifying any real save file. |
 | **`LShift + F8`** | Launch instant **Mock Podium Preview (CPU Winner / Option 2)**. |
-| **`F6`** | Toggle live **Free-Cam, Pedestal Calibrator & Object/VFX Lab** (`WASD` move, `Q`/`E` down/up, `Arrow Keys` look, `LShift` 3× fast, `LCtrl` 0.25× fine). |
-| **`1` / `2` / `3`** *(in `F6`)* | Place & **freeze** wincar `cid = 0 / 1 / 2` at the camera Focus point (re-applied every frame so frontend AI cannot drive it away). |
-| **`0`** *(in `F6`)* | Unfreeze all `1`/`2`/`3`-placed wincars. |
-| **`T`** *(in `F6`)* | Toggle spawning a test Cup trophy (`object_id = 48`) at the camera Focus point. |
-| **`R` / `LShift + R`** *(in `F6`)* | Snap Free-Cam directly to **`PODIUM`** wide camera (`LShift + R` cycles `PODIUM` → `PODIUMVIEW1` → `PODIUMVIEW2` → `PODIUMVIEW3` → `PODIUMSTART`). |
-| **`[` / `]`** *(in `F6`)* | Cycle selected spawnable object `type_id` (`0..71`; hold `LShift` to cycle **VFX favorites** only). |
-| **`4` / `5` / `6` / `7` / `8`** *(in `F6`)* | Select active parameter slot: `Flag1..4` (for Spark Generator `16`: **`Type 0..30`**, **`AvgSpeed`**, **`SpeedVar`**, **`Freq`**) and `8` = **Spawn Pitch** (`-90°..+90°`). |
-| **`-` / `=`** *(or Numpad `-`/`+`, in `F6`)* | Decrease / Increase active parameter (`LShift` = large step). Auto-refreshes **Live Spark (`V`)** in place so particle changes appear immediately. |
-| **`9`** *(in `F6`)* | Toggle `context` table passing (`ON` vs `nil`). |
-| **`V` / `LShift + V`** *(in `F6`)* | Place/move **Live Spark Generator (`16`)** at Focus (`LShift + V` removes it). |
-| **`F` / `LShift + F`** *(in `F6`)* | Launch a test **Firework (`19`)** at Focus using current Spawn Pitch (`LShift + F` aims along camera look vector). |
-| **`G`** *(in `F6`)* | Toggle continuous **Podium Fireworks Salvo** firing behind/around the 3 pedestals every `0.85s`. |
-| **`SPACE`** *(in `F6`)* | Stamp/spawn the currently selected object (`type_id`, angles, `context`) at Focus (stackable). |
-| **`Backspace` / `C`** *(in `F6`)* | `Backspace` removes last spawned object; `C` clears all spawned test objects, Live Spark, and Salvo. |
-| **`F7`** | Dump ready-to-paste `PODIUM_CONFIG` `Eye`, `Focus`, raw angles, `[FROZEN]` wincar coords, test Cup coords, and all **Live Spark / placed Object Lab entries** (with `offset_from_1st` & `context`) to `modloader.log` (works both inside `F6` Free-Cam and passively anywhere in the frontend, including vanilla single-player podiums). |

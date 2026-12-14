@@ -77,8 +77,10 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
   - `SAVE_VERSION = 2`
 - **Input & Audio Constants:**
-  - SDL keycodes: `KEY_RETURN (13)`, `KEY_ESCAPE (27)`, `KEY_KP_ENTER (1073741912)`, `KEY_RIGHT`, `KEY_LEFT`, `KEY_DOWN`, `KEY_UP`.
-  - Input helpers (`is_accept_input`, `is_back_input`, `is_up_input`, `is_down_input`, `is_left_input`, `is_right_input`) accept both keyboard SDL keycodes and RVGL gamepad actions (`FIRE`, `PAUSE`, `ACCELERATE`, `REVERSE`, `LEFT`, `RIGHT`).
+  - SDL keycodes grouped in `KEY`: `KEY.RETURN (13)`, `KEY.ESCAPE (27)`, `KEY.F8`, `KEY.KP_ENTER (1073741912)`, `KEY.RIGHT`, `KEY.LEFT`, `KEY.DOWN`, `KEY.UP`, `KEY.LSHIFT`.
+  - SDL GameController button keycodes grouped in `PAD` (`1000 + SDL_GameControllerButton`): `PAD.A (1000)`, `PAD.B (1001)`, `PAD.BACK (1004)`, `PAD.START (1006)`, `PAD.DPAD_UP (1011)`, `PAD.DPAD_DOWN (1012)`, `PAD.DPAD_LEFT (1013)`, `PAD.DPAD_RIGHT (1014)` (`PAD.KEY_MIN = 1000 .. PAD.KEY_MAX = 1020`).
+  - Dynamic input-device tracking (`last_input_mode = "keyboard" | "gamepad"`): updated on every `on_key_pressed()` call so `Locale.t()` automatically resolves `_pad` hint variants when a gamepad button was last pressed and keyboard hints when a keyboard key was last pressed.
+  - Input helpers (`is_accept_input`, `is_back_input`, `is_up_input`, `is_down_input`, `is_left_input`, `is_right_input`) accept keyboard SDL keycodes, explicit SDL GameController menu buttons (taking precedence over `action` bindings so custom driving bindings on `A`/`B`/`D-Pad` never hijack menu navigation), and digital RVGL action bindings (`FIRE`, `PAUSE`, `ACCELERATE`, `REVERSE`, `LEFT`, `RIGHT`).
   - `SFX`: `NAV = 34`, `CONFIRM = 30`, `CANCEL = 29`, `FANFARE = 4`.
 - **Visual Theme & Player Colors:**
   - `FRAME_COLORS`: Maps `ml.get_gui_color()` (`0` Blue, `1` Red, `2` Yellow) to RGB via `get_theme_rgb()`.
@@ -102,8 +104,8 @@ Located at the top of `mods/splitscreen_championship.lua`:
 
 ### Module 1 — `Locale`
 
-- Stores two complete dictionaries in `STRINGS`: `English` and `Polski`.
-- `Locale.t(key, ...)`: Resolves language dynamically via `ml.get_game_language()`, falls back to `English`, then `key`, and applies `string.format` when varargs are provided.
+- Stores two complete dictionaries in `STRINGS`: `English` and `Polski`, including `_pad` gamepad hint variants for all custom-menu prompts.
+- `Locale.t(key, ...)`: Resolves language dynamically via `ml.get_game_language()`, automatically prefers `<key>_pad` when `last_input_mode == "gamepad"`, falls back to `English`, then `key`, and applies `string.format` when varargs are provided.
 - `Locale.ts(key, ...)`: Wrapper around `Locale.t(...)` piped through `sprite_safe()` for `ml.draw_game_sprite_text()`.
 
 ### Module 2 — `CupParser`
@@ -223,12 +225,11 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
   - Re-sorts `App.standings_rows` on every `+1` tally tick (`TALLY_TICK_SECONDS = 0.30s`) while updating `cur_rank` (rendered smoothly via exponential lerp on `visual_slot`).
   - `finalize_tally()` commits final `points`, `wins`, `best_place`, `last_place` onto `App.roster`, records every racer's exact race position and awarded points into the 2D `App.stage_results[App.stage_index][slot]` table, increments `App.stage_index`, persists or clears save state, and enters `POST_RACE_FINAL` with a `0.45s` input unlock delay.
 
-### Module 7 — `Podium` & `DevCalib`
+### Module 7 — `Podium`
 
-> **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 13-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` calibration hotkeys.
+> **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 13-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` `F8` mock preview.
 
-- **`Podium`:** Drives the 13-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `FINAL_RACE_SUMMARY` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), running the full 3D ceremony on stock `levels/frontend` and 2D Gold/Silver/Bronze podium cards (`FALLBACK_2D_CARDS`) on any custom frontend, disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), and smoothly gliding the camera back to `GUI 0` on exit.
-- **`DevCalib` (`-dev` only):** Provides `F8` / `LShift+F8` mock podium previews, `F6` Free-Cam with `1`/`2`/`3` frozen wincar placement (`0` unfreeze) & `T` test Cup, and `F7` `modloader.log` snapshot logging.
+- **`Podium`:** Drives the 13-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `FINAL_RACE_SUMMARY` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), running the full 3D ceremony on stock `levels/frontend` and 2D Gold/Silver/Bronze podium cards (`FALLBACK_2D_CARDS`) on any custom frontend, disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), smoothly gliding the camera back to `GUI 0` on exit, and providing `Podium.start_mock_podium(cpu_wins)` (`F8` / `LShift+F8` in `-dev` mode).
 
 ### Module 8 — `MenuFlow`
 
@@ -276,10 +277,10 @@ All 11 global callbacks registered with RVGL Lua Modloader:
 | `on_car_lap_complete(car_id, new_lap)` | Calls `record_car_finish(car_id, "lap_cb")` when `new_lap > App.race_laps`. |
 | `on_car_track_zone_change(car_id, old_zone, new_zone, valid_zone)` | Tracks per-car `race_last_zone` and track-wide `race_max_zone` for unfinished-CPU time estimation. |
 | `on_gui_response(gui_id, response)` | Delegates directly to `MenuFlow.on_gui_response(gui_id, response)`. |
-| `on_key_pressed(key, action, player_id)` | Handles `-dev` frontend calibration hotkeys (`F6`, `F7`, `F8`, `0`–`3`, `T`) and custom screen input (`PRE_START_SETTINGS`, `WAITING_FOR_CONFIRM`, `POST_RACE_*`, `PODIUM_CEREMONY` two-step skip / `Esc` jump / Stage 11 scroll) with `input_unlock_time` debouncing. |
-| `on_profile_change(prev, cur)` | Calls `DevCalib.cleanup()` + `SettingsBackup.restore_all()` and resets `App` / `Podium.rt` state so saves and state never leak across profiles. |
-| `on_quit()` | Calls `DevCalib.cleanup()` + `SettingsBackup.restore_all()`. |
-| `shutdown()` | Calls `DevCalib.cleanup()` + `SettingsBackup.restore_all()`. |
+| `on_key_pressed(key, action, player_id)` | Updates `last_input_mode`, handles `-dev` frontend mock podium preview (`F8` / `LShift+F8`), and dispatches custom screen input (`PRE_START_SETTINGS`, `WAITING_FOR_CONFIRM`, `POST_RACE_*`, `PODIUM_CEREMONY` two-step skip / `Esc`/`B`/`Start` jump / Stage 11–12 scroll) with `input_unlock_time` debouncing. |
+| `on_profile_change(prev, cur)` | Calls `SettingsBackup.restore_all()` and resets `App` / `Podium.rt` state so saves and state never leak across profiles. |
+| `on_quit()` | Calls `SettingsBackup.restore_all()`. |
+| `shutdown()` | Calls `SettingsBackup.restore_all()`. |
 
 ---
 

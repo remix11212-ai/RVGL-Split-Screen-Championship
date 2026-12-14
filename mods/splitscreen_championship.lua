@@ -30,7 +30,7 @@ local PODIUM_CONFIG = {
     camera = {
         invert_pitch       = false, -- Flip if set_camera_angles pitch sign is inverted on your setup
         yaw_offset_deg     = 0,     -- Yaw axis alignment offset in degrees (0 = +Z forward)
-        focus_log_distance = 500,   -- Forward distance used by F7 logger to compute Focus from camera angles
+        focus_log_distance = 500,   -- Default forward focus distance used by pose_to_eye_focus()
     },
 
     -- 1. Stock frontend ("levels/frontend") calibrated CAMPOS cameras (IDs 18..22)
@@ -167,48 +167,33 @@ local DATA_DIR          = "splitscreen_championship_data"
 local POINT_SCHEMES_REL = "mods/" .. DATA_DIR .. "/point_schemes.txt"
 local SAVE_VERSION      = 2
 
-local KEY_BACKSPACE = 8
-local KEY_RETURN    = 13
-local KEY_ESCAPE    = 27
-local KEY_SPACE     = 32
-local KEY_MINUS     = 45
-local KEY_0         = 48
-local KEY_1         = 49
-local KEY_2         = 50
-local KEY_3         = 51
-local KEY_4         = 52
-local KEY_5         = 53
-local KEY_6         = 54
-local KEY_7         = 55
-local KEY_8         = 56
-local KEY_9         = 57
-local KEY_EQUALS    = 61
-local KEY_LBRACKET  = 91
-local KEY_RBRACKET  = 93
-local KEY_A         = 97
-local KEY_C         = 99
-local KEY_D         = 100
-local KEY_E         = 101
-local KEY_F         = 102
-local KEY_G         = 103
-local KEY_Q         = 113
-local KEY_R         = 114
-local KEY_S         = 115
-local KEY_T         = 116
-local KEY_V         = 118
-local KEY_W         = 119
-local KEY_F6        = 1073741887
-local KEY_F7        = 1073741888
-local KEY_F8        = 1073741889
-local KEY_KP_MINUS  = 1073741910
-local KEY_KP_PLUS   = 1073741911
-local KEY_KP_ENTER  = 1073741912
-local KEY_RIGHT     = 1073741903
-local KEY_LEFT      = 1073741904
-local KEY_DOWN      = 1073741905
-local KEY_UP        = 1073741906
-local KEY_LCTRL     = 1073742048
-local KEY_LSHIFT    = 1073742049
+local KEY = {
+    RETURN   = 13,
+    ESCAPE   = 27,
+    F8       = 1073741889,
+    KP_ENTER = 1073741912,
+    RIGHT    = 1073741903,
+    LEFT     = 1073741904,
+    DOWN     = 1073741905,
+    UP       = 1073741906,
+    LSHIFT   = 1073742049,
+}
+
+-- RVGL Lua Modloader forwards SDL_CONTROLLERBUTTONDOWN as key = 1000 + SDL_GameControllerButton
+local PAD = {
+    KEY_MIN    = 1000,
+    KEY_MAX    = 1020,
+    A          = 1000, -- SDL_CONTROLLER_BUTTON_A
+    B          = 1001, -- SDL_CONTROLLER_BUTTON_B
+    BACK       = 1004, -- SDL_CONTROLLER_BUTTON_BACK (View / Select)
+    START      = 1006, -- SDL_CONTROLLER_BUTTON_START (Menu)
+    DPAD_UP    = 1011, -- SDL_CONTROLLER_BUTTON_DPAD_UP
+    DPAD_DOWN  = 1012, -- SDL_CONTROLLER_BUTTON_DPAD_DOWN
+    DPAD_LEFT  = 1013, -- SDL_CONTROLLER_BUTTON_DPAD_LEFT
+    DPAD_RIGHT = 1014, -- SDL_CONTROLLER_BUTTON_DPAD_RIGHT
+}
+
+local last_input_mode = "keyboard" -- "keyboard" | "gamepad" (drives dynamic on-screen hints)
 
 local SFX = {
     NAV     = 34,
@@ -389,28 +374,72 @@ local function format_points_preview(pts)
     return res
 end
 
+local function is_gamepad_key(key)
+    return type(key) == "number" and key >= PAD.KEY_MIN and key <= PAD.KEY_MAX
+end
+
+local function update_last_input_mode(key)
+    if is_gamepad_key(key) then
+        last_input_mode = "gamepad"
+    elseif type(key) == "number" and key > 0 then
+        last_input_mode = "keyboard"
+    end
+end
+
+-- Reserved gamepad menu buttons always perform their standard menu role even if
+-- the player also bound A/B/Start/Back/D-Pad to a car driving action in RVGL.
+local function is_reserved_pad_menu_button(key)
+    return key == PAD.A or key == PAD.B or key == PAD.BACK or key == PAD.START
+        or key == PAD.DPAD_UP or key == PAD.DPAD_DOWN
+        or key == PAD.DPAD_LEFT or key == PAD.DPAD_RIGHT
+end
+
 local function is_accept_input(key, action)
-    return key == KEY_RETURN or key == KEY_KP_ENTER or action == "FIRE"
+    if key == KEY.RETURN or key == KEY.KP_ENTER or key == PAD.A then
+        return true
+    end
+    if is_reserved_pad_menu_button(key) then return false end
+    return action == "FIRE"
 end
 
 local function is_back_input(key, action)
-    return key == KEY_ESCAPE or action == "PAUSE"
+    if key == KEY.ESCAPE or key == PAD.B or key == PAD.BACK or key == PAD.START then
+        return true
+    end
+    if is_reserved_pad_menu_button(key) then return false end
+    return action == "PAUSE"
 end
 
 local function is_up_input(key, action)
-    return key == KEY_UP or action == "ACCELERATE"
+    if key == KEY.UP or key == PAD.DPAD_UP then
+        return true
+    end
+    if is_reserved_pad_menu_button(key) then return false end
+    return action == "ACCELERATE"
 end
 
 local function is_down_input(key, action)
-    return key == KEY_DOWN or action == "REVERSE"
+    if key == KEY.DOWN or key == PAD.DPAD_DOWN then
+        return true
+    end
+    if is_reserved_pad_menu_button(key) then return false end
+    return action == "REVERSE"
 end
 
 local function is_left_input(key, action)
-    return key == KEY_LEFT or action == "LEFT"
+    if key == KEY.LEFT or key == PAD.DPAD_LEFT then
+        return true
+    end
+    if is_reserved_pad_menu_button(key) then return false end
+    return action == "LEFT"
 end
 
 local function is_right_input(key, action)
-    return key == KEY_RIGHT or action == "RIGHT"
+    if key == KEY.RIGHT or key == PAD.DPAD_RIGHT then
+        return true
+    end
+    if is_reserved_pad_menu_button(key) then return false end
+    return action == "RIGHT"
 end
 
 local function ensure_gui_utility()
@@ -564,10 +593,13 @@ local STRINGS = {
         pool_custom        = "Stock + Custom",
         badge_normal_dir   = "[NORMAL DIR]",
         note_normal_dir    = "Note: Mirrored/Reversed stages run in Normal direction.",
-        -- Update hint text to reflect Esc returning to Difficulty/Setup
-        prestart_hint      = "UP/DOWN: Select | LEFT/RIGHT: Change | ENTER/FIRE: Start | ESC: Back to Setup",
-        wait_cpus_prompt   = "Press ENTER / FIRE to finish CPUs & view Cup Standings",
-        wait_all_prompt    = "All racers finished! Press ENTER / FIRE for Cup Standings",
+        -- Update hint text to reflect Esc / B returning to Difficulty/Setup (dynamic keyboard vs gamepad)
+        prestart_hint          = "UP/DOWN: Select | LEFT/RIGHT: Change | ENTER: Start | ESC: Back to Setup",
+        prestart_hint_pad      = "D-PAD UP/DOWN: Select | LEFT/RIGHT: Change | A: Start | B/START: Back",
+        wait_cpus_prompt       = "Press ENTER to finish CPUs & view Cup Standings",
+        wait_cpus_prompt_pad   = "Press A to finish CPUs & view Cup Standings",
+        wait_all_prompt        = "All racers finished! Press ENTER for Cup Standings",
+        wait_all_prompt_pad    = "All racers finished! Press A for Cup Standings",
         stage_header       = "STAGE %d / %d - %s",
         stage_final_banner = "FINAL STAGE - CHAMPIONSHIP COMPLETE!",
         stage_skipped      = "TRACK SKIPPED (+0 PTS TO ALL)",
@@ -580,19 +612,26 @@ local STRINGS = {
         col_wins           = "W",
         col_best           = "BEST",
         col_total          = "TOTAL",
-        prompt_award       = "Press ENTER / FIRE to award points",
-        prompt_tallying    = "Awarding points... (Press ENTER / FIRE to finish)",
-        prompt_next_track  = "Press ENTER / FIRE for Next Track: %s",
-        prompt_to_podium   = "Press ENTER / FIRE for Final Podium",
-        loading_next_track = "NEXT TRACK: %s",
-        loading_podium     = "PREPARING FINAL PODIUM...",
-        podium_title       = "CHAMPIONSHIP COMPLETE!",
+        prompt_award               = "Press ENTER to award points",
+        prompt_award_pad           = "Press A to award points",
+        prompt_tallying            = "Awarding points... (Press ENTER to finish)",
+        prompt_tallying_pad        = "Awarding points... (Press A to finish)",
+        prompt_next_track          = "Press ENTER for Next Track: %s",
+        prompt_next_track_pad      = "Press A for Next Track: %s",
+        prompt_to_podium           = "Press ENTER for Final Podium",
+        prompt_to_podium_pad       = "Press A for Final Podium",
+        loading_next_track         = "NEXT TRACK: %s",
+        loading_podium             = "PREPARING FINAL PODIUM...",
+        podium_title               = "CHAMPIONSHIP COMPLETE!",
         podium_standings           = "FINAL CHAMPIONSHIP STANDINGS",
         podium_race_summary        = "ALL RACES SUMMARY",
-        podium_standings_next_hint = "Press ENTER / FIRE for All Races Summary  |  ESC: Main Menu",
+        podium_standings_next_hint     = "Press ENTER for All Races Summary  |  ESC: Main Menu",
+        podium_standings_next_hint_pad = "Press A for All Races Summary  |  B / START: Main Menu",
         summary_skip_cell          = "SKIP",
         summary_scroll_rows        = "UP/DOWN: Cars (%d-%d / %d)",
+        summary_scroll_rows_pad    = "D-PAD UP/DOWN: Cars (%d-%d / %d)",
         summary_scroll_cols        = "LEFT/RIGHT: Tracks (%d-%d / %d)",
+        summary_scroll_cols_pad    = "D-PAD LEFT/RIGHT: Tracks (%d-%d / %d)",
         podium_champion    = "CHAMPION: %s",
         podium_cup_done    = "%s Cup finished!",
         podium_place_3rd   = "3rd place",
@@ -607,10 +646,14 @@ local STRINGS = {
         podium_better_sub  = "Gorzej niz polska reprezentacja!",
         -- podium_better_all  = "Better luck next time!",
         podium_better_all  = "Zjebaliscie po calosci!",
-        podium_skip_hint   = "Press ENTER / FIRE to continue",
-        podium_hint        = "Press ENTER / FIRE to return to Main Menu",
-        podium_hint_scroll = "UP/DOWN: Scroll (%d-%d / %d) | ENTER / FIRE: Main Menu",
-        scroll_hint        = "UP/DOWN: Scroll (%d-%d / %d)",
+        podium_skip_hint       = "Press ENTER to continue",
+        podium_skip_hint_pad   = "Press A to continue",
+        podium_hint            = "Press ENTER to return to Main Menu",
+        podium_hint_pad        = "Press A to return to Main Menu",
+        podium_hint_scroll     = "UP/DOWN: Scroll (%d-%d / %d) | ENTER: Main Menu",
+        podium_hint_scroll_pad = "D-PAD UP/DOWN: Scroll (%d-%d / %d) | A: Main Menu",
+        scroll_hint            = "UP/DOWN: Scroll (%d-%d / %d)",
+        scroll_hint_pad        = "D-PAD UP/DOWN: Scroll (%d-%d / %d)",
         place_1st          = "1ST",
         place_2nd          = "2ND",
         place_3rd          = "3RD",
@@ -669,9 +712,12 @@ local STRINGS = {
         pool_custom        = "Oryginalne + Custom",
         badge_normal_dir   = "[NORMALNY KIER.]",
         note_normal_dir    = "Uwaga: Tory lustrzane/odwrocone jada w normalnym kierunku.",
-        prestart_hint      = "GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER/FIRE: Start | ESC: Powrot do wyboru",
-        wait_cpus_prompt   = "Nacisnij ENTER / FIRE aby zakonczyc CPU i pokazac tabele",
-        wait_all_prompt    = "Wszyscy na mecie! Nacisnij ENTER / FIRE aby pokazac tabele",
+        prestart_hint          = "GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER: Start | ESC: Powrot do wyboru",
+        prestart_hint_pad      = "D-PAD GORA/DOL: Wybor | LEWO/PRAWO: Zmien | A: Start | B/START: Powrot",
+        wait_cpus_prompt       = "Nacisnij ENTER aby zakonczyc CPU i pokazac tabele",
+        wait_cpus_prompt_pad   = "Nacisnij A aby zakonczyc CPU i pokazac tabele",
+        wait_all_prompt        = "Wszyscy na mecie! Nacisnij ENTER aby pokazac tabele",
+        wait_all_prompt_pad    = "Wszyscy na mecie! Nacisnij A aby pokazac tabele",
         stage_header       = "ETAP %d / %d - %s",
         stage_final_banner = "OSTATNI ETAP - KONIEC MISTRZOSTW!",
         stage_skipped      = "TOR POMINIETY (+0 PKT DLA WSZYSTKICH)",
@@ -684,19 +730,26 @@ local STRINGS = {
         col_wins           = "W",
         col_best           = "NAJL.",
         col_total          = "SUMA",
-        prompt_award       = "Nacisnij ENTER / FIRE aby przyznac punkty",
-        prompt_tallying    = "Naliczanie punktow... (ENTER / FIRE aby pominac)",
-        prompt_next_track  = "Nacisnij ENTER / FIRE - Nastepny tor: %s",
-        prompt_to_podium   = "Nacisnij ENTER / FIRE - Podium koncowe",
-        loading_next_track = "NASTEPNY TOR: %s",
-        loading_podium     = "PRZYGOTOWYWANIE PODIUM...",
-        podium_title       = "MISTRZOSTWA ZAKONCZONE!",
+        prompt_award               = "Nacisnij ENTER aby przyznac punkty",
+        prompt_award_pad           = "Nacisnij A aby przyznac punkty",
+        prompt_tallying            = "Naliczanie punktow... (ENTER aby pominac)",
+        prompt_tallying_pad        = "Naliczanie punktow... (A aby pominac)",
+        prompt_next_track          = "Nacisnij ENTER - Nastepny tor: %s",
+        prompt_next_track_pad      = "Nacisnij A - Nastepny tor: %s",
+        prompt_to_podium           = "Nacisnij ENTER - Podium koncowe",
+        prompt_to_podium_pad       = "Nacisnij A - Podium koncowe",
+        loading_next_track         = "NASTEPNY TOR: %s",
+        loading_podium             = "PRZYGOTOWYWANIE PODIUM...",
+        podium_title               = "MISTRZOSTWA ZAKONCZONE!",
         podium_standings           = "KONCOWA KLASYFIKACJA MISTRZOSTW",
         podium_race_summary        = "PODSUMOWANIE WSZYSTKICH WYSCIGOW",
-        podium_standings_next_hint = "ENTER / FIRE: Podsumowanie wyscigow  |  ESC: Menu glowne",
+        podium_standings_next_hint     = "ENTER: Podsumowanie wyscigow  |  ESC: Menu glowne",
+        podium_standings_next_hint_pad = "A: Podsumowanie wyscigow  |  B / START: Menu glowne",
         summary_skip_cell          = "POMIN.",
         summary_scroll_rows        = "GORA/DOL: Auta (%d-%d / %d)",
+        summary_scroll_rows_pad    = "D-PAD GORA/DOL: Auta (%d-%d / %d)",
         summary_scroll_cols        = "LEWO/PRAWO: Tory (%d-%d / %d)",
+        summary_scroll_cols_pad    = "D-PAD LEWO/PRAWO: Tory (%d-%d / %d)",
         podium_champion    = "MISTRZ: %s",
         podium_cup_done    = "Puchar %s zakonczony!",
         podium_place_3rd   = "3. miejsce",
@@ -712,10 +765,14 @@ local STRINGS = {
         podium_better_sub  = "Gorzej niz polska reprezentacja!",
         podium_better_all  = "Zjebaliscie po calosci!",
         --
-        podium_skip_hint   = "Nacisnij ENTER / FIRE aby kontynuowac",
-        podium_hint        = "Nacisnij ENTER / FIRE aby wrocic do menu glownego",
-        podium_hint_scroll = "GORA/DOL: Przewijaj (%d-%d / %d) | ENTER / FIRE: Menu glowne",
-        scroll_hint        = "GORA/DOL: Przewijaj (%d-%d / %d)",
+        podium_skip_hint       = "Nacisnij ENTER aby kontynuowac",
+        podium_skip_hint_pad   = "Nacisnij A aby kontynuowac",
+        podium_hint            = "Nacisnij ENTER aby wrocic do menu glownego",
+        podium_hint_pad        = "Nacisnij A aby wrocic do menu glownego",
+        podium_hint_scroll     = "GORA/DOL: Przewijaj (%d-%d / %d) | ENTER: Menu glowne",
+        podium_hint_scroll_pad = "D-PAD GORA/DOL: Przewijaj (%d-%d / %d) | A: Menu glowne",
+        scroll_hint            = "GORA/DOL: Przewijaj (%d-%d / %d)",
+        scroll_hint_pad        = "D-PAD GORA/DOL: Przewijaj (%d-%d / %d)",
         place_1st          = "1.",
         place_2nd          = "2.",
         place_3rd          = "3.",
@@ -734,7 +791,12 @@ local STRINGS = {
 function Locale.t(key, ...)
     local lang = ml.get_game_language and ml.get_game_language() or "English"
     local dict = STRINGS[lang] or STRINGS.English
-    local tmpl = dict[key] or STRINGS.English[key] or key
+    local tmpl = nil
+    if last_input_mode == "gamepad" then
+        local pad_key = key .. "_pad"
+        tmpl = dict[pad_key] or STRINGS.English[pad_key]
+    end
+    tmpl = tmpl or dict[key] or STRINGS.English[key] or key
     if select("#", ...) > 0 then
         return string.format(tmpl, ...)
     end
@@ -2527,77 +2589,12 @@ local function finalize_tally()
 end
 
 -- ################################################################################################################################ --
--- MODULE 7: PODIUM CEREMONY (STOCK 3D FINALE + CUSTOM-FRONTEND 2D CARDS + -DEV CALIBRATION)
+-- MODULE 7: PODIUM CEREMONY (STOCK 3D FINALE + CUSTOM-FRONTEND 2D CARDS + -DEV F8 PREVIEW)
 -- See docs/PODIUM_SCENE.md for the complete specification.
 -- ################################################################################################################################ --
 
 local Podium = {
     rt = nil, -- Active ceremony runtime state
-}
-
-local DevCalib = {
-    active          = false,
-    cam_x           = -1260,
-    cam_y           = -390,
-    cam_z           = -780,
-    cam_yaw         = 0,
-    cam_pitch       = 0,
-    test_cup_id     = nil,
-    frozen_cars     = {}, -- [cid] = { x, y, z, yaw, pitch, roll }
-    prev_gui        = -1,
-    prev_ss         = nil,
-    -- Object / Sparks / Fireworks Lab (-dev only)
-    obj_type_id     = 16, -- Default: Spark Generator
-    obj_use_context = true,
-    obj_params      = { 0, 80, 40, 50 }, -- SparkGen: { particle_type, avg_speed, speed_var, frequency }
-    obj_param_idx   = 1,  -- 1..4 = Flag1..4, 5 = Pitch(deg)
-    obj_pitch_deg   = -85, -- Upward tilt (-Y is UP in RVGL)
-    spawned_objs    = {}, -- { { id, type_id, name, x, y, z, yaw_deg, pitch_deg, roll_deg, context }, ... }
-    live_spark      = nil, -- { id, x, y, z, yaw_deg, pitch_deg, roll_deg, context }
-    salvo_active    = false,
-    salvo_timer     = 0,
-    salvo_step      = 0,
-    cam_preset_idx  = 0,
-}
-
-local DEV_OBJECT_NAMES = {
-    [0]  = "Spinning Barrel",     [1]  = "Beach Ball",          [2]  = "Planet",
-    [3]  = "Toy Plane",           [4]  = "Toy Copter",          [5]  = "Dragon",
-    [6]  = "Water",               [7]  = "Trolley",             [8]  = "Boat",
-    [9]  = "Speed Pillars",       [10] = "Toy Radar",           [11] = "Toy Balloon",
-    [12] = "Toy Horse",           [13] = "Toy Train",           [14] = "Strobe",
-    [15] = "Football",            [16] = "Spark Generator",     [17] = "Space Man",
-    [18] = "Shockwave (weapon)",  [19] = "Firework (weapon)",   [20] = "Bomb (weapon)",
-    [21] = "Water Balloon (wpn)", [22] = "Zapper (weapon)",     [23] = "Small Oil (weapon)",
-    [24] = "Oil (weapon)",        [25] = "Steel Ball (weapon)", [26] = "Unknown 26",
-    [27] = "Turbo (weapon)",      [28] = "Unknown 28",          [29] = "Car Impact",
-    [30] = "Pickup",              [31] = "Preview Model 31",    [32] = "Flappage",
-    [33] = "Laser",               [34] = "Water Balloon Splash",[35] = "Bomb Aura",
-    [36] = "Wobbly Cone",         [37] = "Probe Logo",          [38] = "Clouds",
-    [39] = "Name Entry Wheel",    [40] = "Sprinkler",           [41] = "Sprinkler Hose",
-    [42] = "Object Thrower",      [43] = "Basket Ball",         [44] = "Track Screen",
-    [45] = "Clock",               [46] = "Carbox",              [47] = "Stream",
-    [48] = "Cup",                 [49] = "3D Sound",            [50] = "Star",
-    [51] = "Battle Tag Zapper",   [52] = "Tumbleweed",          [53] = "Small Screen",
-    [54] = "Lantern",             [55] = "Skybox",              [56] = "Slider",
-    [57] = "Bottle",              [58] = "Bucket",              [59] = "Traffic Cone",
-    [60] = "Can",                 [61] = "Lilo",                [62] = "Star (weapon)",
-    [63] = "Rain",                [64] = "Lightning",           [65] = "Ship Light",
-    [66] = "Packet",              [67] = "ABC Block",           [68] = "Water Box",
-    [69] = "Water Ripples",       [70] = "Gari Flag",           [71] = "Dolphin",
-}
-
-local DEV_VFX_FAVORITES = { 16, 19, 14, 50, 62, 18, 22, 27, 34, 35, 40, 47, 54, 63, 64, 65, 70, 11, 33, 37, 48 }
-
-local DEV_PARTICLE_NAMES = {
-    [0]  = "SPARK",        [1]  = "SPARK2",       [2]  = "SNOW",         [3]  = "POPCORN",
-    [4]  = "GRAVEL",       [5]  = "SAND",         [6]  = "GRASS",        [7]  = "ELECTRIC",
-    [8]  = "WATER",        [9]  = "DIRT",         [10] = "SMOKE1",       [11] = "SMOKE2",
-    [12] = "SMOKE3",       [13] = "BLUE",         [14] = "BIGBLUE",      [15] = "SMALLORANGE",
-    [16] = "SMALLRED",     [17] = "EXPLOSION1",   [18] = "EXPLOSION2",   [19] = "STAR",
-    [20] = "PROBE_SMOKE",  [21] = "SPRINKLER",    [22] = "SPRINKLER_BIG",[23] = "DOLPHIN",
-    [24] = "DOLPHIN_BIG",  [25] = "SPARK3",       [26] = "ROADDUST",     [27] = "GRASSDUST",
-    [28] = "SOILDUST",     [29] = "GRAVELDUST",   [30] = "SANDDUST",
 }
 
 local function podium_text(cfg_key, locale_key, ...)
@@ -3360,7 +3357,7 @@ local function podium_update_cars_and_trophy(dt)
     for place = 1, 3 do
         local st  = rt.cars[place]
         local ped = rt.pedestals[place]
-        if st and ped and not (DevCalib.active and DevCalib.frozen_cars[st.cid]) then
+        if st and ped then
             -- Re-enforce static controller=0 if RVGL frontend ever resets wincar controller back to AI
             if ml.get_car_controller and ml.set_car_controller then
                 local cur_ctrl = ml.get_car_controller(st.cid)
@@ -3523,15 +3520,12 @@ function Podium.update(dt)
         end
     end
 
-    -- Apply camera every frame unless -dev Free-Cam currently owns it (and let INIT_POSE settle native menu camera first)
-    if rt.is_3d and rt.phase ~= "INIT_POSE" and App.podium_cam and not DevCalib.active then
+    -- Apply camera every frame (letting INIT_POSE settle native menu camera first)
+    if rt.is_3d and rt.phase ~= "INIT_POSE" and App.podium_cam then
         local c = App.podium_cam
         ml.set_camera_pos(c.x, c.y, c.z)
         ml.set_camera_angles(c.yaw, c.pitch, c.roll)
     end
-
-    -- Pause auto-stage timer & fireworks while user is calibrating in Free-Cam
-    if DevCalib.active then return end
 
     podium_update_fireworks(step_dt)
 
@@ -3735,7 +3729,6 @@ end
 function Podium.exit_to_main_menu()
     local was_mock = Podium.rt and Podium.rt.is_mock
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-    DevCalib.cleanup()
     SettingsBackup.restore_podium_scene()
     if not was_mock then
         SettingsBackup.restore_game_settings(false)
@@ -3749,448 +3742,8 @@ function Podium.exit_to_main_menu()
     ml.open_gui(0)
 end
 
--- -dev Calibration & Object/VFX Lab Helper (active ONLY when ml.is_dev_mode_enabled() == true)
-local function dev_safe_delete_object(id, expected_type)
-    if id == nil then return end
-    if expected_type ~= nil and ml.get_object_type then
-        local cur_type = ml.get_object_type(id)
-        if cur_type ~= expected_type then return end
-    end
-    ml.delete_object(id)
-end
-
-local function dev_format_context(ctx)
-    if not ctx then return "nil" end
-    local parts = {}
-    for i = 1, #ctx do
-        parts[i] = tostring(ctx[i])
-    end
-    return "{ " .. table.concat(parts, ", ") .. " }"
-end
-
-local function dev_build_active_context(force_on)
-    if not force_on and not DevCalib.obj_use_context then return nil end
-    local p = DevCalib.obj_params
-    return { p[1] or 0, p[2] or 0, p[3] or 0, p[4] or 0 }
-end
-
-local function dev_clear_live_spark()
-    if DevCalib.live_spark then
-        dev_safe_delete_object(DevCalib.live_spark.id, 16)
-        DevCalib.live_spark = nil
-    end
-end
-
-local function dev_respawn_live_spark_in_place()
-    if not DevCalib.live_spark then return end
-    local ls = DevCalib.live_spark
-    dev_safe_delete_object(ls.id, 16)
-    local ctx = dev_build_active_context(false)
-    local pitch_deg = DevCalib.obj_pitch_deg or 0
-    local obj_id = ml.spawn_object(
-        16, ls.x, ls.y, ls.z,
-        math.rad(ls.yaw_deg or 0), math.rad(pitch_deg), math.rad(ls.roll_deg or 0),
-        ctx
-    )
-    ls.id        = obj_id
-    ls.pitch_deg = pitch_deg
-    ls.context   = ctx
-end
-
-function DevCalib.cleanup()
-    DevCalib.frozen_cars  = {}
-    DevCalib.salvo_active = false
-    DevCalib.salvo_timer  = 0
-    dev_clear_live_spark()
-    for i = #DevCalib.spawned_objs, 1, -1 do
-        local entry = DevCalib.spawned_objs[i]
-        if entry then
-            dev_safe_delete_object(entry.id, entry.type_id)
-        end
-    end
-    DevCalib.spawned_objs = {}
-    if DevCalib.test_cup_id ~= nil then
-        dev_safe_delete_object(DevCalib.test_cup_id, 48)
-        DevCalib.test_cup_id = nil
-    end
-    if DevCalib.active then
-        DevCalib.active = false
-        if DevCalib.prev_ss ~= nil then
-            ml.enable_frontend_screensaver(DevCalib.prev_ss)
-            DevCalib.prev_ss = nil
-        end
-    end
-end
-
-function DevCalib.log_snapshot(tag)
-    local cx, cy, cz = ml.get_camera_pos()
-    local cyaw, cpitch, croll = ml.get_camera_angles()
-    if DevCalib.active then
-        cx, cy, cz = DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z
-        cyaw, cpitch, croll = DevCalib.cam_yaw, DevCalib.cam_pitch, 0
-    end
-    if not cx then
-        log_info("[DEV-CALIB] Could not read camera pose.")
-        return
-    end
-    local eye, focus = pose_to_eye_focus(cx, cy, cz, cyaw or 0, cpitch or 0)
-    log_info("========== [DEV-CALIB SNAPSHOT: " .. tostring(tag or "F7") .. "] ==========")
-    log_info(string.format("Camera raw: pos=(%.2f, %.2f, %.2f) deg=(yaw=%.2f, pitch=%.2f, roll=%.2f)",
-        cx, cy, cz, math.deg(cyaw or 0), math.deg(cpitch or 0), math.deg(croll or 0)))
-    log_info(string.format("PODIUM_CONFIG.stock_campos entry: { eye = { %.1f, %.1f, %.1f }, focus = { %.1f, %.1f, %.1f } },",
-        eye[1], eye[2], eye[3], focus[1], focus[2], focus[3]))
-
-    local car_count = ml.get_car_count() or 0
-    for cid = 0, math.min(2, car_count - 1) do
-        local fc = DevCalib.frozen_cars[cid]
-        local px, py, pz, pyaw, ppitch, proll
-        if fc then
-            px, py, pz = fc.x, fc.y, fc.z
-            pyaw, ppitch, proll = fc.yaw, fc.pitch, fc.roll
-        else
-            px, py, pz = ml.get_car_pos(cid)
-            pyaw, ppitch, proll = ml.get_car_angles(cid)
-        end
-        log_info(string.format("Wincar cid=%d%s -> { x = %.1f, y = %.1f, z = %.1f, yaw_deg = %.1f, pitch_deg = %.1f, roll_deg = %.1f },",
-            cid, fc and " [FROZEN]" or "", px or 0, py or 0, pz or 0, math.deg(pyaw or 0), math.deg(ppitch or 0), math.deg(proll or 0)))
-    end
-    if DevCalib.test_cup_id ~= nil then
-        local tx, ty, tz = ml.get_object_pos(DevCalib.test_cup_id)
-        log_info(string.format("Test Cup (obj 48) pos = { %.1f, %.1f, %.1f }", tx or 0, ty or 0, tz or 0))
-    end
-    local ped1 = PODIUM_CONFIG.stock_pedestals and PODIUM_CONFIG.stock_pedestals[1]
-    if DevCalib.live_spark then
-        local ls = DevCalib.live_spark
-        local pname = (ls.context and DEV_PARTICLE_NAMES[ls.context[1]]) or "DEFAULT"
-        log_info(string.format("Live Spark (obj 16, %s) -> pos = { %.1f, %.1f, %.1f }, angles_deg = { yaw = %.1f, pitch = %.1f, roll = %.1f }, context = %s",
-            pname, ls.x, ls.y, ls.z, ls.yaw_deg or 0, ls.pitch_deg or 0, ls.roll_deg or 0, dev_format_context(ls.context)))
-        if ped1 then
-            log_info(string.format("  offset_from_1st = { x = %.1f, y = %.1f, z = %.1f }",
-                ls.x - ped1.x, ls.y - ped1.y, ls.z - ped1.z))
-        end
-    end
-    for idx, entry in ipairs(DevCalib.spawned_objs) do
-        log_info(string.format("Test Obj #%d: type=%d (%s) id=%s pos = { %.1f, %.1f, %.1f }, angles_deg = { yaw = %.1f, pitch = %.1f, roll = %.1f }, context = %s",
-            idx, entry.type_id, entry.name or "?", tostring(entry.id),
-            entry.x, entry.y, entry.z, entry.yaw_deg or 0, entry.pitch_deg or 0, entry.roll_deg or 0,
-            dev_format_context(entry.context)))
-        if ped1 then
-            log_info(string.format("  offset_from_1st = { x = %.1f, y = %.1f, z = %.1f }",
-                entry.x - ped1.x, entry.y - ped1.y, entry.z - ped1.z))
-        end
-    end
-    log_info("==============================================================")
-    if ml.announce then
-        ml.announce("{55FF77}Logged camera, wincars & test objects to modloader.log (F7)", 1.8)
-    end
-end
-
-function DevCalib.cycle_object(dir, favorites_only)
-    if favorites_only then
-        local cur_idx = 1
-        for i, tid in ipairs(DEV_VFX_FAVORITES) do
-            if tid == DevCalib.obj_type_id then cur_idx = i; break end
-        end
-        local next_idx = ((cur_idx - 1 + dir) % #DEV_VFX_FAVORITES) + 1
-        DevCalib.obj_type_id = DEV_VFX_FAVORITES[next_idx]
-    else
-        DevCalib.obj_type_id = (DevCalib.obj_type_id + dir) % 72
-    end
-    local name = DEV_OBJECT_NAMES[DevCalib.obj_type_id] or ("Object " .. tostring(DevCalib.obj_type_id))
-    if ml.announce then
-        ml.announce(string.format("{55CCFF}Object [%d]: %s", DevCalib.obj_type_id, name), 1.2)
-    end
-end
-
-function DevCalib.select_param(idx)
-    DevCalib.obj_param_idx = clamp(idx, 1, 5)
-end
-
-function DevCalib.toggle_context_enabled()
-    DevCalib.obj_use_context = not DevCalib.obj_use_context
-    if DevCalib.live_spark then
-        dev_respawn_live_spark_in_place()
-    end
-    if ml.announce then
-        ml.announce(DevCalib.obj_use_context and "{55FF77}Object Context: ON" or "{FFCC44}Object Context: OFF (nil)", 1.2)
-    end
-end
-
-function DevCalib.adjust_active_param(delta, big_step)
-    local idx = DevCalib.obj_param_idx or 1
-    if idx == 5 then
-        local step = big_step and 45 or 10
-        DevCalib.obj_pitch_deg = clamp((DevCalib.obj_pitch_deg or 0) + delta * step, -90, 90)
-    else
-        local step = 1
-        if DevCalib.obj_type_id == 16 then
-            if idx == 1 then
-                step = big_step and 5 or 1
-            else
-                step = big_step and 50 or 10
-            end
-        else
-            step = big_step and 10 or 1
-        end
-        local cur = DevCalib.obj_params[idx] or 0
-        local nxt = cur + delta * step
-        if DevCalib.obj_type_id == 16 then
-            if idx == 1 then
-                nxt = nxt % 31 -- Wrap 0..30 default RVGL particles
-            else
-                nxt = clamp(nxt, 0, 200)
-            end
-        end
-        DevCalib.obj_params[idx] = nxt
-    end
-    if DevCalib.live_spark then
-        dev_respawn_live_spark_in_place()
-    end
-end
-
-function DevCalib.spawn_selected_object()
-    local _, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 320)
-    local tid       = DevCalib.obj_type_id
-    local name      = DEV_OBJECT_NAMES[tid] or ("Object " .. tostring(tid))
-    local yaw_deg   = math.deg(DevCalib.cam_yaw or 0)
-    local pitch_deg = DevCalib.obj_pitch_deg or 0
-    local ctx       = dev_build_active_context(false)
-    local obj_id    = ml.spawn_object(tid, focus[1], focus[2], focus[3], math.rad(yaw_deg), math.rad(pitch_deg), 0, ctx)
-    local entry = {
-        id        = obj_id,
-        type_id   = tid,
-        name      = name,
-        x         = focus[1],
-        y         = focus[2],
-        z         = focus[3],
-        yaw_deg   = yaw_deg,
-        pitch_deg = pitch_deg,
-        roll_deg  = 0,
-        context   = ctx,
-    }
-    if tid ~= 19 then -- Fireworks self-detonate; don't clutter persistent list with spent missiles
-        DevCalib.spawned_objs[#DevCalib.spawned_objs + 1] = entry
-    end
-    log_info(string.format("[DEV-OBJ] Spawned [%d] %s -> obj_id=%s pos=(%.1f, %.1f, %.1f) deg=(%.1f, %.1f, 0) ctx=%s",
-        tid, name, tostring(obj_id), focus[1], focus[2], focus[3], yaw_deg, pitch_deg, dev_format_context(ctx)))
-    if ml.announce then
-        if obj_id ~= nil then
-            ml.announce(string.format("{55FF77}Spawned [%d] %s (id=%d, ctx=%s)", tid, name, obj_id, dev_format_context(ctx)), 1.4)
-        else
-            ml.announce(string.format("{FF6666}Spawn [%d] %s returned nil (may not be supported here)", tid, name), 1.6)
-        end
-    end
-end
-
-function DevCalib.toggle_or_move_live_spark(remove_only)
-    if remove_only and DevCalib.live_spark then
-        dev_clear_live_spark()
-        if ml.announce then ml.announce("{FFCC44}Removed Live Spark Generator", 1.2) end
-        return
-    end
-    -- Switch editor to Spark Generator (16) so 4..8 & -/= show particle labels immediately
-    DevCalib.obj_type_id = 16
-    local _, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 320)
-    local yaw_deg   = math.deg(DevCalib.cam_yaw or 0)
-    local pitch_deg = DevCalib.obj_pitch_deg or -85
-    local ctx       = dev_build_active_context(false)
-    dev_clear_live_spark()
-    local obj_id = ml.spawn_object(16, focus[1], focus[2], focus[3], math.rad(yaw_deg), math.rad(pitch_deg), 0, ctx)
-    DevCalib.live_spark = {
-        id        = obj_id,
-        x         = focus[1],
-        y         = focus[2],
-        z         = focus[3],
-        yaw_deg   = yaw_deg,
-        pitch_deg = pitch_deg,
-        roll_deg  = 0,
-        context   = ctx,
-    }
-    local pname = (ctx and DEV_PARTICLE_NAMES[ctx[1]]) or "DEFAULT"
-    log_info(string.format("[DEV-OBJ] Live Spark (16) -> id=%s (%s) pos=(%.1f, %.1f, %.1f) pitch=%.1f ctx=%s",
-        tostring(obj_id), pname, focus[1], focus[2], focus[3], pitch_deg, dev_format_context(ctx)))
-    if ml.announce then
-        ml.announce(string.format("{55FF77}Live Spark placed (%s, ctx=%s) - use 4..8 & -/= to tune live!", pname, dev_format_context(ctx)), 2.0)
-    end
-end
-
-function DevCalib.launch_firework(use_cam_aim)
-    local _, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 320)
-    local yaw   = DevCalib.cam_yaw or 0
-    local pitch = use_cam_aim and (DevCalib.cam_pitch or 0) or math.rad(DevCalib.obj_pitch_deg or -85)
-    local obj_id = ml.spawn_object(19, focus[1], focus[2], focus[3], yaw, pitch, 0)
-    log_info(string.format("[DEV-OBJ] Fired Firework (19) -> id=%s pos=(%.1f, %.1f, %.1f) deg=(yaw=%.1f, pitch=%.1f)",
-        tostring(obj_id), focus[1], focus[2], focus[3], math.deg(yaw), math.deg(pitch)))
-    if ml.announce then
-        ml.announce(string.format("{FFCC44}Firework launched! (pitch=%.0f deg, Shift+F=cam aim)", math.deg(pitch)), 1.1)
-    end
-end
-
-function DevCalib.fire_salvo_shot()
-    local peds = (Podium.rt and Podium.rt.pedestals) or PODIUM_CONFIG.stock_pedestals
-    if not peds or not peds[1] then return end
-    local p1 = peds[1]
-    local p2 = peds[2] or p1
-    local p3 = peds[3] or p1
-    -- 5 launch pads safely behind/flanking the podium line (away from PODIUM eye toward -X, +Z)
-    local pads = {
-        { x = p2.x - 130, y = p2.y - 10, z = p2.z + 130, yaw_off = -0.25 },
-        { x = p1.x - 160, y = p1.y - 20, z = p1.z + 150, yaw_off = -0.10 },
-        { x = p1.x - 180, y = p1.y - 30, z = p1.z + 180, yaw_off =  0.00 },
-        { x = p1.x - 150, y = p1.y - 20, z = p1.z + 200, yaw_off =  0.10 },
-        { x = p3.x - 130, y = p3.y - 10, z = p3.z + 130, yaw_off =  0.25 },
-    }
-    DevCalib.salvo_step = (DevCalib.salvo_step % #pads) + 1
-    local pad = pads[DevCalib.salvo_step]
-    local jitter_x = (math.random() - 0.5) * 40
-    local jitter_z = (math.random() - 0.5) * 40
-    local pitch = math.rad(DevCalib.obj_pitch_deg or -85)
-    local yaw   = math.rad(170.7) + pad.yaw_off + (math.random() - 0.5) * 0.35
-    ml.spawn_object(19, pad.x + jitter_x, pad.y, pad.z + jitter_z, yaw, pitch, 0)
-end
-
-function DevCalib.toggle_firework_salvo()
-    DevCalib.salvo_active = not DevCalib.salvo_active
-    DevCalib.salvo_timer  = 0
-    if DevCalib.salvo_active then
-        DevCalib.fire_salvo_shot()
-        if ml.announce then
-            ml.announce("{55FF77}Podium Fireworks Salvo ON (8 + -/= adjusts launch pitch, G to stop)", 2.0)
-        end
-    else
-        if ml.announce then
-            ml.announce("{FFCC44}Podium Fireworks Salvo OFF", 1.2)
-        end
-    end
-end
-
-function DevCalib.snap_to_podium_cam(cycle_all)
-    local order = { "PODIUM", "PODIUMVIEW1", "PODIUMVIEW2", "PODIUMVIEW3", "PODIUMSTART" }
-    local cname
-    if cycle_all then
-        DevCalib.cam_preset_idx = (DevCalib.cam_preset_idx % #order) + 1
-        cname = order[DevCalib.cam_preset_idx]
-    else
-        DevCalib.cam_preset_idx = 1
-        cname = "PODIUM"
-    end
-    local target = (Podium.rt and Podium.rt.campos and Podium.rt.campos[cname]) or PODIUM_CONFIG.stock_campos[cname]
-    if not target then return end
-    local pose = eye_focus_to_pose(target.eye, target.focus)
-    DevCalib.cam_x     = pose.x
-    DevCalib.cam_y     = pose.y
-    DevCalib.cam_z     = pose.z
-    DevCalib.cam_yaw   = pose.yaw
-    DevCalib.cam_pitch = pose.pitch
-    if ml.announce then
-        ml.announce("{55CCFF}Snapped Free-Cam to " .. cname, 1.2)
-    end
-end
-
-function DevCalib.undo_last_object()
-    local n = #DevCalib.spawned_objs
-    if n == 0 then
-        if DevCalib.live_spark then
-            dev_clear_live_spark()
-            if ml.announce then ml.announce("{FFCC44}Removed Live Spark", 1.1) end
-        end
-        return
-    end
-    local entry = table.remove(DevCalib.spawned_objs, n)
-    if entry then
-        dev_safe_delete_object(entry.id, entry.type_id)
-        if ml.announce then
-            ml.announce(string.format("{FFCC44}Removed [%d] %s (%d remaining)", entry.type_id, entry.name or "?", #DevCalib.spawned_objs), 1.2)
-        end
-    end
-end
-
-function DevCalib.clear_all_objects()
-    DevCalib.salvo_active = false
-    dev_clear_live_spark()
-    local count = #DevCalib.spawned_objs
-    for i = count, 1, -1 do
-        local entry = DevCalib.spawned_objs[i]
-        if entry then dev_safe_delete_object(entry.id, entry.type_id) end
-    end
-    DevCalib.spawned_objs = {}
-    if ml.announce then
-        ml.announce(string.format("{FFCC44}Cleared all test objects (%d) & Live Spark / Salvo", count), 1.4)
-    end
-end
-
-function DevCalib.toggle_freecam()
-    if DevCalib.active then
-        DevCalib.cleanup()
-        if App.state == "IDLE" and DevCalib.prev_gui and DevCalib.prev_gui >= 0 then
-            ml.open_gui(DevCalib.prev_gui)
-        end
-        if ml.announce then ml.announce("{FFCC44}DEV Free-Cam OFF", 1.2) end
-        return
-    end
-    local cx, cy, cz = ml.get_camera_pos()
-    local cyaw, cpitch = ml.get_camera_angles()
-    DevCalib.cam_x     = cx or -1260
-    DevCalib.cam_y     = cy or -390
-    DevCalib.cam_z     = cz or -780
-    DevCalib.cam_yaw   = cyaw or 0
-    DevCalib.cam_pitch = cpitch or 0
-    DevCalib.prev_gui  = ml.get_gui() or 0
-    DevCalib.prev_ss   = ml.is_frontend_screensaver_enabled and ml.is_frontend_screensaver_enabled() or nil
-    DevCalib.active    = true
-    ml.enable_frontend_screensaver(false)
-    if ml.get_gui() ~= -1 then ml.close_gui() end
-    if ml.announce then
-        ml.announce("{55CCFF}DEV Free-Cam + Object Lab ON: WASD+QE | V=Spark | F/G=Fireworks | [/]+SPACE=Obj | R=PodiumCam | F7=Log | F6=Exit", 3.5)
-    end
-end
-
-function DevCalib.place_wincar_at_focus(cid)
-    if (ml.get_car_count() or 0) <= cid then return end
-    local _, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 320)
-    local face_yaw = safe_atan2(DevCalib.cam_x - focus[1], DevCalib.cam_z - focus[3])
-    DevCalib.frozen_cars[cid] = {
-        x     = focus[1],
-        y     = focus[2],
-        z     = focus[3],
-        yaw   = face_yaw,
-        pitch = 0,
-        roll  = 0,
-    }
-    ml.set_car_body_rendering_offset(cid, 0, 0, 0)
-    ml.set_car_pos(cid, focus[1], focus[2], focus[3])
-    if ml.set_car_velocity then ml.set_car_velocity(cid, 0, 0, 0) end
-    ml.set_car_angles(cid, face_yaw, 0, 0)
-    log_info(string.format("[DEV-CALIB] Placed & froze wincar %d at (%.1f, %.1f, %.1f) yaw=%.1f deg",
-        cid, focus[1], focus[2], focus[3], math.deg(face_yaw)))
-    if ml.announce then
-        ml.announce(string.format("{55FF77}Wincar %d placed & frozen (0 to unfreeze)", cid + 1), 1.4)
-    end
-end
-
-function DevCalib.unfreeze_all_cars()
-    DevCalib.frozen_cars = {}
-    if ml.announce then ml.announce("{FFCC44}Unfroze all DEV wincars", 1.2) end
-end
-
-function DevCalib.toggle_test_cup()
-    if DevCalib.test_cup_id ~= nil then
-        ml.delete_object(DevCalib.test_cup_id)
-        DevCalib.test_cup_id = nil
-        if ml.announce then ml.announce("{FFCC44}Removed test Cup (obj 48)", 1.2) end
-        return
-    end
-    local _, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 280)
-    local face_yaw = safe_atan2(DevCalib.cam_x - focus[1], DevCalib.cam_z - focus[3])
-    local variant = PODIUM_CONFIG.trophy.variant_override or 3
-    DevCalib.test_cup_id = ml.spawn_object(48, focus[1], focus[2], focus[3], face_yaw, 0, 0, { variant })
-    log_info(string.format("[DEV-CALIB] Spawned test Cup obj_id=%s variant=%d at (%.1f, %.1f, %.1f)",
-        tostring(DevCalib.test_cup_id), variant, focus[1], focus[2], focus[3]))
-    if ml.announce then ml.announce("{55FF77}Spawned test Cup variant=" .. tostring(variant), 1.5) end
-end
-
-function DevCalib.start_mock_podium(cpu_wins)
-    DevCalib.cleanup()
+-- -dev Mock Podium Preview (F8 = Human Winner, LShift+F8 = CPU Winner; active ONLY in -dev mode)
+function Podium.start_mock_podium(cpu_wins)
     local total_models = math.max(1, ml.get_total_car_models_count() or 8)
     local function safe_mid(m) return m % total_models end
 
@@ -4295,116 +3848,6 @@ function DevCalib.start_mock_podium(cpu_wins)
     if ml.announce then
         ml.announce(cpu_wins and "{FFCC44}DEV Mock Podium (CPU Winner)" or "{55FF77}DEV Mock Podium (Human Winner)", 1.8)
     end
-end
-
-function DevCalib.update(dt)
-    if not DevCalib.active then return end
-    local step_dt = math.min(dt or 0.016, 0.1)
-    if ml.get_gui() ~= -1 then ml.close_gui() end
-
-    local mult = 1.0
-    if ml.is_key_down(KEY_LSHIFT) then mult = 3.0 end
-    if ml.is_key_down(KEY_LCTRL)  then mult = 0.25 end
-
-    local rot_spd  = 1.4 * mult * step_dt
-    local move_spd = 420.0 * mult * step_dt
-
-    if ml.is_key_down(KEY_LEFT)  then DevCalib.cam_yaw   = DevCalib.cam_yaw - rot_spd end
-    if ml.is_key_down(KEY_RIGHT) then DevCalib.cam_yaw   = DevCalib.cam_yaw + rot_spd end
-    if ml.is_key_down(KEY_UP)    then DevCalib.cam_pitch = clamp(DevCalib.cam_pitch - rot_spd, -1.45, 1.45) end
-    if ml.is_key_down(KEY_DOWN)  then DevCalib.cam_pitch = clamp(DevCalib.cam_pitch + rot_spd, -1.45, 1.45) end
-
-    local fwd_x = math.sin(DevCalib.cam_yaw)
-    local fwd_z = math.cos(DevCalib.cam_yaw)
-    local rgt_x = math.cos(DevCalib.cam_yaw)
-    local rgt_z = -math.sin(DevCalib.cam_yaw)
-
-    if ml.is_key_down(KEY_W) then
-        DevCalib.cam_x = DevCalib.cam_x + fwd_x * move_spd
-        DevCalib.cam_z = DevCalib.cam_z + fwd_z * move_spd
-    end
-    if ml.is_key_down(KEY_S) then
-        DevCalib.cam_x = DevCalib.cam_x - fwd_x * move_spd
-        DevCalib.cam_z = DevCalib.cam_z - fwd_z * move_spd
-    end
-    if ml.is_key_down(KEY_D) then
-        DevCalib.cam_x = DevCalib.cam_x + rgt_x * move_spd
-        DevCalib.cam_z = DevCalib.cam_z + rgt_z * move_spd
-    end
-    if ml.is_key_down(KEY_A) then
-        DevCalib.cam_x = DevCalib.cam_x - rgt_x * move_spd
-        DevCalib.cam_z = DevCalib.cam_z - rgt_z * move_spd
-    end
-    if ml.is_key_down(KEY_E) then
-        DevCalib.cam_y = DevCalib.cam_y - move_spd -- -Y is UP in RVGL
-    end
-    if ml.is_key_down(KEY_Q) then
-        DevCalib.cam_y = DevCalib.cam_y + move_spd
-    end
-
-    -- Keep any 1/2/3-placed wincars frozen in place every frame so frontend AI cannot drive them away
-    for cid, fc in pairs(DevCalib.frozen_cars) do
-        ml.set_car_pos(cid, fc.x, fc.y, fc.z)
-        if ml.set_car_velocity then ml.set_car_velocity(cid, 0, 0, 0) end
-        ml.set_car_angles(cid, fc.yaw, fc.pitch, fc.roll)
-    end
-
-    -- Periodic Podium Fireworks Salvo (G toggle)
-    if DevCalib.salvo_active then
-        DevCalib.salvo_timer = (DevCalib.salvo_timer or 0) + step_dt
-        if DevCalib.salvo_timer >= 0.85 then
-            DevCalib.salvo_timer = 0
-            DevCalib.fire_salvo_shot()
-        end
-    end
-
-    ml.set_camera_pos(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z)
-    ml.set_camera_angles(DevCalib.cam_yaw, DevCalib.cam_pitch, 0)
-end
-
-function DevCalib.draw_hud()
-    if not DevCalib.active then return end
-    local sw = (ml.get_screen_size and select(1, ml.get_screen_size())) or 1920
-    local box_w = math.min(1380, sw - 28)
-    local eye, focus = pose_to_eye_focus(DevCalib.cam_x, DevCalib.cam_y, DevCalib.cam_z, DevCalib.cam_yaw, DevCalib.cam_pitch, 320)
-    local tid   = DevCalib.obj_type_id
-    local oname = DEV_OBJECT_NAMES[tid] or ("Object " .. tostring(tid))
-    local p     = DevCalib.obj_params
-    local aidx  = DevCalib.obj_param_idx or 1
-
-    ml.draw_rect(14, 14, box_w, 198, 10, 14, 22, 215)
-    draw_ui_text(24, 22, "DEV FREE-CAM: WASD+QE move | Arrows look | Shift=Fast Ctrl=Fine | 1/2/3=Car 0=Unfreeze | T=Cup | R=PodiumCam (Shift=Cycle) | F7=Log | F6=Exit", 120, 220, 255, 255, 0.50)
-    draw_ui_text(24, 48, string.format("Eye: { %.1f, %.1f, %.1f }  Deg(yaw=%.1f pitch=%.1f)  |  Focus(320u): { %.1f, %.1f, %.1f }",
-        eye[1], eye[2], eye[3], math.deg(DevCalib.cam_yaw), math.deg(DevCalib.cam_pitch), focus[1], focus[2], focus[3]), 255, 240, 150, 255, 0.54)
-
-    draw_ui_text(24, 82, "OBJ LAB: [/]=Obj (Shift=VFX Favs) | SPACE=Spawn | V=Live Spark (Shift+V=Del) | F=Firework (Shift=CamAim) | G=Salvo | Bksp=Undo | C=Clear", 140, 255, 190, 255, 0.50)
-
-    local ctx_str = DevCalib.obj_use_context and dev_format_context(p) or "nil"
-    local status_line = string.format("Selected: [%d] %s  |  Context(9): %s %s  |  Placed: %d  |  LiveSpark: %s  |  Salvo: %s",
-        tid, oname, DevCalib.obj_use_context and "ON" or "OFF", ctx_str,
-        #DevCalib.spawned_objs, DevCalib.live_spark and "ON" or "OFF", DevCalib.salvo_active and "ON" or "OFF")
-    draw_ui_text(24, 110, status_line, 255, 255, 255, 255, 0.54)
-
-    local function fmt_slot(slot_num, label, val_str, active)
-        local txt = string.format("%d:%s=%s", slot_num, label, val_str)
-        return active and ("[" .. txt .. "]") or txt
-    end
-    local p1_val = tostring(p[1] or 0)
-    local l1, l2, l3, l4 = "Flag1", "Flag2", "Flag3", "Flag4"
-    if tid == 16 then
-        l1, l2, l3, l4 = "Type", "Spd", "Var", "Freq"
-        local pname = DEV_PARTICLE_NAMES[p[1] or 0]
-        if pname then p1_val = p1_val .. "(" .. pname .. ")" end
-    end
-    local params_line = "Params (4-8 select, -/= adjust, Shift=10x):  "
-        .. fmt_slot(4, l1, p1_val, aidx == 1) .. "   "
-        .. fmt_slot(5, l2, tostring(p[2] or 0), aidx == 2) .. "   "
-        .. fmt_slot(6, l3, tostring(p[3] or 0), aidx == 3) .. "   "
-        .. fmt_slot(7, l4, tostring(p[4] or 0), aidx == 4) .. "   "
-        .. fmt_slot(8, "Pitch", string.format("%.0fdeg", DevCalib.obj_pitch_deg or 0), aidx == 5)
-    draw_ui_text(24, 142, params_line, 255, 208, 120, 255, 0.56)
-
-    draw_ui_text(24, 174, "Tip: Press F8 (Mock Podium) -> F6 (Free-Cam) -> G (Fireworks Salvo) or V (Live Spark) + 4 & -/= to flip particles 0..30 live!", 185, 205, 230, 255, 0.48)
 end
 
 -- ################################################################################################################################ --
@@ -6551,46 +5994,13 @@ function on_gui_response(gui_id, response)
 end
 
 function on_key_pressed(key, action, player_id)
+    update_last_input_mode(key)
     if ml.is_in_loading_screen() then return end
 
-    -- -dev calibration hotkeys in frontend (completely inactive outside -dev mode)
+    -- -dev mock podium preview hotkey in frontend (completely inactive outside -dev mode)
     if not ml.is_in_race() and ml.is_dev_mode_enabled and ml.is_dev_mode_enabled() then
-        if key == KEY_F7 then
-            DevCalib.log_snapshot("F7")
-            return
-        end
-        if key == KEY_F6 and (App.state == "IDLE" or App.state == "PODIUM_CEREMONY") then
-            DevCalib.toggle_freecam()
-            return
-        end
-        if key == KEY_F8 and (App.state == "IDLE" or App.state == "PODIUM_CEREMONY") then
-            DevCalib.start_mock_podium(ml.is_key_down(KEY_LSHIFT))
-            return
-        end
-        if DevCalib.active then
-            local shift = ml.is_key_down(KEY_LSHIFT)
-            if key == KEY_0 then DevCalib.unfreeze_all_cars(); return end
-            if key == KEY_1 then DevCalib.place_wincar_at_focus(0); return end
-            if key == KEY_2 then DevCalib.place_wincar_at_focus(1); return end
-            if key == KEY_3 then DevCalib.place_wincar_at_focus(2); return end
-            if key == KEY_4 then DevCalib.select_param(1); return end
-            if key == KEY_5 then DevCalib.select_param(2); return end
-            if key == KEY_6 then DevCalib.select_param(3); return end
-            if key == KEY_7 then DevCalib.select_param(4); return end
-            if key == KEY_8 then DevCalib.select_param(5); return end
-            if key == KEY_9 then DevCalib.toggle_context_enabled(); return end
-            if key == KEY_MINUS or key == KEY_KP_MINUS then DevCalib.adjust_active_param(-1, shift); return end
-            if key == KEY_EQUALS or key == KEY_KP_PLUS then DevCalib.adjust_active_param(1, shift); return end
-            if key == KEY_LBRACKET then DevCalib.cycle_object(-1, shift); return end
-            if key == KEY_RBRACKET then DevCalib.cycle_object(1, shift); return end
-            if key == KEY_SPACE then DevCalib.spawn_selected_object(); return end
-            if key == KEY_V then DevCalib.toggle_or_move_live_spark(shift); return end
-            if key == KEY_F then DevCalib.launch_firework(shift); return end
-            if key == KEY_G then DevCalib.toggle_firework_salvo(); return end
-            if key == KEY_R then DevCalib.snap_to_podium_cam(shift); return end
-            if key == KEY_BACKSPACE then DevCalib.undo_last_object(); return end
-            if key == KEY_C then DevCalib.clear_all_objects(); return end
-            if key == KEY_T then DevCalib.toggle_test_cup(); return end
+        if key == KEY.F8 and (App.state == "IDLE" or App.state == "PODIUM_CEREMONY") then
+            Podium.start_mock_podium(ml.is_key_down(KEY.LSHIFT))
             return
         end
     end
@@ -6666,7 +6076,7 @@ function on_key_pressed(key, action, player_id)
                 return
             end
         elseif Podium.rt and Podium.rt.phase == "FINAL_RACE_SUMMARY" then
-            local fast = (ml.is_key_down and KEY_LSHIFT) and ml.is_key_down(KEY_LSHIFT) or false
+            local fast = (ml.is_key_down and KEY.LSHIFT) and ml.is_key_down(KEY.LSHIFT) or false
             local row_delta = 0
             local col_delta = 0
             if is_up_input(key, action) then row_delta = fast and -5 or -1
@@ -6713,19 +6123,9 @@ function update(dt)
 
     -- Frontend Menu Flow
     if not ml.is_in_race() then
-        if DevCalib.active then
-            DevCalib.update(dt)
-        end
-
         if App.state == "PODIUM_CEREMONY" then
             Podium.update(dt)
             UI.draw_podium_overlay(dt)
-            if DevCalib.active then DevCalib.draw_hud() end
-            return
-        end
-
-        if DevCalib.active then
-            DevCalib.draw_hud()
             return
         end
 
@@ -6847,7 +6247,6 @@ end
 function on_profile_change(previous_profile, current_profile)
     log_info(string.format("Profile changed: '%s' -> '%s'; resetting championship state.",
         tostring(previous_profile), tostring(current_profile)))
-    DevCalib.cleanup()
     SettingsBackup.restore_all()
     Podium.rt             = nil
     App.state             = "IDLE"
@@ -6859,11 +6258,9 @@ function on_profile_change(previous_profile, current_profile)
 end
 
 function on_quit()
-    DevCalib.cleanup()
     SettingsBackup.restore_all()
 end
 
 function shutdown()
-    DevCalib.cleanup()
     SettingsBackup.restore_all()
 end

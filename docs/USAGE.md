@@ -49,12 +49,16 @@ Once the last player confirms their car, the **Championship Setup** screen opens
 
 ### Pre-Start Controls
 
-| Input (Keyboard / Gamepad) | Action |
+On-screen control hints switch automatically between keyboard prompts (`UP/DOWN`, `ENTER`, `ESC`) and gamepad prompts (`D-PAD`, `A`, `B / START`) based on the last input device pressed.
+
+| Input (Keyboard / Gamepad / Digital Car Action) | Action |
 | :--- | :--- |
-| `Up` / `Down` or `ACCELERATE` / `REVERSE` | Move selection cursor |
-| `Left` / `Right` or `LEFT` / `RIGHT` | Change selected option value |
-| `Enter` / `FIRE` | Advance cursor toward Start, or launch when **START CHAMPIONSHIP** is highlighted |
-| `Esc` / `PAUSE` | Return to **Difficulty (`GUI 3`)** so you can adjust difficulty, names, or cars |
+| `Up` / `Down`, `D-Pad Up` / `Down`, or digital `ACCELERATE` / `REVERSE` | Move selection cursor |
+| `Left` / `Right`, `D-Pad Left` / `Right`, or digital `LEFT` / `RIGHT` | Change selected option value |
+| `Enter`, `A`, or digital `FIRE` | Advance cursor toward Start, or launch when **START CHAMPIONSHIP** is highlighted |
+| `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Return to **Difficulty (`GUI 3`)** so you can adjust difficulty, names, or cars |
+
+> **Controller Note:** Works with any SDL2 `GameController` (Xbox, PlayStation, Switch Pro, XInput pads, or controllers mapped in RVGL's `gamecontrollerdb.txt`). Analog axes (triggers and analog sticks) are not exposed to Lua by RVGL Lua Modloader, so use the **D-Pad** (or digital button bindings) to navigate custom menus.
 
 ---
 
@@ -72,17 +76,17 @@ Once the last player confirms their car, the **Championship Setup** screen opens
 
 ## 4. Finish Line, Animated Standings & Tie-Breakers
 
-1. **Native Race Results Hold:** Once all human players cross the finish line, RVGL's native end-of-race table remains visible while a bottom banner prompts you to continue:
-   - If some CPUs are still racing: `Press ENTER / FIRE to finish CPUs & view Cup Standings`
-   - Once all cars have finished: `All racers finished! Press ENTER / FIRE for Cup Standings`
-2. **Locking Results (`Enter` / `FIRE`, after a `0.60s` debounce):**
+1. **Native Race Results Hold:** Once all human players cross the finish line, RVGL's native end-of-race table remains visible while a bottom banner prompts you to continue (automatically showing `ENTER` or `A` based on the last input device used):
+   - If some CPUs are still racing: `Press ENTER to finish CPUs & view Cup Standings` (or `Press A ...` on gamepad)
+   - Once all cars have finished: `All racers finished! Press ENTER for Cup Standings` (or `Press A ...` on gamepad)
+2. **Locking Results (`Enter` / `A` / `FIRE`, after a `0.60s` debounce):**
    - Finished cars keep their exact crossing order and official RVGL leaderboard times.
    - Any unfinished CPUs are ranked behind finished cars by live race position / track progress, with monotonic estimated finish times prefixed by `~` (e.g. `~02:41.350`).
 3. **3-Phase Cup Standings Screen:**
-   - **Phase 1 — Pre-Tally:** Displays previous championship standings, this race's finish rank (`#1`, `#2`, ...), finish time, previous points, and pending points (`+PTS`). Press `Enter` / `FIRE` to start awarding points.
-   - **Phase 2 — Live Tallying:** Transfers `+1` point per tick (`0.30s`) from `+PTS` into `PTS` with live rank-delta indicators (`+N` / `-N`) and smooth vertical row reordering as racers overtake each other in the standings. Press `Enter` / `FIRE` at any time to skip straight to the final totals.
-   - **Phase 3 — Final Standings:** Saves championship progress (or clears the save after the final stage). Press `Enter` / `FIRE` to trigger a `2.0s` fade into the next stage — or into the Final Podium after the last stage.
-   - **Scrolling (`19–30` Cars):** Use `Up` / `Down` (or `ACCELERATE` / `REVERSE`) to scroll row-by-row and `Left` / `Right` to jump 6 rows at a time in any standings phase.
+   - **Phase 1 — Pre-Tally:** Displays previous championship standings, this race's finish rank (`#1`, `#2`, ...), finish time, previous points, and pending points (`+PTS`). Press `Enter` / `A` / `FIRE` to start awarding points.
+   - **Phase 2 — Live Tallying:** Transfers `+1` point per tick (`0.30s`) from `+PTS` into `PTS` with live rank-delta indicators (`+N` / `-N`) and smooth vertical row reordering as racers overtake each other in the standings. Press `Enter` / `A` / `FIRE` at any time to skip straight to the final totals.
+   - **Phase 3 — Final Standings:** Saves championship progress (or clears the save after the final stage). Press `Enter` / `A` / `FIRE` to trigger a `2.0s` fade into the next stage — or into the Final Podium after the last stage.
+   - **Scrolling (`19–30` Cars):** Use `Up` / `Down` (`D-Pad Up` / `Down` or digital `ACCELERATE` / `REVERSE`) to scroll row-by-row and `Left` / `Right` (`D-Pad Left` / `Right` or digital `LEFT` / `RIGHT`) to jump 6 rows at a time in any standings phase.
 
 ### Tie-Breaker Order
 
@@ -98,7 +102,7 @@ When two racers have the same total points, standings are broken in the followin
 
 ## 5. Final Podium Ceremony
 
-> For full technical details, `PODIUM_CONFIG` tuning knobs, and `-dev` preview hotkeys (`F6` / `F7` / `F8`), see [PODIUM_SCENE.md](PODIUM_SCENE.md).
+> For full technical details, `PODIUM_CONFIG` tuning knobs, and `-dev` preview hotkeys (`F8` / `LShift + F8`), see [PODIUM_SCENE.md](PODIUM_SCENE.md).
 
 After the final stage's standings screen:
 
@@ -111,6 +115,6 @@ After the final stage's standings screen:
   6. **Smooth Return to Main Menu:** Glides the camera smoothly back to the Main Menu (`GUI 0`) and restores all frontend cars, objects, and settings cleanly.
 - **Custom Frontends:** Any non-stock frontend automatically uses **2D Gold / Silver / Bronze podium cards** followed by the final messages, Final Standings, and All-Races Summary (leaving the custom frontend's camera and scene untouched).
 - **Podium Controls:**
-  - **`Enter` / `FIRE`:** Two-step smart skip — on multi-step stages (reveals & messages), the first press completes the current stage immediately and the second press advances; advances Stage 11 → Stage 12 → Main Menu.
-  - **`Esc` / `PAUSE`:** Jumps directly from any cinematic stage (Stages 1–10) straight to Stage 11 (Final Standings) with all podium cars and trophy placed in the background, and exits straight to Main Menu from either Stage 11 or Stage 12.
-  - **`Up` / `Down` / `Left` / `Right`:** Scrolls rows on Stage 11 when there are more than 18 racers, and performs full 2D scrolling (`Up`/`Down` = cars, `Left`/`Right` = tracks) on Stage 12.
+  - **`Enter` / `A` / `FIRE`:** Two-step smart skip — on multi-step stages (reveals & messages), the first press completes the current stage immediately and the second press advances; advances Stage 11 → Stage 12 → Main Menu.
+  - **`Esc` / `B` / `Back` / `Start` / `PAUSE`:** Jumps directly from any cinematic stage (Stages 1–10) straight to Stage 11 (Final Standings) with all podium cars and trophy placed in the background, and exits straight to Main Menu from either Stage 11 or Stage 12.
+  - **`Up` / `Down` / `Left` / `Right` (or `D-Pad`):** Scrolls rows on Stage 11 when there are more than 18 racers, and performs full 2D scrolling (`Up`/`Down` = cars, `Left`/`Right` = tracks) on Stage 12.
