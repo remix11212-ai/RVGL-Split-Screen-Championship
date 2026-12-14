@@ -210,7 +210,7 @@ Per-profile plain-text key-value storage under `mods/splitscreen_championship_da
 
 - **Format (`PRESTART_SETTINGS_VERSION = 1`):**
   - Keys: `version`, `profile`, `cpu_count`, `laps_override`, `point_scheme_id`, `point_scheme_name`, `pickups`, `cpu_class_mode`, `allow_custom`, `cpu_custom_skins`.
-- **`Persistence.save_prestart_settings()`:** Called when confirming **START CHAMPIONSHIP** in `handle_prestart_key()` (pressing `Esc` discards unsaved tweaks). Writes sanitized values for the active profile.
+- **`Persistence.save_prestart_settings()`:** Called in `handle_prestart_key()` both when confirming **START CHAMPIONSHIP** and when pressing back (`Esc` / `B` / `Start` / `PAUSE`) so tweaks persist when returning to Difficulty/Names/Cars. Writes sanitized values for the active profile.
 - **`Persistence.load_prestart_settings()` & `Persistence.apply_prestart_settings(saved)`:** Called at the end of `MenuFlow.open_prestart_from_gui6()` after Cup defaults, `CarCatalogCache` flags, and `App.point_schemes` are populated. Covers all corner cases:
   - Clamps `cpu_count` to `0 .. MAX_TOTAL_CARS - player_count` (handling player-count changes such as 1P/2P ↔ 4P).
   - Clamps `laps_override` to `0 .. MAX_LAPS_OVERRIDE`.

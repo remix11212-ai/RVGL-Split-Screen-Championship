@@ -75,7 +75,7 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | File | Purpose |
 | :--- | :--- |
 | `save_state_<profile>.txt` | Automatic per-profile championship checkpoint (cleared upon completion or when starting a New Cup). |
-| `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved when pressing **START CHAMPIONSHIP**; persists across completed/new cups). |
+| `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved on **START CHAMPIONSHIP** or backing out with `Esc` / `B`; persists across completed/new cups). |
 | `point_schemes.txt` | Optional user-defined point systems. |
 
 ---

@@ -6168,6 +6168,7 @@ local function handle_prestart_key(key, action)
     if ml.time_now() < App.input_unlock_time then return end
 
     if is_back_input(key, action) then
+        Persistence.save_prestart_settings()
         ml.play_2d_sound(SFX.CANCEL, 100, 44100)
         SettingsBackup.set_track_sfx_muted(false)
         -- Return cleanly to GUI 3 (Difficulty) after Esc settles so RVGL resets its split-screen player counter cleanly
