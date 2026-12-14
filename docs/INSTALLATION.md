@@ -68,6 +68,46 @@ Endurance 16=20,17,15,13,11,10,9,8,7,6,5,4,3,2,1,0
 
 ---
 
+## Optional: Custom Podium Messages (Stage 9)
+
+You can customize and randomize the 4 end-of-cup message categories shown during Podium Stage 9 (`FINAL_MESSAGES`) via a single language-independent file:
+
+```text
+<RVGL>/mods/splitscreen_championship_data/podium_messages.txt
+```
+
+An example file is included at `mods/splitscreen_championship_data/podium_messages.txt` (deployed automatically by `scripts/deploy.ps1` if not already present, without overwriting your edits).
+
+### File Format
+
+- Group messages under 4 section headers (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`), with one message per line.
+- Empty lines and comments starting with `#`, `;`, or `--` are ignored.
+- Each completed cup randomly selects one message from each applicable section. The file is reloaded automatically whenever a podium ceremony begins (no RVGL restart needed).
+- Polish UTF-8 diacritics (`ą ć ę ł ń ó ś ź ż`) are automatically converted to ASCII for RVGL's sprite font.
+- If the file is missing or a section has no lines, the mod falls back to its built-in localized default (`English` / `Polski`). The top `"Congratulations!"` header remains localized in Lua.
+
+### Example
+
+```ini
+[winner]
+You are the champion!
+Undisputed king of the track!
+
+[podium]
+Great podium finish!
+So close to the top step!
+
+[below_podium]
+Better luck next time!
+Time for a rematch!
+
+[all_below_podium]
+Better luck next time, everyone!
+The CPUs took over the podium!
+```
+
+---
+
 ## Runtime Data Files
 
 At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship_data/` (created automatically when saving):
@@ -77,6 +117,7 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | `save_state_<profile>.txt` | Automatic per-profile championship checkpoint (cleared upon completion or when starting a New Cup). |
 | `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved on **START CHAMPIONSHIP** or backing out with `Esc` / `B`; persists across completed/new cups). |
 | `point_schemes.txt` | Optional user-defined point systems. |
+| `podium_messages.txt` | Optional language-independent randomized Stage 9 podium messages (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`). |
 
 ---
 

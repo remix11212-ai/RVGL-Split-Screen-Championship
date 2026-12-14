@@ -67,19 +67,21 @@ $DestLua = Join-Path $ModsDir "splitscreen_championship.lua"
 Copy-Item -Path $SourceLua -Destination $DestLua -Force
 Write-Host "[DEPLOYED] $SourceLua -> $DestLua" -ForegroundColor Cyan
 
-# 5. Copy example point_schemes.txt if not already present (never overwrite user edits)
-$SourceSchemes = Join-Path $RepoRoot "mods\splitscreen_championship_data\point_schemes.txt"
-if (Test-Path $SourceSchemes) {
-    $DestDataDir = Join-Path $ModsDir "splitscreen_championship_data"
-    $DestSchemes = Join-Path $DestDataDir "point_schemes.txt"
-    if (-not (Test-Path $DestSchemes)) {
-        if (-not (Test-Path $DestDataDir)) {
-            New-Item -ItemType Directory -Path $DestDataDir | Out-Null
+# 5. Copy example data files if not already present (never overwrite user edits)
+$DestDataDir = Join-Path $ModsDir "splitscreen_championship_data"
+foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt")) {
+    $SourceDataFile = Join-Path $RepoRoot "mods\splitscreen_championship_data\$DataFile"
+    if (Test-Path $SourceDataFile) {
+        $DestDataFile = Join-Path $DestDataDir $DataFile
+        if (-not (Test-Path $DestDataFile)) {
+            if (-not (Test-Path $DestDataDir)) {
+                New-Item -ItemType Directory -Path $DestDataDir | Out-Null
+            }
+            Copy-Item -Path $SourceDataFile -Destination $DestDataFile
+            Write-Host "[DEPLOYED] Example $DataFile -> $DestDataFile" -ForegroundColor Cyan
+        } else {
+            Write-Host "[KEPT] Existing custom $DataFile preserved at $DestDataFile" -ForegroundColor Gray
         }
-        Copy-Item -Path $SourceSchemes -Destination $DestSchemes
-        Write-Host "[DEPLOYED] Example point_schemes.txt -> $DestSchemes" -ForegroundColor Cyan
-    } else {
-        Write-Host "[KEPT] Existing custom point_schemes.txt preserved at $DestSchemes" -ForegroundColor Gray
     }
 }
 

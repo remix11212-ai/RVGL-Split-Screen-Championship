@@ -75,6 +75,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"`
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
+  - `PODIUM_MESSAGES_REL = "mods/splitscreen_championship_data/podium_messages.txt"`
   - `SAVE_VERSION = 2`, `PRESTART_SETTINGS_VERSION = 1`
 - **Input & Audio Constants:**
   - SDL keycodes grouped in `KEY`: `KEY.RETURN (13)`, `KEY.ESCAPE (27)`, `KEY.F8`, `KEY.KP_ENTER (1073741912)`, `KEY.RIGHT`, `KEY.LEFT`, `KEY.DOWN`, `KEY.UP`, `KEY.LSHIFT`.
@@ -243,7 +244,7 @@ Per-profile plain-text key-value storage under `mods/splitscreen_championship_da
 
 > **Dedicated Podium Documentation:** See [PODIUM_SCENE.md](PODIUM_SCENE.md) for the complete 13-stage specification, `CAMPOS` parser, `PODIUM_CONFIG` schema, and `-dev` `F8` mock preview.
 
-- **`Podium`:** Drives the 13-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `FINAL_RACE_SUMMARY` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), running the full 3D ceremony on stock `levels/frontend` and 2D Gold/Silver/Bronze podium cards (`FALLBACK_2D_CARDS`) on any custom frontend, disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), smoothly gliding the camera back to `GUI 0` on exit, and providing `Podium.start_mock_podium(cpu_wins)` (`F8` / `LShift+F8` in `-dev` mode).
+- **`Podium`:** Drives the 13-stage `PODIUM_CEREMONY` sub-state machine (`INIT_POSE` → `CAM_TO_START` → `CUP_FINISHED` → `REVEAL_3RD` / `REVEAL_2ND` / `REVEAL_1ST` → `CAM_TO_PODIUM` → `PODIUM_SHOWCASE` → `FINAL_MESSAGES` → `MESSAGES_HOLD` → `FINAL_STANDINGS` → `FINAL_RACE_SUMMARY` → `EXIT_CAM_GLIDE` → `EXIT_TO_MENU`), running the full 3D ceremony on stock `levels/frontend` and 2D Gold/Silver/Bronze podium cards (`FALLBACK_2D_CARDS`) on any custom frontend, disabling wincar Clockwork AI (`controller = 0` + torque cutoff) at Stage 1 for flicker-free native-gravity drops, spawning the `PODIUM`-aimed Cup trophy (`48`), per-place upward Sparks (`16`), and sphere-randomized Fireworks (`19`), loading and randomizing Stage 9 messages per cup from `mods/splitscreen_championship_data/podium_messages.txt` (`load_podium_messages()` / `podium_pick_final_message()`, falling back to localized `Locale` defaults), smoothly gliding the camera back to `GUI 0` on exit, and providing `Podium.start_mock_podium(cpu_wins)` (`F8` / `LShift+F8` in `-dev` mode).
 
 ### Module 8 — `MenuFlow`
 

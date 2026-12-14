@@ -1,0 +1,142 @@
+# ============================================================================
+# RVGL Split-Screen Championship - Podium Final Messages (Stage 9)
+# ============================================================================
+# Place this file at:
+#   <RVGL>/mods/splitscreen_championship_data/podium_messages.txt
+#
+# Purpose:
+#   Defines randomized end-of-cup messages shown during Podium Stage 9
+#   (FINAL_MESSAGES). One language-independent file is used regardless of
+#   RVGL's selected language. Each completed cup randomly picks one line
+#   from each applicable section.
+#
+# Sections:
+#   [winner]           - Human player who finished 1st overall
+#   [podium]           - Human player(s) who finished 2nd or 3rd overall
+#   [below_podium]     - Human player(s) who finished 4th+ when another human
+#                        reached the podium (also pooled with [all_below_podium]
+#                        when a solo 1P player finishes 4th+)
+#   [all_below_podium] - All human players (2+ players) finished 4th+ (CPU won);
+#                        for a solo 1P player finishing 4th+, randomly chosen
+#                        between [below_podium] and [all_below_podium]
+#
+# Rules:
+# - Put one message per line under its [section] header.
+# - Empty lines and lines starting with #, ;, or -- are ignored.
+# - Add as many lines as you want to each section; one is picked at random
+#   each time the podium ceremony starts.
+# - Reloaded automatically at the start of every podium ceremony (no game
+#   restart required after editing).
+# - Polish diacritics (ą, ć, ę, ł, ń, ó, ś, ź, ż) are automatically converted
+#   to ASCII for RVGL's bitmap sprite font (gfx/font.bmp).
+# - If this file is missing or a section has no lines, the mod falls back to
+#   its built-in localized default message.
+# ============================================================================
+
+[winner]
+You are the champion!
+Undisputed king of the track!
+Flawless victory!
+First place and total glory!
+Nobody could catch you!
+Winner winner, chicken dinner!
+I am speed!
+Are you not entertained?!
+A winner is you!
+Witness me! Shiny and chrome!
+It does not matter if you win by an inch or a mile!
+King of the world!
+Victory achieved! Praise the sun!
+GG EZ! Too fast, too furious!
+There can be only one!
+I am not in danger. I am the danger!
+Nothing personal, kid.
+Race long enough to become the villain!
+Peace was never an option.
+I am inevitable.
+Look at me. I am the captain now.
+Rip and tear, until it is done.
+Your soul is mine!
+No mercy. Sweep the leg!
+War never changes. Neither does 1st place.
+
+[podium]
+Great podium finish!
+So close to the top step!
+Strong drive, well-earned trophy!
+Solid pace all championship long!
+A podium to be proud of!
+I almost had you!
+Not great, not terrible - still on the podium!
+You came, you saw, you almost conquered!
+A surprise to be sure, but a welcome one!
+Not bad, kid!
+You're pretty good!
+Do a barrel roll next time for 1st!
+The Force is strong with this one!
+Mission accomplished... mostly!
+Wait till they get a load of you next cup!
+What did it cost? Everything.
+This is fine.
+I've won... but at what cost?
+Task failed successfully!
+You merely adopted the podium. I was born on it.
+Still alive... and that's what counts.
+A small price to pay for salvation.
+We were on the verge of greatness. This close!
+I'm tired, boss.
+Not the hero we deserved, just 2nd or 3rd.
+
+[below_podium]
+Better luck next time!
+Keep practicing, the podium awaits!
+Close, but no trophy this time!
+Time for a rematch!
+Shake it off and come back stronger!
+Mission failed, we'll get 'em next time!
+YOU DIED... on the leaderboard!
+WASTED! Better luck next cup!
+I'll be back!
+All you had to do was follow the racing line!
+You shall not pass... the top 3!
+My disappointment is immeasurable!
+So you're telling me there's a chance next cup?
+That wasn't flying, that was falling with style!
+Press F to pay respects!
+Why are we still here? Just to suffer?
+Hello darkness, my old friend...
+I have no trophy, and I must scream.
+You've met with a terrible fate, haven't you?
+Look how they massacred my boy.
+Remember, no podium.
+Do you feel like a hero yet?
+Would you kindly finish top 3 next time?
+It's over! You didn't have the high ground!
+You died. Git gud.
+
+[all_below_podium]
+Better luck next time, everyone!
+The CPUs took over the podium!
+Rough cup - time for a rematch!
+Back to the garage, team!
+Not your finest cup - try again!
+Game over, man! Game over!
+Skynet has become self-aware!
+Resistance is futile - the CPUs won!
+All your podium are belong to CPU!
+Houston, we have a problem!
+The cake is a lie, and so was your podium!
+Snake? Snake?! SNAAAKE!!
+You have no power here - the bots rule!
+I've got a bad feeling about this cup!
+Welcome to the Matrix - the machines won!
+Abandon all hope, ye who race here.
+There is no hope here, only rubberbanding AI.
+In space, no one can hear you lose.
+Humanity was a mistake. Let the bots drive.
+The horror... the horror...
+All those laps lost, like tears in rain.
+Omae wa mou shindeiru. Already dead.
+Some bots just want to watch the grid burn.
+Every cup is personalized... against you.
+Tears ahead, therefore try skill.

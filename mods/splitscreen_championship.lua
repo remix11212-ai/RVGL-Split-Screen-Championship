@@ -114,17 +114,17 @@ local PODIUM_CONFIG = {
         skip_debounce_sec   = 0.28, -- Anti double-skip debounce for ENTER/FIRE & Esc
     },
 
-    -- 8. Editable text templates (leave nil to use built-in English/Polski Locale defaults)
+    -- 8. Editable text templates (leave nil to use podium_messages.txt / built-in English/Polski Locale defaults)
     text = {
         cup_finished    = nil, -- e.g. "%s Cup finished!"
         place_3rd       = nil, -- e.g. "3rd place"
         place_2nd       = nil, -- e.g. "2nd place"
         place_1st       = nil, -- e.g. "1st place"
         congrats        = nil, -- e.g. "Congratulations!"
-        winner_line     = nil, -- e.g. "You are the winner!" (shown centered below Winner name)
-        podium_humans   = nil, -- e.g. "Great podium finish!" (shown centered below 2nd/3rd human names)
-        better_luck_sub = nil, -- e.g. "Better luck next time!" (shown centered below 4th+ human names)
-        better_luck_all = nil, -- e.g. "Better luck next time!" (Option 2: CPU won)
+        winner_line     = nil, -- e.g. "You are the winner!" (overrides [winner] in podium_messages.txt if set)
+        podium_humans   = nil, -- e.g. "Great podium finish!" (overrides [podium] in podium_messages.txt if set)
+        better_luck_sub = nil, -- e.g. "Better luck next time!" (overrides [below_podium] in podium_messages.txt if set)
+        better_luck_all = nil, -- e.g. "Better luck next time!" (overrides [all_below_podium] in podium_messages.txt if set)
         showcase_hint   = nil, -- e.g. "Press ENTER / FIRE to continue"
     },
 
@@ -165,6 +165,7 @@ local PODIUM_CONFIG = {
 
 local DATA_DIR                  = "splitscreen_championship_data"
 local POINT_SCHEMES_REL         = "mods/" .. DATA_DIR .. "/point_schemes.txt"
+local PODIUM_MESSAGES_REL       = "mods/" .. DATA_DIR .. "/podium_messages.txt"
 local SAVE_VERSION              = 2
 local PRESTART_SETTINGS_VERSION = 1
 
@@ -666,14 +667,10 @@ local STRINGS = {
         podium_place_2nd   = "2nd place",
         podium_place_1st   = "1st place",
         podium_congrats    = "Congratulations!",
-        -- podium_winner_line = "You are the winner!",
-        podium_winner_line = "Dojebales Zydem do pieca!",
-        -- podium_other_med   = "Great podium finish!",
-        podium_other_med   = "Postarales sie na mocne 30%!",
-        -- podium_better_sub  = "Better luck next time!",
-        podium_better_sub  = "Gorzej niz polska reprezentacja!",
-        -- podium_better_all  = "Better luck next time!",
-        podium_better_all  = "Zjebaliscie po calosci!",
+        podium_winner_line = "You are the winner!",
+        podium_other_med   = "Great podium finish!",
+        podium_better_sub  = "Better luck next time!",
+        podium_better_all  = "Better luck next time!",
         podium_skip_hint       = "Press ENTER to continue",
         podium_skip_hint_pad   = "Press A to continue",
         podium_hint            = "Press ENTER to return to Main Menu",
@@ -787,15 +784,10 @@ local STRINGS = {
         podium_place_2nd   = "2. miejsce",
         podium_place_1st   = "1. miejsce",
         podium_congrats    = "Gratulacje!",
-        -- podium_winner_line = "Zwyciestwo!",
-        -- podium_other_med   = "Swietne miejsce na podium!",
-        -- podium_better_sub  = "Powodzenia nastepnym razem!",
-        -- podium_better_all  = "Powodzenia nastepnym razem!",
-        podium_winner_line = "Dojebales Zydem do pieca!",
-        podium_other_med   = "Postarales sie na mocne 30%!",
-        podium_better_sub  = "Gorzej niz polska reprezentacja!",
-        podium_better_all  = "Zjebaliscie po calosci!",
-        --
+        podium_winner_line = "Zwyciestwo!",
+        podium_other_med   = "Swietne miejsce na podium!",
+        podium_better_sub  = "Powodzenia nastepnym razem!",
+        podium_better_all  = "Powodzenia nastepnym razem!",
         podium_skip_hint       = "Nacisnij ENTER aby kontynuowac",
         podium_skip_hint_pad   = "Nacisnij A aby kontynuowac",
         podium_hint            = "Nacisnij ENTER aby wrocic do menu glownego",
@@ -2915,6 +2907,72 @@ local Podium = {
     rt = nil, -- Active ceremony runtime state
 }
 
+local PODIUM_MESSAGE_SECTIONS = {
+    winner           = true,
+    podium           = true,
+    below_podium     = true,
+    all_below_podium = true,
+}
+
+local function load_podium_messages()
+    local pools = {
+        winner           = {},
+        podium           = {},
+        below_podium     = {},
+        all_below_podium = {},
+    }
+    if not ml.file_exists(PODIUM_MESSAGES_REL) then
+        return pools
+    end
+    local text = ml.read_file(PODIUM_MESSAGES_REL)
+    if not text or text == "" then
+        return pools
+    end
+    -- Strip optional UTF-8 BOM (common on Windows editors)
+    if text:sub(1, 3) == "\239\187\191" then
+        text = text:sub(4)
+    end
+    text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
+
+    local current_section = nil
+    for raw in text:gmatch("[^\n]+") do
+        local line = trim(raw)
+        if line ~= "" and line:sub(1, 1) ~= "#" and line:sub(1, 1) ~= ";" and line:sub(1, 2) ~= "--" then
+            local sec = line:match("^%[%s*(.-)%s*%]$")
+            if sec then
+                local norm = trim(sec):lower():gsub("[%s%-]+", "_")
+                if PODIUM_MESSAGE_SECTIONS[norm] then
+                    current_section = norm
+                else
+                    log_info(string.format("WARNING: Unknown section [%s] in %s", sec, PODIUM_MESSAGES_REL))
+                    current_section = nil
+                end
+            elseif current_section then
+                local list = pools[current_section]
+                list[#list + 1] = line
+            end
+        end
+    end
+
+    log_info(string.format(
+        "Loaded %s (winner=%d, podium=%d, below_podium=%d, all_below_podium=%d)",
+        PODIUM_MESSAGES_REL, #pools.winner, #pools.podium, #pools.below_podium, #pools.all_below_podium
+    ))
+    return pools
+end
+
+local function podium_pick_final_message(pools, section_key, cfg_key, locale_key)
+    local override = PODIUM_CONFIG.text and PODIUM_CONFIG.text[cfg_key]
+    if type(override) == "string" and override ~= "" then
+        return override
+    end
+    local list = pools and pools[section_key]
+    if list and #list > 0 then
+        return list[math.random(1, #list)]
+    end
+    return Locale.t(locale_key)
+end
+
 local function podium_text(cfg_key, locale_key, ...)
     local override = PODIUM_CONFIG.text and PODIUM_CONFIG.text[cfg_key]
     if type(override) == "string" and override ~= "" then
@@ -3447,6 +3505,7 @@ local function podium_prepare_final_messages(sorted)
 
     local any_human_on_podium = winner_is_human or (#podium_humans > 0)
     local all_humans_str      = table.concat(all_humans, ", ")
+    local msg_pools           = load_podium_messages()
 
     local msg_blocks = {}
     if any_human_on_podium then
@@ -3458,8 +3517,7 @@ local function podium_prepare_final_messages(sorted)
         }
         -- Winner block (if a human won 1st)
         if winner_is_human then
-            local w_msg = podium_text("winner_line", "podium_winner_line")
-            if w_msg:find("%%s") then w_msg = string.format(w_msg, "") end
+            local w_msg = podium_pick_final_message(msg_pools, "winner", "winner_line", "podium_winner_line"):gsub("%%s", "")
             msg_blocks[#msg_blocks + 1] = {
                 kind  = "winner",
                 line1 = winner and format_podium_racer_name(winner, human_count) or "",
@@ -3470,8 +3528,7 @@ local function podium_prepare_final_messages(sorted)
         end
         -- 2nd/3rd-place human player(s) block (shown whenever any human finishes 2nd or 3rd)
         if #podium_humans > 0 then
-            local p_msg = podium_text("podium_humans", "podium_other_med")
-            if p_msg:find("%%s") then p_msg = string.format(p_msg, "") end
+            local p_msg = podium_pick_final_message(msg_pools, "podium", "podium_humans", "podium_other_med"):gsub("%%s", "")
             msg_blocks[#msg_blocks + 1] = {
                 kind  = "podium_humans",
                 line1 = table.concat(podium_humans, ", "),
@@ -3482,8 +3539,7 @@ local function podium_prepare_final_messages(sorted)
         end
         -- 4th+ off-podium human player(s) block (shown when at least one human is on podium and others are 4th+)
         if #rest_humans > 0 then
-            local r_msg = podium_text("better_luck_sub", "podium_better_sub")
-            if r_msg:find("%%s") then r_msg = string.format(r_msg, "") end
+            local r_msg = podium_pick_final_message(msg_pools, "below_podium", "better_luck_sub", "podium_better_sub"):gsub("%%s", "")
             msg_blocks[#msg_blocks + 1] = {
                 kind  = "rest_humans",
                 line1 = table.concat(rest_humans, ", "),
@@ -3494,14 +3550,27 @@ local function podium_prepare_final_messages(sorted)
         end
     else
         -- No human reached the podium (all human player(s) finished 4th+)
-        -- 1 player only -> podium_better_sub; 2+ players -> podium_better_all
+        -- 1 player only -> randomly pick from [below_podium] or [all_below_podium]
+        -- 2+ players    -> [all_below_podium] / podium_better_all
         local lose_msg
         if human_count <= 1 then
-            lose_msg = podium_text("better_luck_sub", "podium_better_sub")
+            local solo_sections = {}
+            if msg_pools.below_podium and #msg_pools.below_podium > 0 then
+                solo_sections[#solo_sections + 1] = { "below_podium", "better_luck_sub", "podium_better_sub" }
+            end
+            if msg_pools.all_below_podium and #msg_pools.all_below_podium > 0 then
+                solo_sections[#solo_sections + 1] = { "all_below_podium", "better_luck_all", "podium_better_all" }
+            end
+            if #solo_sections > 0 then
+                local pick = solo_sections[math.random(1, #solo_sections)]
+                lose_msg = podium_pick_final_message(msg_pools, pick[1], pick[2], pick[3])
+            else
+                lose_msg = podium_pick_final_message(msg_pools, "below_podium", "better_luck_sub", "podium_better_sub")
+            end
         else
-            lose_msg = podium_text("better_luck_all", "podium_better_all")
+            lose_msg = podium_pick_final_message(msg_pools, "all_below_podium", "better_luck_all", "podium_better_all")
         end
-        if lose_msg:find("%%s") then lose_msg = string.format(lose_msg, "") end
+        lose_msg = lose_msg:gsub("%%s", "")
         msg_blocks[1] = {
             kind  = (human_count <= 1) and "lose_solo" or "lose_all",
             line1 = all_humans_str,
