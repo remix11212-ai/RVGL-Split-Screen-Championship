@@ -363,18 +363,6 @@ local function format_time(sec, is_estimated)
     return s
 end
 
-local function format_points_preview(pts)
-    if not pts or #pts == 0 then return "0" end
-    local max_n = math.min(#pts, 10)
-    local parts = {}
-    for i = 1, max_n do
-        parts[#parts + 1] = tostring(pts[i] or 0)
-    end
-    local res = table.concat(parts, ",")
-    if #pts > max_n then res = res .. ",..." end
-    return res
-end
-
 local function is_gamepad_key(key)
     return type(key) == "number" and key >= PAD.KEY_MIN and key <= PAD.KEY_MAX
 end
@@ -540,6 +528,41 @@ local function draw_ui_text(x, y, text, r, g, b, a, scale)
         local eff_sc = sc * get_fallback_text_scale_ratio()
         ml.draw_text(x, y, s, r or 255, g or 255, b or 255, a or 255, eff_sc)
     end
+end
+
+local function format_points_preview(pts, prefix, max_w, scale)
+    local pfx = sprite_safe(prefix or "")
+    if not pts or #pts == 0 then return pfx .. "0" end
+    local parts = {}
+    for i = 1, #pts do
+        parts[i] = tostring(pts[i] or 0)
+    end
+    local full = pfx .. table.concat(parts, ",")
+    if not max_w or max_w <= 0 then
+        return full
+    end
+
+    local sc = scale or 0.62
+    local full_w = measure_ui_text(full, sc) or 0
+    if full_w <= max_w then
+        return full
+    end
+
+    local best = pfx .. parts[1] .. ",..."
+    local acc = pfx .. parts[1]
+    for i = 1, #parts - 1 do
+        if i > 1 then
+            acc = acc .. "," .. parts[i]
+        end
+        local candidate = acc .. ",..."
+        local cw = measure_ui_text(candidate, sc) or 0
+        if cw <= max_w then
+            best = candidate
+        else
+            break
+        end
+    end
+    return best
 end
 
 -- ################################################################################################################################ --
@@ -4704,9 +4727,11 @@ function UI.draw_prestart_settings()
         row_y = row_y + 78
     end
 
-    -- Active points preview strip
-    local pts_preview = "Points: " .. format_points_preview(scheme and scheme.points or nil)
-    draw_ui_text(rx + 6, row_y + 4, sprite_safe(pts_preview), 170, 215, 255, 255, 0.62)
+    -- Active points preview strip (dynamically fitted to panel width)
+    local pts_scale = 0.62
+    local pts_max_w = math.max(120, (right_x + right_w - 38) - (rx + 6))
+    local pts_preview = format_points_preview(scheme and scheme.points or nil, "Points: ", pts_max_w, pts_scale)
+    draw_ui_text(rx + 6, row_y + 4, pts_preview, 170, 215, 255, 255, pts_scale)
 
     -- START CHAMPIONSHIP BUTTON (item 7)
     local start_selected = (App.prestart_cursor == 7)

@@ -96,7 +96,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `sprite_safe(text)`: Transliterates Polish UTF-8 diacritics (`ą ć ę ł ń ó ś ź ż` and uppercase) to ASCII because RVGL's `gfx/font.bmp` bitmap sprite font lacks those glyphs.
   - `check_game_sprite_font()` / `measure_ui_text()` / `draw_ui_text()`: Verifies `gfx/font.bmp` availability at startup (and guards against zero-width sprite measurements at runtime); if missing (e.g. RVGL Launcher `packs/` installs), logs a clear warning to `modloader.log` and automatically falls back to Modloader's built-in `ml.draw_text()` / `ml.measure_text()` with dynamic height-matched scale calibration (also bypassing `draw_frame_text_box` so no UI prompt goes blank).
   - `format_time(sec, is_estimated)`: Formats `MM:SS.mmm` with a leading `~` when estimated.
-  - `format_points_preview(pts)`: Formats up to the first 10 point values as a comma-separated string (`...` if longer).
+  - `format_points_preview(pts, prefix, max_w, scale)`: Formats the full comma-separated point list if it fits within `max_w` (measured via `measure_ui_text`), appending `,...` only when values genuinely overflow the line.
 
 ---
 
