@@ -45,6 +45,7 @@ Once the last player confirms their car, the **Championship Setup** screen opens
     - **`Ufo`** *(conditional)* — all CPUs drive `cars/ufo` (shown when installed, bypassing `CPUSelectable`).
     - **`Trolley`** *(conditional)* — all CPUs drive `cars/trolley` (shown when installed, bypassing `CPUSelectable`).
   - **CPU Car Pool:** `Stock Only` (model IDs `0–27`) or `Stock + Custom` (defaults to RVGL's Championship Custom Cars setting).
+  - **CPU Custom Skins:** `Stock Only` (forces every CPU to default skin `0`) or `Use Custom Skins` *(default)* — randomizes each CPU car across all available skins (`0` + installed alternate skins, preferring unused skins when a model repeats) and keeps that exact skin across every stage, restart, Save/Resume, and the Final Podium (automatically falling back to default skin `0` if a saved skin is later removed).
   - **START CHAMPIONSHIP:** Locks in the roster, plays a `2.0s` transition fade (`NEXT TRACK: <Stage 1>`), and launches Stage 1.
 
 ### Pre-Start Controls

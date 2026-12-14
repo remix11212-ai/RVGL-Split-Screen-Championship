@@ -169,6 +169,7 @@ Manages car catalog scanning, CPU roster construction, standings sorting, in-rac
 - **`RosterManager.build()`:**
   - Populates human slots `1..player_count` (`car_id = 0 .. player_count - 1`).
   - Populates CPU slots `player_count + 1 .. total_cars` (`car_id = slot - 1`).
+  - Assigns CPU `skin_id`: `0` when `opt_cpu_custom_skins == false` (`Stock Only`), or randomized across `0 .. ml.get_car_model_total_skins(mid)` (avoiding duplicate skins per model when possible) when `opt_cpu_custom_skins == true` (`Use Custom Skins`). Missing/deleted skins are validated via `sanitize_car_skin_id()` on save load, race start/spawn, and podium reveal, falling back cleanly to `0`.
   - Special forced pools (`RATING_CLOCKWORK`, `RATING_UFO`, `RATING_TROLLEY`) bypass `CPUSelectable`, preferring unique models first before allowing duplicates.
   - Standard pools respect `Stock Only` (`mid <= 27`) / `Stock + Custom` and `is_car_model_cpu_selectable(mid)`, falling back in priority order:
     1. Exact target rating, unique model
@@ -208,7 +209,7 @@ Per-profile plain-text key-value storage under `mods/splitscreen_championship_da
 #### Pre-Start Settings Preset (`prestart_settings_<sanitized_profile>.txt`)
 
 - **Format (`PRESTART_SETTINGS_VERSION = 1`):**
-  - Keys: `version`, `profile`, `cpu_count`, `laps_override`, `point_scheme_id`, `point_scheme_name`, `pickups`, `cpu_class_mode`, `allow_custom`.
+  - Keys: `version`, `profile`, `cpu_count`, `laps_override`, `point_scheme_id`, `point_scheme_name`, `pickups`, `cpu_class_mode`, `allow_custom`, `cpu_custom_skins`.
 - **`Persistence.save_prestart_settings()`:** Called when confirming **START CHAMPIONSHIP** in `handle_prestart_key()` (pressing `Esc` discards unsaved tweaks). Writes sanitized values for the active profile.
 - **`Persistence.load_prestart_settings()` & `Persistence.apply_prestart_settings(saved)`:** Called at the end of `MenuFlow.open_prestart_from_gui6()` after Cup defaults, `CarCatalogCache` flags, and `App.point_schemes` are populated. Covers all corner cases:
   - Clamps `cpu_count` to `0 .. MAX_TOTAL_CARS - player_count` (handling player-count changes such as 1P/2P ↔ 4P).
@@ -269,7 +270,7 @@ Handles all native RVGL menu integration and navigation guards.
 
 | Function | Active State(s) | Purpose |
 | :--- | :--- | :--- |
-| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout: Cup Summary + Stage list + Player carboxes (left) and 6 configurable rules + points preview + Start button (right), plus footer hint bar. |
+| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout: Cup Summary + Stage list + Player carboxes (left) and 7 configurable rules + dynamically width-fitted points preview + Start button (right), plus footer hint bar. |
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |

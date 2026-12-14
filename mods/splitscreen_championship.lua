@@ -280,6 +280,7 @@ local FORCED_CLASS_RATING = {
 local STOCK_MAX_MODEL_ID    = 27
 local MAX_NATIVE_CARS       = 16
 local MAX_TOTAL_CARS        = 30
+local PRESTART_ITEM_COUNT   = 8
 local DEBOUNCE_SECONDS      = 0.60
 local TALLY_TICK_SECONDS    = 0.30
 local FADE_SECONDS          = 2.00
@@ -596,6 +597,7 @@ local STRINGS = {
         opt_pickups        = "Pickups",
         opt_cpu_class      = "CPU Car Class",
         opt_cpu_pool       = "CPU Car Pool",
+        opt_cpu_skins      = "CPU Custom Skins",
         opt_start          = "START CHAMPIONSHIP",
         val_cup_default    = "Cup Default",
         val_per_stage      = "Cup Default (Per Stage)",
@@ -615,6 +617,8 @@ local STRINGS = {
         cls_trolley        = "Trolley",
         pool_stock         = "Stock Only",
         pool_custom        = "Stock + Custom",
+        skins_stock        = "Stock Only",
+        skins_custom       = "Use Custom Skins",
         badge_normal_dir   = "[NORMAL DIR]",
         note_normal_dir    = "Note: Mirrored/Reversed stages run in Normal direction.",
         -- Update hint text to reflect Esc / B returning to Difficulty/Setup (dynamic keyboard vs gamepad)
@@ -715,6 +719,7 @@ local STRINGS = {
         opt_pickups        = "Bronie (Pickups)",
         opt_cpu_class      = "Klasa aut CPU",
         opt_cpu_pool       = "Pula aut CPU",
+        opt_cpu_skins      = "Skorki aut CPU",
         opt_start          = "ROZPOCZNIJ MISTRZOSTWA",
         val_cup_default    = "Domyslne pucharu",
         val_per_stage      = "Domyslne (wg toru)",
@@ -734,6 +739,8 @@ local STRINGS = {
         cls_trolley        = "Trolley",
         pool_stock         = "Tylko oryginalne",
         pool_custom        = "Oryginalne + Custom",
+        skins_stock        = "Tylko domyslne",
+        skins_custom       = "Uzyj wlasnych skorek",
         badge_normal_dir   = "[NORMALNY KIER.]",
         note_normal_dir    = "Uwaga: Tory lustrzane/odwrocone jada w normalnym kierunku.",
         prestart_hint          = "GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER: Start | ESC: Powrot do wyboru",
@@ -1254,6 +1261,7 @@ local App = {
     opt_pickups         = true,
     opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage, 11=Ufo, 12=Trolley
     opt_allow_custom           = false,
+    opt_cpu_custom_skins       = true, -- false = Stock Only (skin 0), true = Use Custom Skins (randomized 0..max_skin)
     has_superpro_cpu_cars      = false,
     has_clockwork_carnage_cars = false,
     ufo_model_id               = nil,
@@ -1496,6 +1504,30 @@ local function sanitize_cpu_class_idx(idx)
     return v
 end
 
+local function get_car_model_max_skin_id(model_id)
+    if model_id == nil or not ml.get_car_model_total_skins then return 0 end
+    local total_alt = tonumber(ml.get_car_model_total_skins(model_id))
+    if not total_alt or total_alt < 0 then return 0 end
+    return math.floor(total_alt)
+end
+
+local function sanitize_car_skin_id(model_id, skin_id, log_context)
+    local sid = tonumber(skin_id)
+    if not sid then return 0 end
+    sid = math.floor(sid)
+    if sid <= 0 then return 0 end
+    local max_skin = get_car_model_max_skin_id(model_id)
+    if sid > max_skin then
+        if log_context then
+            log_info(string.format(
+                "Skin ID %d unavailable for model %s (max=%d, %s); falling back to default skin 0.",
+                sid, tostring(model_id), max_skin, tostring(log_context)))
+        end
+        return 0
+    end
+    return sid
+end
+
 local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_players, allow_custom, has_superpro)
     local targets = {}
     if cpu_count <= 0 then return targets, false end
@@ -1566,12 +1598,16 @@ function RosterManager.build()
     local total_models = ml.get_total_car_models_count() or 0
     local roster = {}
     local used_models = {}
+    local used_skins_by_model = {}
 
     -- Human slots 1..player_count
     for i = 1, App.player_count do
         local hp = App.human_players[i] or { player_id = i, name = "Player " .. tostring(i), model_id = 0, skin_id = 0 }
         local mid = hp.model_id or 0
+        local sid = sanitize_car_skin_id(mid, hp.skin_id or 0, "human P" .. tostring(i))
         used_models[mid] = true
+        used_skins_by_model[mid] = used_skins_by_model[mid] or {}
+        used_skins_by_model[mid][sid] = true
         roster[#roster + 1] = {
             slot       = i,
             car_id     = i - 1,
@@ -1579,7 +1615,7 @@ function RosterManager.build()
             player_id  = i,
             name       = (hp.name and hp.name ~= "") and hp.name or ("Player " .. tostring(i)),
             model_id   = mid,
-            skin_id    = hp.skin_id or 0,
+            skin_id    = sid,
             points     = 0,
             wins       = 0,
             best_place = 99,
@@ -1703,11 +1739,38 @@ function RosterManager.build()
             return 0
         end
 
+        local function pick_cpu_skin(mid)
+            if not App.opt_cpu_custom_skins then
+                return 0
+            end
+            local max_skin = get_car_model_max_skin_id(mid)
+            if max_skin <= 0 then
+                return 0
+            end
+            used_skins_by_model[mid] = used_skins_by_model[mid] or {}
+            local used_map = used_skins_by_model[mid]
+            local unused = {}
+            for s = 0, max_skin do
+                if not used_map[s] then
+                    unused[#unused + 1] = s
+                end
+            end
+            local chosen
+            if #unused > 0 then
+                chosen = unused[math.random(1, #unused)]
+            else
+                chosen = math.random(0, max_skin)
+            end
+            used_map[chosen] = true
+            return chosen
+        end
+
         local name_counts = {}
         local chosen_summary = {}
         for i = 1, cpu_count do
             local slot = App.player_count + i
             local mid  = pick_cpu_model(targets[i] or -1)
+            local sid  = pick_cpu_skin(mid)
             local base_name = ml.get_car_name_from_model(mid) or ("CPU " .. tostring(i))
             name_counts[base_name] = (name_counts[base_name] or 0) + 1
             local display_name = base_name
@@ -1717,7 +1780,8 @@ function RosterManager.build()
             local picked_r = ml.get_car_model_rating(mid)
             local r_label = forced_pool_label
                 or ((picked_r and RATING_NAMES[picked_r]) or tostring(picked_r))
-            chosen_summary[#chosen_summary + 1] = string.format("%s[%s]", display_name, r_label)
+            local skin_tag = (sid > 0) and (",skin=" .. tostring(sid)) or ""
+            chosen_summary[#chosen_summary + 1] = string.format("%s[%s%s]", display_name, r_label, skin_tag)
 
             roster[#roster + 1] = {
                 slot       = slot,
@@ -1726,15 +1790,15 @@ function RosterManager.build()
                 player_id  = 0,
                 name       = display_name,
                 model_id   = mid,
-                skin_id    = 0,
+                skin_id    = sid,
                 points     = 0,
                 wins       = 0,
                 best_place = 99,
                 last_place = 99,
             }
         end
-        log_info(string.format("Built CPU roster (mode=%s, allow_custom=%s, strict=%s, count=%d): %s",
-            class_mode, tostring(allow_custom), tostring(strict_rating), cpu_count, table.concat(chosen_summary, ", ")))
+        log_info(string.format("Built CPU roster (mode=%s, allow_custom=%s, custom_skins=%s, strict=%s, count=%d): %s",
+            class_mode, tostring(allow_custom), tostring(App.opt_cpu_custom_skins == true), tostring(strict_rating), cpu_count, table.concat(chosen_summary, ", ")))
     end
 
     App.roster = roster
@@ -1888,7 +1952,9 @@ function RosterManager.spawn_extended_cars()
         local entry = App.roster[i]
         local s = extended_slots[i] or extended_slots[#extended_slots]
         if ml.spawn_car and (ml.get_car_count() or 0) < MAX_TOTAL_CARS then
-            local new_cid = ml.spawn_car(entry.model_id, entry.skin_id or 0, s.x, s.y, s.z)
+            local safe_skin = sanitize_car_skin_id(entry.model_id, entry.skin_id or 0, "spawn " .. tostring(entry.name))
+            entry.skin_id = safe_skin
+            local new_cid = ml.spawn_car(entry.model_id, safe_skin, s.x, s.y, s.z)
             if new_cid ~= nil then
                 entry.car_id = new_cid
                 ml.set_car_angles(new_cid, s.yaw, s.pitch, s.roll)
@@ -1926,8 +1992,10 @@ function RosterManager.enforce_in_race()
                 ml.set_car_model(cid, entry.model_id)
                 need_refresh = true
             end
-            if entry.skin_id ~= nil and cur_skin ~= entry.skin_id then
-                ml.set_car_skin(cid, entry.skin_id)
+            local safe_skin = sanitize_car_skin_id(entry.model_id, entry.skin_id or 0, "race " .. tostring(entry.name))
+            entry.skin_id = safe_skin
+            if cur_skin ~= safe_skin then
+                ml.set_car_skin(cid, safe_skin)
                 need_refresh = true
             end
             if need_refresh then
@@ -2174,14 +2242,17 @@ function Persistence.load()
         elseif k == "roster" then
             local p = split_str(v, "|")
             if #p >= 11 then
+                local mid = tonumber(p[6]) or 0
+                local rname = p[5] or "Racer"
+                local sid = sanitize_car_skin_id(mid, tonumber(p[7]) or 0, "save " .. tostring(rname))
                 roster[#roster + 1] = {
                     slot       = tonumber(p[1]) or (#roster + 1),
                     car_id     = tonumber(p[2]) or #roster,
                     is_human   = (p[3] == "true"),
                     player_id  = tonumber(p[4]) or 0,
-                    name       = p[5] or "Racer",
-                    model_id   = tonumber(p[6]) or 0,
-                    skin_id    = tonumber(p[7]) or 0,
+                    name       = rname,
+                    model_id   = mid,
+                    skin_id    = sid,
                     points     = tonumber(p[8]) or 0,
                     wins       = tonumber(p[9]) or 0,
                     best_place = tonumber(p[10]) or 99,
@@ -2348,15 +2419,17 @@ function Persistence.save_prestart_settings()
         "pickups=" .. tostring(App.opt_pickups == true),
         "cpu_class_mode=" .. esc_kv_val(cls_mode),
         "allow_custom=" .. tostring(App.opt_allow_custom == true),
+        "cpu_custom_skins=" .. tostring(App.opt_cpu_custom_skins == true),
     }
 
     local ok = ml.write_file(get_prestart_settings_rel_under_mods(), table.concat(lines, "\n"), false)
     if ok then
         log_info(string.format(
-            "Saved Pre-Start settings for profile '%s' (cpus=%d, laps=%d, scheme=%s/%s, pickups=%s, class=%s, custom=%s)",
+            "Saved Pre-Start settings for profile '%s' (cpus=%d, laps=%d, scheme=%s/%s, pickups=%s, class=%s, custom=%s, cpu_skins=%s)",
             tostring(ml.get_current_profile_name() or "default"),
             cpu_count, laps_override, tostring(scheme_id), tostring(scheme_name),
-            tostring(App.opt_pickups == true), tostring(cls_mode), tostring(App.opt_allow_custom == true)))
+            tostring(App.opt_pickups == true), tostring(cls_mode), tostring(App.opt_allow_custom == true),
+            tostring(App.opt_cpu_custom_skins == true)))
     end
     return ok
 end
@@ -2411,6 +2484,11 @@ function Persistence.load_prestart_settings()
     elseif kv.allow_custom == "false" then
         parsed.allow_custom = false
     end
+    if kv.cpu_custom_skins == "true" then
+        parsed.cpu_custom_skins = true
+    elseif kv.cpu_custom_skins == "false" then
+        parsed.cpu_custom_skins = false
+    end
 
     return parsed
 end
@@ -2452,6 +2530,11 @@ function Persistence.apply_prestart_settings(saved)
         App.opt_cpu_class_idx = idx and sanitize_cpu_class_idx(idx) or 1
     else
         App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
+    end
+
+    -- 7. CPU Custom Skins
+    if saved.cpu_custom_skins ~= nil then
+        App.opt_cpu_custom_skins = (saved.cpu_custom_skins == true)
     end
 end
 
@@ -2505,9 +2588,11 @@ local function start_current_stage()
         local entry = App.roster[i]
         model_list[i] = entry.model_id
         if entry.is_human and entry.player_id >= 1 and entry.player_id <= 4 then
+            local safe_skin = sanitize_car_skin_id(entry.model_id, entry.skin_id or 0, "frontend P" .. tostring(entry.player_id))
+            entry.skin_id = safe_skin
             if not in_race then
                 ml.set_frontend_selected_carbox(entry.player_id, entry.model_id)
-                ml.set_frontend_selected_skin(entry.player_id, entry.skin_id or 0)
+                ml.set_frontend_selected_skin(entry.player_id, safe_skin)
             end
             ml.set_player_name(entry.player_id, entry.name)
         end
@@ -3188,8 +3273,10 @@ local function podium_reveal_car(place, snap_landed)
 
     local state = rt.cars[place]
     if not state then
+        local safe_skin = sanitize_car_skin_id(racer.model_id, racer.skin_id or 0, "podium " .. tostring(racer.name))
+        racer.skin_id = safe_skin
         ml.set_car_model(cid, racer.model_id)
-        ml.set_car_skin(cid, racer.skin_id or 0)
+        ml.set_car_skin(cid, safe_skin)
         ml.refresh_car(cid)
         ml.set_car_body_rendering_offset(cid, 0, 0, 0)
         local ai_disabled = podium_disable_wincar_ai(cid)
@@ -4208,6 +4295,7 @@ function MenuFlow.open_prestart_from_gui6()
     local catalog = ensure_car_catalog_scanned()
     App.opt_cpu_class_idx          = 1
     App.opt_allow_custom           = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
+    App.opt_cpu_custom_skins       = true
     App.has_superpro_cpu_cars      = catalog.has_superpro_cpu
     App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
     App.ufo_model_id               = catalog.ufo_model_id
@@ -4221,10 +4309,11 @@ function MenuFlow.open_prestart_from_gui6()
     if saved_prestart then
         Persistence.apply_prestart_settings(saved_prestart)
         log_info(string.format(
-            "Loaded Pre-Start settings for profile '%s' (players=%d, cpus=%d, laps=%d, scheme_idx=%d, pickups=%s, class=%s, custom=%s)",
+            "Loaded Pre-Start settings for profile '%s' (players=%d, cpus=%d, laps=%d, scheme_idx=%d, pickups=%s, class=%s, custom=%s, cpu_skins=%s)",
             tostring(ml.get_current_profile_name() or "default"),
             App.player_count, App.opt_cpu_count, App.opt_laps_override, App.opt_scheme_idx,
-            tostring(App.opt_pickups), tostring(CPU_CLASS_MODES[App.opt_cpu_class_idx]), tostring(App.opt_allow_custom)))
+            tostring(App.opt_pickups), tostring(CPU_CLASS_MODES[App.opt_cpu_class_idx]),
+            tostring(App.opt_allow_custom), tostring(App.opt_cpu_custom_skins)))
     end
 
     ml.close_gui()
@@ -4699,7 +4788,8 @@ function UI.draw_prestart_settings()
     }
     local cls_val = cls_labels[App.opt_cpu_class_idx] or cls_labels[1]
 
-    local pool_val = App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")
+    local pool_val  = App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")
+    local skins_val = App.opt_cpu_custom_skins and Locale.t("skins_custom") or Locale.t("skins_stock")
 
     local items = {
         { label = Locale.t("opt_cpus"),      value = "< " .. cpu_val .. " >" },
@@ -4708,23 +4798,36 @@ function UI.draw_prestart_settings()
         { label = Locale.t("opt_pickups"),   value = "< " .. pickups_val .. " >" },
         { label = Locale.t("opt_cpu_class"), value = "< " .. cls_val .. " >" },
         { label = Locale.t("opt_cpu_pool"),  value = "< " .. pool_val .. " >" },
+        { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >" },
     }
 
-    local row_y = ry + 60
+    local btn_y      = top_y + total_h - 175
+    local list_top   = ry + 54
+    local pts_res_h  = 42
+    local avail_h    = math.max(210, (btn_y - pts_res_h) - list_top)
+    local row_step   = clamp(math.floor(avail_h / #items), 38, 72)
+    local sel_h      = clamp(row_step - 12, 32, 58)
+    local box_h      = clamp(row_step - 18, 28, 50)
+    local row_scale  = (row_step < 52) and 0.62 or 0.72
+    local _, row_th  = measure_ui_text("Ag", row_scale)
+    row_th           = (row_th and row_th > 0) and row_th or math.floor(24 * row_scale)
+
+    local row_y = list_top
     for idx, item in ipairs(items) do
         local selected = (App.prestart_cursor == idx)
         if selected then
-            draw_panel(right_x + 20, row_y - 8, right_w - 40, 62, 230, 194, 0, 210, 0.8)
+            draw_panel(right_x + 20, row_y - 4, right_w - 40, sel_h, 230, 194, 0, 210, 0.8)
         else
-            ml.draw_rect(right_x + 24, row_y - 4, right_w - 48, 54, 28, 34, 52, 140)
+            ml.draw_rect(right_x + 24, row_y - 1, right_w - 48, box_h, 28, 34, 52, 140)
         end
+        local text_y = row_y - 1 + math.floor((box_h - row_th) / 2)
         local lr, lg, lb = selected and 255 or 190, selected and 255 or 210, selected and 255 or 235
-        draw_ui_text(rx + 6, row_y + 10, sprite_safe(item.label), lr, lg, lb, 255, 0.72)
+        draw_ui_text(rx + 6, text_y, sprite_safe(item.label), lr, lg, lb, 255, row_scale)
 
         local val_safe = sprite_safe(item.value)
-        local vw = measure_ui_text(val_safe, 0.72) or 0
-        draw_ui_text(right_x + right_w - 38 - vw, row_y + 10, val_safe, 255, 240, 140, 255, 0.72)
-        row_y = row_y + 78
+        local vw = measure_ui_text(val_safe, row_scale) or 0
+        draw_ui_text(right_x + right_w - 38 - vw, text_y, val_safe, 255, 240, 140, 255, row_scale)
+        row_y = row_y + row_step
     end
 
     -- Active points preview strip (dynamically fitted to panel width)
@@ -4733,9 +4836,8 @@ function UI.draw_prestart_settings()
     local pts_preview = format_points_preview(scheme and scheme.points or nil, "Points: ", pts_max_w, pts_scale)
     draw_ui_text(rx + 6, row_y + 4, pts_preview, 170, 215, 255, 255, pts_scale)
 
-    -- START CHAMPIONSHIP BUTTON (item 7)
-    local start_selected = (App.prestart_cursor == 7)
-    local btn_y = top_y + total_h - 175
+    -- START CHAMPIONSHIP BUTTON (item 8)
+    local start_selected = (App.prestart_cursor == PRESTART_ITEM_COUNT)
     local btn_w = right_w - 80
     local btn_x = right_x + 40
     if start_selected then
@@ -6079,13 +6181,13 @@ local function handle_prestart_key(key, action)
     end
 
     if is_up_input(key, action) then
-        App.prestart_cursor = ((App.prestart_cursor - 2) % 7) + 1
+        App.prestart_cursor = ((App.prestart_cursor - 2) % PRESTART_ITEM_COUNT) + 1
         ml.play_2d_sound(SFX.NAV, 100)
         return
     end
 
     if is_down_input(key, action) then
-        App.prestart_cursor = (App.prestart_cursor % 7) + 1
+        App.prestart_cursor = (App.prestart_cursor % PRESTART_ITEM_COUNT) + 1
         ml.play_2d_sound(SFX.NAV, 100)
         return
     end
@@ -6123,13 +6225,15 @@ local function handle_prestart_key(key, action)
             if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
                 App.opt_cpu_class_idx = 8 -- Fall back Super Pro -> Pro when switching to Stock Only
             end
+        elseif c == 7 then
+            App.opt_cpu_custom_skins = not App.opt_cpu_custom_skins
         end
         ml.play_2d_sound(SFX.NAV, 100)
         return
     end
 
     if is_accept_input(key, action) then
-        if App.prestart_cursor == 7 then
+        if App.prestart_cursor == PRESTART_ITEM_COUNT then
             if not App.cup_data or #App.cup_data.stages == 0 then
                 ml.play_2d_sound(SFX.CANCEL, 100, 44100)
                 return
@@ -6150,7 +6254,7 @@ local function handle_prestart_key(key, action)
             App.state       = "STAGE_TRANSITION_FADE"
         else
             -- Convenience: pressing Enter on a setting advances cursor toward Start
-            App.prestart_cursor = math.min(7, App.prestart_cursor + 1)
+            App.prestart_cursor = math.min(PRESTART_ITEM_COUNT, App.prestart_cursor + 1)
             ml.play_2d_sound(SFX.NAV, 100)
         end
     end
