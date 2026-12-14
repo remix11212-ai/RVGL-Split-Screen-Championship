@@ -23,7 +23,7 @@ Once the last player confirms their car, the **Championship Setup** screen opens
 - **Left Panel — Cup Summary:**
   - Displays the cup name, complete stage list with effective lap counts, and each player's car icon, name, and chosen car.
   - Stages marked as `mirrored` or `reversed` in the cup file show a `[NORMAL DIR]` badge and note explaining that they run in Normal direction.
-- **Right Panel — Championship Rules** (pre-filled from the cup's `NUMCARS`, `POINTS`, `CLASSES`, and `PICKUPS` values):
+- **Right Panel — Championship Rules** (pre-filled from the cup's `NUMCARS`, `POINTS`, `CLASSES`, and `PICKUPS` values on first use, then automatically remembered per profile whenever you press **START CHAMPIONSHIP**; pressing `Esc` discards unsaved tweaks. Saved settings are automatically clamped/validated on load — e.g. `CPU Opponents` is clamped to `0 .. 30 - player_count`, `Laps` to `0 .. MAX_LAPS_OVERRIDE`, custom point schemes fall back to `Cup Default` if removed, and unavailable car classes fall back cleanly):
   - **CPU Opponents:** `0` up to `30 - player_count` (any total from `player_count` up to `30` cars; `NUMCARS` up to `30` in custom `cups/*.txt` is respected as the default).
   - **Laps:** `Cup Default (Per Stage)` or a fixed override from `1` to `50` laps for every stage (upper limit configurable via `MAX_LAPS_OVERRIDE` at the top of `splitscreen_championship.lua`).
   - **Point System:**
@@ -31,8 +31,8 @@ Once the last player confirms their car, the **Championship Setup** screen opens
     - `Classic Re-Volt` (`10, 6, 4, 3, 2, 1`)
     - `Extended 12-Car` (`15, 12, 10, 8, 6, 5, 4, 3, 2, 1`)
     - `Extended 20-Car` (`25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1`)
-    - `F1-Style` (`25, 18, 15, 12, 10, 8, 6, 4, 2, 1`)
-    - Any custom schemes defined in `mods/splitscreen_championship_data/point_schemes.txt`
+    - `Full Grid 30` (`30, 29, 28, ..., 3, 2, 1`)
+    - Any custom schemes defined in `mods/splitscreen_championship_data/point_schemes.txt` (includes `F1-Style`, `Grand Prix 8`, `Podium Only`, `Mario Kart 12`, `MotoGP 15` by default)
     - A live **Points** preview strip below the list displays the active point distribution.
   - **Pickups:** `ON` or `OFF`.
   - **CPU Car Class:**

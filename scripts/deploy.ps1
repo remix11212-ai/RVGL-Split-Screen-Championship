@@ -66,4 +66,21 @@ if (Test-Path $LegacyMain) {
 $DestLua = Join-Path $ModsDir "splitscreen_championship.lua"
 Copy-Item -Path $SourceLua -Destination $DestLua -Force
 Write-Host "[DEPLOYED] $SourceLua -> $DestLua" -ForegroundColor Cyan
+
+# 5. Copy example point_schemes.txt if not already present (never overwrite user edits)
+$SourceSchemes = Join-Path $RepoRoot "mods\splitscreen_championship_data\point_schemes.txt"
+if (Test-Path $SourceSchemes) {
+    $DestDataDir = Join-Path $ModsDir "splitscreen_championship_data"
+    $DestSchemes = Join-Path $DestDataDir "point_schemes.txt"
+    if (-not (Test-Path $DestSchemes)) {
+        if (-not (Test-Path $DestDataDir)) {
+            New-Item -ItemType Directory -Path $DestDataDir | Out-Null
+        }
+        Copy-Item -Path $SourceSchemes -Destination $DestSchemes
+        Write-Host "[DEPLOYED] Example point_schemes.txt -> $DestSchemes" -ForegroundColor Cyan
+    } else {
+        Write-Host "[KEPT] Existing custom point_schemes.txt preserved at $DestSchemes" -ForegroundColor Gray
+    }
+}
+
 Write-Host "Tip: Run rvgl.exe -dev and press Ctrl+M in-game to hot-reload scripts." -ForegroundColor Gray

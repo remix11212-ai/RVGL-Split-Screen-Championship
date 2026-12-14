@@ -45,7 +45,7 @@ If an older conflicting `mods/main.lua` exists in the target RVGL folder, the sc
 
 You can define additional custom point tables that appear alongside the built-in presets in the Pre-Start **Point System** selector.
 
-Create the file:
+An example file is included in this repository at `mods/splitscreen_championship_data/point_schemes.txt` (deployed automatically by `scripts/deploy.ps1` if not already present, without overwriting your customizations). Copy or edit it at:
 
 ```text
 <RVGL>/mods/splitscreen_championship_data/point_schemes.txt
@@ -75,6 +75,7 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | File | Purpose |
 | :--- | :--- |
 | `save_state_<profile>.txt` | Automatic per-profile championship checkpoint (cleared upon completion or when starting a New Cup). |
+| `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved when pressing **START CHAMPIONSHIP**; persists across completed/new cups). |
 | `point_schemes.txt` | Optional user-defined point systems. |
 
 ---

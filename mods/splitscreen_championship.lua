@@ -163,9 +163,10 @@ local PODIUM_CONFIG = {
 -- CONSTANTS & COMPATIBILITY WRAPPERS
 -- ################################################################################################################################ --
 
-local DATA_DIR          = "splitscreen_championship_data"
-local POINT_SCHEMES_REL = "mods/" .. DATA_DIR .. "/point_schemes.txt"
-local SAVE_VERSION      = 2
+local DATA_DIR                  = "splitscreen_championship_data"
+local POINT_SCHEMES_REL         = "mods/" .. DATA_DIR .. "/point_schemes.txt"
+local SAVE_VERSION              = 2
+local PRESTART_SETTINGS_VERSION = 1
 
 local KEY = {
     RETURN   = 13,
@@ -665,7 +666,7 @@ local STRINGS = {
         scheme_classic     = "Classic Re-Volt",
         scheme_extended    = "Extended 12-Car",
         scheme_extended_20 = "Extended 20-Car",
-        scheme_f1          = "F1-Style",
+        scheme_full_30     = "Full Grid 30",
     },
     Polski = {
         missing_util       = "Split-Screen Championship wymaga CustomGuiUtility!",
@@ -784,7 +785,7 @@ local STRINGS = {
         scheme_classic     = "Klasyczny Re-Volt",
         scheme_extended    = "Rozszerzony (12 aut)",
         scheme_extended_20 = "Rozszerzony (20 aut)",
-        scheme_f1          = "Styl F1",
+        scheme_full_30     = "Pelna stawka (30 aut)",
     },
 }
 
@@ -982,8 +983,8 @@ function PointSchemes.build_list(cup_points)
         { id = "CUP_DEFAULT", name = Locale.t("scheme_cup"),         points = cup_points or { 10, 6, 4, 3, 2, 1 } },
         { id = "CLASSIC",     name = Locale.t("scheme_classic"),     points = { 10, 6, 4, 3, 2, 1 } },
         { id = "EXTENDED_12", name = Locale.t("scheme_extended"),    points = { 15, 12, 10, 8, 6, 5, 4, 3, 2, 1 } },
-        { id = "EXTENDED_20", name = Locale.t("scheme_extended_20"), points = { 25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } },
-        { id = "F1_STYLE",    name = Locale.t("scheme_f1"),          points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 } },
+        { id = "EXTENDED_20",  name = Locale.t("scheme_extended_20"), points = { 25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } },
+        { id = "FULL_GRID_30", name = Locale.t("scheme_full_30"),     points = { 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } },
     }
 
     if ml.file_exists(POINT_SCHEMES_REL) then
@@ -1455,6 +1456,21 @@ local function get_available_cpu_class_indices()
         list[#list + 1] = 12
     end
     return list
+end
+
+local function sanitize_cpu_class_idx(idx)
+    local v = tonumber(idx)
+    if not v then return 1 end
+    v = math.floor(v)
+    if v < 1 or v > #CPU_CLASS_MODES then return 1 end
+    if v == 9 and not is_superpro_class_available() then
+        return 8 -- Fall back Super Pro -> Pro when Stock Only or no Super Pro CPU cars
+    elseif (v == 10 and not is_clockwork_class_available())
+        or (v == 11 and not is_ufo_class_available())
+        or (v == 12 and not is_trolley_class_available()) then
+        return 1 -- Fall back to Cup Classes when special car pool is unavailable
+    end
+    return v
 end
 
 local function compute_target_ratings(cpu_count, class_mode, cup_classes, human_players, allow_custom, has_superpro)
@@ -2016,8 +2032,18 @@ local function get_save_rel_under_mods()
     return DATA_DIR .. "/save_state_" .. sanitize_filename(profile) .. ".txt"
 end
 
+local function get_prestart_settings_rel_under_mods()
+    local profile = ml.get_current_profile_name()
+    if not profile or profile == "" then profile = "default" end
+    return DATA_DIR .. "/prestart_settings_" .. sanitize_filename(profile) .. ".txt"
+end
+
 local function esc_field(s)
     return tostring(s or ""):gsub("[|\r\n]", " ")
+end
+
+local function esc_kv_val(s)
+    return tostring(s or ""):gsub("[\r\n]", " ")
 end
 
 function Persistence.save()
@@ -2219,6 +2245,190 @@ function Persistence.apply_loaded_save(saved)
                 skin_id   = r.skin_id,
             }
         end
+    end
+end
+
+local function resolve_saved_point_scheme_idx(schemes, saved_id, saved_name)
+    if not schemes or #schemes == 0 then return 1 end
+    local is_custom_id = (saved_id ~= nil and saved_id:sub(1, 7) == "CUSTOM_")
+
+    -- Built-in schemes: match by stable language-independent ID
+    if saved_id and not is_custom_id then
+        for i = 1, #schemes do
+            if schemes[i].id == saved_id then
+                return i
+            end
+        end
+    end
+
+    -- Custom schemes: match custom entries by name (exact first, then case-insensitive)
+    if saved_name and saved_name ~= "" then
+        if is_custom_id then
+            for i = 1, #schemes do
+                if schemes[i].id and schemes[i].id:sub(1, 7) == "CUSTOM_" and schemes[i].name == saved_name then
+                    return i
+                end
+            end
+            local lower_name = string.lower(saved_name)
+            for i = 1, #schemes do
+                if schemes[i].id and schemes[i].id:sub(1, 7) == "CUSTOM_" and string.lower(schemes[i].name or "") == lower_name then
+                    return i
+                end
+            end
+        end
+
+        for i = 1, #schemes do
+            if schemes[i].name == saved_name then
+                return i
+            end
+        end
+        local lower_name = string.lower(saved_name)
+        for i = 1, #schemes do
+            if string.lower(schemes[i].name or "") == lower_name then
+                return i
+            end
+        end
+    end
+
+    return 1
+end
+
+local function find_cpu_class_idx_by_mode(mode_name)
+    if not mode_name or mode_name == "" then return nil end
+    for i = 1, #CPU_CLASS_MODES do
+        if CPU_CLASS_MODES[i] == mode_name then
+            return i
+        end
+    end
+    return nil
+end
+
+function Persistence.save_prestart_settings()
+    ml.create_dir(DATA_DIR)
+    local pcount = math.max(1, tonumber(App.player_count) or 2)
+    local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
+    local cpu_count = clamp(math.floor(tonumber(App.opt_cpu_count) or 0), 0, max_cpu)
+    local laps_override = clamp(math.floor(tonumber(App.opt_laps_override) or 0), 0, MAX_LAPS_OVERRIDE)
+    local scheme = (App.point_schemes and App.point_schemes[App.opt_scheme_idx]) or (App.point_schemes and App.point_schemes[1])
+    local scheme_id = (scheme and scheme.id) or "CUP_DEFAULT"
+    local scheme_name = (scheme and scheme.name) or ""
+    local cls_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
+    local cls_mode = CPU_CLASS_MODES[cls_idx] or "CUP_CLASSES"
+
+    local lines = {
+        "version=" .. tostring(PRESTART_SETTINGS_VERSION),
+        "profile=" .. esc_kv_val(ml.get_current_profile_name() or "default"),
+        "cpu_count=" .. tostring(cpu_count),
+        "laps_override=" .. tostring(laps_override),
+        "point_scheme_id=" .. esc_kv_val(scheme_id),
+        "point_scheme_name=" .. esc_kv_val(scheme_name),
+        "pickups=" .. tostring(App.opt_pickups == true),
+        "cpu_class_mode=" .. esc_kv_val(cls_mode),
+        "allow_custom=" .. tostring(App.opt_allow_custom == true),
+    }
+
+    local ok = ml.write_file(get_prestart_settings_rel_under_mods(), table.concat(lines, "\n"), false)
+    if ok then
+        log_info(string.format(
+            "Saved Pre-Start settings for profile '%s' (cpus=%d, laps=%d, scheme=%s/%s, pickups=%s, class=%s, custom=%s)",
+            tostring(ml.get_current_profile_name() or "default"),
+            cpu_count, laps_override, tostring(scheme_id), tostring(scheme_name),
+            tostring(App.opt_pickups == true), tostring(cls_mode), tostring(App.opt_allow_custom == true)))
+    end
+    return ok
+end
+
+function Persistence.load_prestart_settings()
+    local rel = get_prestart_settings_rel_under_mods()
+    local full = "mods/" .. rel
+    if not ml.file_exists(full) then return nil end
+    local content = ml.read_file(full)
+    if not content or trim(content) == "" then return nil end
+
+    content = content:gsub("\r\n", "\n")
+    local kv = {}
+    for line in content:gmatch("[^\n]+") do
+        local k, v = line:match("^([^=]+)=(.*)$")
+        if k then
+            kv[trim(k)] = v
+        end
+    end
+
+    local ver = tonumber(kv.version)
+    if ver ~= PRESTART_SETTINGS_VERSION then
+        log_info("Ignoring Pre-Start settings with unsupported version: " .. tostring(kv.version))
+        return nil
+    end
+
+    local parsed = {}
+    if kv.cpu_count ~= nil then
+        local n = tonumber(kv.cpu_count)
+        if n then parsed.cpu_count = math.floor(n) end
+    end
+    if kv.laps_override ~= nil then
+        local n = tonumber(kv.laps_override)
+        if n then parsed.laps_override = math.floor(n) end
+    end
+    if kv.point_scheme_id ~= nil and trim(kv.point_scheme_id) ~= "" then
+        parsed.point_scheme_id = trim(kv.point_scheme_id)
+    end
+    if kv.point_scheme_name ~= nil and trim(kv.point_scheme_name) ~= "" then
+        parsed.point_scheme_name = trim(kv.point_scheme_name)
+    end
+    if kv.pickups == "true" then
+        parsed.pickups = true
+    elseif kv.pickups == "false" then
+        parsed.pickups = false
+    end
+    if kv.cpu_class_mode ~= nil and trim(kv.cpu_class_mode) ~= "" then
+        parsed.cpu_class_mode = trim(kv.cpu_class_mode)
+    end
+    if kv.allow_custom == "true" then
+        parsed.allow_custom = true
+    elseif kv.allow_custom == "false" then
+        parsed.allow_custom = false
+    end
+
+    return parsed
+end
+
+function Persistence.apply_prestart_settings(saved)
+    if not saved then return end
+
+    -- 1. CPU Opponents (clamped to current player count's valid 0 .. MAX_TOTAL_CARS - player_count range)
+    if saved.cpu_count ~= nil then
+        local pcount = math.max(1, tonumber(App.player_count) or 2)
+        local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
+        App.opt_cpu_count = clamp(saved.cpu_count, 0, max_cpu)
+    end
+
+    -- 2. Laps override (clamped to current 0 .. MAX_LAPS_OVERRIDE)
+    if saved.laps_override ~= nil then
+        App.opt_laps_override = clamp(saved.laps_override, 0, MAX_LAPS_OVERRIDE)
+    end
+
+    -- 3. Point System (matches built-in ID across language changes, custom schemes by name)
+    if saved.point_scheme_id ~= nil or saved.point_scheme_name ~= nil then
+        App.opt_scheme_idx = resolve_saved_point_scheme_idx(
+            App.point_schemes, saved.point_scheme_id, saved.point_scheme_name)
+    end
+
+    -- 4. Pickups
+    if saved.pickups ~= nil then
+        App.opt_pickups = (saved.pickups == true)
+    end
+
+    -- 5. CPU Car Pool (applied BEFORE CPU Car Class so Super Pro availability is accurate)
+    if saved.allow_custom ~= nil then
+        App.opt_allow_custom = (saved.allow_custom == true)
+    end
+
+    -- 6. CPU Car Class (validated against current car catalog and allow_custom pool)
+    if saved.cpu_class_mode ~= nil then
+        local idx = find_cpu_class_idx_by_mode(saved.cpu_class_mode)
+        App.opt_cpu_class_idx = idx and sanitize_cpu_class_idx(idx) or 1
+    else
+        App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
     end
 end
 
@@ -3983,6 +4193,17 @@ function MenuFlow.open_prestart_from_gui6()
     App.opt_scheme_idx    = 1
     App.prestart_cursor   = 1
 
+    -- Restore profile's previously confirmed Pre-Start settings (clamped & validated)
+    local saved_prestart = Persistence.load_prestart_settings()
+    if saved_prestart then
+        Persistence.apply_prestart_settings(saved_prestart)
+        log_info(string.format(
+            "Loaded Pre-Start settings for profile '%s' (players=%d, cpus=%d, laps=%d, scheme_idx=%d, pickups=%s, class=%s, custom=%s)",
+            tostring(ml.get_current_profile_name() or "default"),
+            App.player_count, App.opt_cpu_count, App.opt_laps_override, App.opt_scheme_idx,
+            tostring(App.opt_pickups), tostring(CPU_CLASS_MODES[App.opt_cpu_class_idx]), tostring(App.opt_allow_custom)))
+    end
+
     ml.close_gui()
     App.state = "PRE_START_SETTINGS"
     App.input_unlock_time = ml.time_now() + 0.25
@@ -4437,13 +4658,7 @@ function UI.draw_prestart_settings()
 
     local pickups_val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off")
 
-    if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
-        App.opt_cpu_class_idx = 8
-    elseif (App.opt_cpu_class_idx == 10 and not is_clockwork_class_available())
-        or (App.opt_cpu_class_idx == 11 and not is_ufo_class_available())
-        or (App.opt_cpu_class_idx == 12 and not is_trolley_class_available()) then
-        App.opt_cpu_class_idx = 1
-    end
+    App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
 
     local cls_labels = {
         Locale.t("cls_cup"),
@@ -5857,7 +6072,8 @@ local function handle_prestart_key(key, action)
     if dir ~= 0 then
         local c = App.prestart_cursor
         if c == 1 then
-            local max_cpu = MAX_TOTAL_CARS - App.player_count
+            local pcount = math.max(1, tonumber(App.player_count) or 2)
+            local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
             App.opt_cpu_count = clamp(App.opt_cpu_count + dir, 0, max_cpu)
         elseif c == 2 then
             App.opt_laps_override = clamp(App.opt_laps_override + dir, 0, MAX_LAPS_OVERRIDE)
@@ -5894,6 +6110,7 @@ local function handle_prestart_key(key, action)
                 return
             end
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            Persistence.save_prestart_settings()
             local scheme = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
             App.cup_name          = App.cup_data.name
             App.cup_folder        = App.cup_data.folder

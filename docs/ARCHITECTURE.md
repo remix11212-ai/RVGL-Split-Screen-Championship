@@ -75,7 +75,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"`
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
-  - `SAVE_VERSION = 2`
+  - `SAVE_VERSION = 2`, `PRESTART_SETTINGS_VERSION = 1`
 - **Input & Audio Constants:**
   - SDL keycodes grouped in `KEY`: `KEY.RETURN (13)`, `KEY.ESCAPE (27)`, `KEY.F8`, `KEY.KP_ENTER (1073741912)`, `KEY.RIGHT`, `KEY.LEFT`, `KEY.DOWN`, `KEY.UP`, `KEY.LSHIFT`.
   - SDL GameController button keycodes grouped in `PAD` (`1000 + SDL_GameControllerButton`): `PAD.A (1000)`, `PAD.B (1001)`, `PAD.BACK (1004)`, `PAD.START (1006)`, `PAD.DPAD_UP (1011)`, `PAD.DPAD_DOWN (1012)`, `PAD.DPAD_LEFT (1013)`, `PAD.DPAD_RIGHT (1014)` (`PAD.KEY_MIN = 1000 .. PAD.KEY_MAX = 1020`).
@@ -128,7 +128,7 @@ Responsible for inspecting both RVGL's loaded championship API and the raw `cups
 ### Module 3 — `PointSchemes`
 
 - `PointSchemes.build_list(cup_points)`:
-  - Builds the 5 built-in schemes: `CUP_DEFAULT`, `CLASSIC` (`10,6,4,3,2,1`), `EXTENDED_12` (`15,12,10,8,6,5,4,3,2,1`), `EXTENDED_20` (`25,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1`), and `F1_STYLE` (`25,18,15,12,10,8,6,4,2,1`).
+  - Builds the 5 built-in schemes: `CUP_DEFAULT`, `CLASSIC` (`10,6,4,3,2,1`), `EXTENDED_12` (`15,12,10,8,6,5,4,3,2,1`), `EXTENDED_20` (`25,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1`), and `FULL_GRID_30` (`30,29,28,...,3,2,1`).
   - If `mods/splitscreen_championship_data/point_schemes.txt` exists, parses every non-comment (`#`, `;`, `--`) `Name=values` line into `CUSTOM_<n>` schemes.
 
 ### Module 4 — `SettingsBackup`
@@ -190,7 +190,9 @@ Manages car catalog scanning, CPU roster construction, standings sorting, in-rac
 
 ### Module 6 — `Persistence`
 
-Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_championship_data/save_state_<sanitized_profile>.txt`.
+Per-profile plain-text key-value storage under `mods/splitscreen_championship_data/`:
+
+#### Active Championship Checkpoint (`save_state_<sanitized_profile>.txt`)
 
 - **Format (`SAVE_VERSION = 2`):**
   - Header keys: `version`, `profile`, `cup_id`, `cup_folder`, `cup_name`, `stage_index`, `player_count`, `difficulty`, `pickups`, `laps_override`, `point_scheme_name`, `cpu_class_idx`, `allow_custom`, `active_points` (comma-separated).
@@ -199,9 +201,20 @@ Per-profile plain-text key-value checkpoint stored at `mods/splitscreen_champion
   - Optional `stage_history=` rows (backward-compatible with existing `SAVE_VERSION = 2` saves): `stage_idx|skipped|slot:place:points,slot:place:points,...` preserving the 2D `App.stage_results` table across quit/resume.
   - Field values are sanitized with `esc_field()` (replaces `|`, `\r`, `\n` with spaces).
 - **`Persistence.save()`:** Ensures `DATA_DIR` exists via `ml.create_dir(DATA_DIR)` and writes the serialized checkpoint.
-- **`Persistence.clear()`:** Truncates the profile's save file to `""` and clears `App.pending_save`.
+- **`Persistence.clear()`:** Truncates the profile's save file to `""` and clears `App.pending_save` (does not touch `prestart_settings_<profile>.txt`).
 - **`Persistence.load()`:** Validates `SAVE_VERSION == 2`, stage level IDs against currently installed levels (`ml.get_level_name(lid)`), `stage_index <= #stages`, and `player_count` in `2..4`.
 - **`Persistence.apply_loaded_save(saved)`:** Hydrates `App` state and reconstructs `App.human_players` from the loaded roster.
+
+#### Pre-Start Settings Preset (`prestart_settings_<sanitized_profile>.txt`)
+
+- **Format (`PRESTART_SETTINGS_VERSION = 1`):**
+  - Keys: `version`, `profile`, `cpu_count`, `laps_override`, `point_scheme_id`, `point_scheme_name`, `pickups`, `cpu_class_mode`, `allow_custom`.
+- **`Persistence.save_prestart_settings()`:** Called when confirming **START CHAMPIONSHIP** in `handle_prestart_key()` (pressing `Esc` discards unsaved tweaks). Writes sanitized values for the active profile.
+- **`Persistence.load_prestart_settings()` & `Persistence.apply_prestart_settings(saved)`:** Called at the end of `MenuFlow.open_prestart_from_gui6()` after Cup defaults, `CarCatalogCache` flags, and `App.point_schemes` are populated. Covers all corner cases:
+  - Clamps `cpu_count` to `0 .. MAX_TOTAL_CARS - player_count` (handling player-count changes such as 1P/2P ↔ 4P).
+  - Clamps `laps_override` to `0 .. MAX_LAPS_OVERRIDE`.
+  - Resolves built-in point schemes by stable language-independent `id` (surviving English ↔ Polish switches) and custom `point_schemes.txt` schemes by name (surviving reordering, falling back to `CUP_DEFAULT` if deleted).
+  - Applies `allow_custom` before validating `cpu_class_mode` via `sanitize_cpu_class_idx()` (`RATING_SUPERPRO` falls back to `RATING_PRO` when unavailable; `RATING_CLOCKWORK` / `RATING_UFO` / `RATING_TROLLEY` fall back to `CUP_CLASSES` if uninstalled).
 
 ### Race Launch & Scoring Engine
 

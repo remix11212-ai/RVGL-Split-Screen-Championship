@@ -1,0 +1,38 @@
+# ============================================================================
+# RVGL Split-Screen Championship - Custom Point Schemes
+# ============================================================================
+# Place this file at:
+#   <RVGL>/mods/splitscreen_championship_data/point_schemes.txt
+#
+# Format:
+#   Scheme Name=1st,2nd,3rd,4th,...
+#
+# Rules:
+# - One scheme per line.
+# - Empty lines and lines starting with #, ;, or -- are ignored.
+# - Point values are integers (positive or negative) separated by commas
+#   (or spaces), ordered from 1st place onward.
+# - Finishing positions beyond the listed values receive 0 points.
+# - These schemes appear in the Pre-Start "Point System" selector after the
+#   built-in presets (Cup Default, Classic Re-Volt, Extended 12-Car,
+#   Extended 20-Car, Full Grid 30).
+# ============================================================================
+
+# Formula 1 top-10 scoring
+F1-Style=25,18,15,12,10,8,6,4,2,1
+
+# Classic 8-car scoring
+Grand Prix 8=12,9,7,5,4,3,2,1
+
+# Top-3 podium finishes only
+Podium Only=5,3,1
+
+# 12-car kart-style scoring (every finisher scores)
+Mario Kart 12=15,12,10,9,8,7,6,5,4,3,2,1
+
+# 15-car MotoGP-style scoring
+MotoGP 15=25,20,16,13,11,10,9,8,7,6,5,4,3,2,1
+
+# Uncomment to enable additional templates:
+# Winner Takes All=1
+# Endurance 16=20,17,15,13,11,10,9,8,7,6,5,4,3,2,1,0

@@ -9,10 +9,10 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 - **Native RVGL Menu Integration:** Adds the native **Championship** button directly into the Split-Screen mode selection screen (`GUI 20`) by borrowing RVGL's built-in Championship button from `GUI 2` — auto-localized and compatible with other menu-extending mods (such as `CargameMode`).
 - **Vanilla & Custom Cups (`cups/`):** Uses RVGL's native Cup Selection screen (`GUI 17`). All valid, complete cups are temporarily unlocked for split-screen play (and original profile unlock flags are restored immediately upon leaving `GUI 17`), while cups with missing tracks are kept locked and blocked with a warning.
 - **Full Native Setup Flow (2–4 Players):** Uses RVGL's standard Difficulty (`GUI 3`), Player Names (`GUI 4`), and Car/Skin Selection (`GUI 5`/`24`) screens for all local players.
-- **Pre-Start Championship Setup Screen:** Always shown before Stage 1 and pre-filled from the selected cup's defaults (`NUMCARS`, `POINTS`, `CLASSES`, `PICKUPS`), allowing you to review stages and override:
+- **Pre-Start Championship Setup Screen:** Always shown before Stage 1. Pre-filled from the selected cup's defaults (`NUMCARS`, `POINTS`, `CLASSES`, `PICKUPS`) on first launch and automatically saved per profile (`mods/splitscreen_championship_data/prestart_settings_<profile>.txt`) whenever a championship is started (with automatic clamping and validation for player-count `MAX CPU`, `MAX_LAPS_OVERRIDE`, custom point schemes, and installed car pools), allowing you to review stages and override:
   - **CPU Opponents:** `0` to `30 - player_count` (up to `30` total cars — `1–16` native RVGL grid, `17–30` via dynamic `ml.spawn_car()` + adaptive track-aligned grid)
   - **Laps:** Cup Default (per stage) or a fixed override (`1–50`, configurable via `MAX_LAPS_OVERRIDE` at the top of the script)
-  - **Point System:** `Cup Default`, `Classic Re-Volt`, `Extended 12-Car`, `Extended 20-Car`, `F1-Style`, plus custom schemes from `mods/splitscreen_championship_data/point_schemes.txt`
+  - **Point System:** `Cup Default`, `Classic Re-Volt`, `Extended 12-Car`, `Extended 20-Car`, `Full Grid 30`, plus custom schemes from `mods/splitscreen_championship_data/point_schemes.txt` (includes `F1-Style` and other examples)
   - **Pickups:** `ON` / `OFF`
   - **CPU Car Class:** `Cup Classes`, `Match Players`, `Any Rating (Wildcard)`, forced ratings (`Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`), conditional `Super Pro` (available when `Stock + Custom` is enabled and CPU-selectable `Super Pro` cars exist), conditional `Clockwork Carnage` (available when at least one `Rating -221` car is installed; uses `wincar`–`wincar4` on `Stock Only` and all `-221` cars + `wincar`–`wincar4` on `Stock + Custom`), and conditional single-model modes `Ufo` (`cars/ufo`) and `Trolley` (`cars/trolley`)
   - **CPU Car Pool:** `Stock Only` or `Stock + Custom`
@@ -63,7 +63,9 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 ```text
 RVGL-Split-Screen-Championship/
 ├── mods/
-│   └── splitscreen_championship.lua   # Complete single-file Lua mod
+│   ├── splitscreen_championship.lua            # Complete single-file Lua mod
+│   └── splitscreen_championship_data/
+│       └── point_schemes.txt                   # Example custom point schemes
 ├── scripts/
 │   └── deploy.ps1                     # Deployment & prerequisite check script
 ├── docs/
