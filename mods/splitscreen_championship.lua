@@ -16,6 +16,7 @@ local draw_carbox_by_model = ml.get_shared_function("custom_gui_utility::draw_ca
 -- ################################################################################################################################ --
 
 local MAX_LAPS_OVERRIDE = 50   -- Maximum selectable lap override in Pre-Start UI (RVGL supports 1..2147483647)
+local MAX_CUP_STAGES    = 50   -- Safety cap on tracks per cup in Pre-Start Track Management
 
 -- ################################################################################################################################ --
 -- PODIUM CEREMONY STATIC TUNING CONFIGURATION (PODIUM_CONFIG)
@@ -198,10 +199,12 @@ local PAD = {
 local last_input_mode = "keyboard" -- "keyboard" | "gamepad" (drives dynamic on-screen hints)
 
 local SFX = {
-    NAV     = 34,
-    CONFIRM = 30,
-    CANCEL  = 29,
-    FANFARE = 4,
+    NAV            = 34,
+    CONFIRM        = 30,
+    CANCEL         = 29,
+    FANFARE        = 4,
+    TV_STATIC_PATH = "wavs/tvstatic.wav",
+    TV_STATIC_GAIN = 0.55, -- Volume multiplier applied on top of player's SFX volume (0.0..1.0)
 }
 
 local FRAME_COLORS = {
@@ -281,7 +284,7 @@ local FORCED_CLASS_RATING = {
 local STOCK_MAX_MODEL_ID    = 27
 local MAX_NATIVE_CARS       = 16
 local MAX_TOTAL_CARS        = 30
-local PRESTART_ITEM_COUNT   = 8
+local PRESTART_ITEM_COUNT   = 9
 local DEBOUNCE_SECONDS      = 0.60
 local TALLY_TICK_SECONDS    = 0.30
 local FADE_SECONDS          = 2.00
@@ -590,7 +593,11 @@ local STRINGS = {
         prestart_title     = "CHAMPIONSHIP SETUP",
         cup_summary        = "CUP SUMMARY",
         stages_header      = "TRACKS (%d)",
-        players_header     = "PLAYERS",
+        tracks_count_one   = "%d Track",
+        tracks_count_few   = "%d Tracks",
+        tracks_count_many  = "%d Tracks",
+        player_header      = "Player",
+        players_header     = "Players",
         settings_header    = "CHAMPIONSHIP RULES",
         opt_cpus           = "CPU Opponents",
         opt_laps           = "Laps",
@@ -600,10 +607,39 @@ local STRINGS = {
         opt_cpu_pool       = "CPU Car Pool",
         opt_cpu_skins      = "CPU Custom Skins",
         opt_start          = "START CHAMPIONSHIP",
+        btn_edit_tracks_l1 = "Edit Cup",
+        btn_edit_tracks_l2 = "Tracks",
+        btn_save_cup_l1    = "Save the",
+        btn_save_cup_l2    = "Cup",
+        btn_reset_cup_l1   = "Reset to Cup",
+        btn_reset_cup_l2   = "defaults",
+        save_cup_soon      = "Save the Cup will be available in a future update.",
+        add_new_track      = "+ Add new track",
+        add_new_track_max  = "Max %d tracks reached",
+        track_action_title = "TRACK #%d OPTIONS",
+        act_change_map     = "Change map",
+        act_change_laps    = "Change laps",
+        act_move_map       = "Move map",
+        act_remove_map     = "Remove map",
+        act_locked_laps    = "(Locked: Forced Laps)",
+        act_locked_last    = "(Locked: Last Track)",
+        edit_map_title     = "CHANGE MAP",
+        add_map_title      = "ADD NEW TRACK",
+        edit_map_mirror    = "Mirrored",
+        edit_map_reverse   = "Reversed",
+        edit_map_sprint    = "SPRINT",
+        edit_laps_title    = "CHANGE LAPS",
+        edit_laps_step     = "LEFT/RIGHT: +/-1  |  UP/DOWN: +/-5",
+        edit_laps_step_pad = "D-PAD L/R: +/-1  |  U/D: +/-5",
+        move_map_badge     = "MOVING",
+        reset_title        = "RESET TO CUP DEFAULTS",
+        reset_confirm_msg  = "Do you want to reset all Cup modifications to default?",
         val_cup_default    = "Cup Default",
         val_per_stage      = "Cup Default (Per Stage)",
+        laps_forced_fmt    = "Forced %d",
         val_on             = "ON",
         val_off            = "OFF",
+        val_na             = "N/A",
         cls_cup            = "Cup Classes",
         cls_players        = "Match Players",
         cls_wildcard       = "Any Rating (Wildcard)",
@@ -621,10 +657,26 @@ local STRINGS = {
         skins_stock        = "Stock Only",
         skins_custom       = "Use Custom Skins",
         badge_normal_dir   = "[NORMAL DIR]",
-        note_normal_dir    = "Note: Mirrored/Reversed stages run in Normal direction.",
+        note_normal_dir    = "Note: Mirrored/Reversed tracks run in Normal due to LUA limits.",
         -- Update hint text to reflect Esc / B returning to Difficulty/Setup (dynamic keyboard vs gamepad)
-        prestart_hint          = "UP/DOWN: Select | LEFT/RIGHT: Change | ENTER: Start | ESC: Back to Setup",
-        prestart_hint_pad      = "D-PAD UP/DOWN: Select | LEFT/RIGHT: Change | A: Start | B/START: Back",
+        prestart_hint                  = "UP/DOWN: Select | LEFT/RIGHT: Change | ENTER: Next | ESC: Back to Setup",
+        prestart_hint_pad              = "D-PAD U/D: Select | L/R: Change | A: Next | B/START: Back",
+        prestart_hint_actions          = "LEFT/RIGHT: Choose Button | ENTER: Open | UP/DOWN: Rules/Start | ESC: Back",
+        prestart_hint_actions_pad      = "D-PAD L/R: Button | A: Open | U/D: Rules/Start | B/START: Back",
+        prestart_hint_start_scroll     = "LEFT/RIGHT: Scroll Tracks | ENTER: Start Championship | UP: Buttons | ESC: Back",
+        prestart_hint_start_scroll_pad = "D-PAD L/R: Scroll Tracks | A: Start Championship | UP: Buttons | B: Back",
+        prestart_hint_left_tracks      = "UP/DOWN: Select Track | ENTER: Edit / Add | ESC: Back to Rules",
+        prestart_hint_left_tracks_pad  = "D-PAD U/D: Select Track | A: Edit / Add | B/START: Back to Rules",
+        prestart_hint_track_action     = "UP/DOWN: Option | ENTER: Confirm | ESC: Back to Tracks",
+        prestart_hint_track_action_pad = "D-PAD U/D: Option | A: Confirm | B/START: Back to Tracks",
+        prestart_hint_edit_map         = "L/R: Map (LSHIFT +/-10) | UP: Mirror | DOWN: Reverse | ENTER: Accept | ESC: Back",
+        prestart_hint_edit_map_pad     = "D-PAD L/R: Map | UP: Mirror | DOWN: Reverse | A: Accept | B: Back",
+        prestart_hint_edit_laps        = "LEFT/RIGHT: +/-1 | UP/DOWN: +/-5 | ENTER: Accept | ESC: Back",
+        prestart_hint_edit_laps_pad    = "D-PAD L/R: +/-1 | U/D: +/-5 | A: Accept | B: Back",
+        prestart_hint_move_map         = "UP/DOWN: Move Track Position | ENTER: Accept | ESC: Cancel",
+        prestart_hint_move_map_pad     = "D-PAD U/D: Move Track Position | A: Accept | B: Cancel",
+        prestart_hint_confirm_reset    = "LEFT/RIGHT: Choose | ENTER: Confirm | ESC: Cancel",
+        prestart_hint_confirm_reset_pad = "D-PAD L/R: Choose | A: Confirm | B: Cancel",
         wait_cpus_prompt       = "Press ENTER to finish CPUs & view Cup Standings",
         wait_cpus_prompt_pad   = "Press A to finish CPUs & view Cup Standings",
         wait_all_prompt        = "All racers finished! Press ENTER for Cup Standings",
@@ -708,6 +760,10 @@ local STRINGS = {
         prestart_title     = "USTAWIENIA MISTRZOSTW",
         cup_summary        = "PODSUMOWANIE PUCHARU",
         stages_header      = "TORY (%d)",
+        tracks_count_one   = "%d Tor",
+        tracks_count_few   = "%d Tory",
+        tracks_count_many  = "%d Torow",
+        player_header      = "GRACZ",
         players_header     = "GRACZE",
         settings_header    = "ZASADY MISTRZOSTW",
         opt_cpus           = "Przeciwnicy CPU",
@@ -718,10 +774,39 @@ local STRINGS = {
         opt_cpu_pool       = "Pula aut CPU",
         opt_cpu_skins      = "Skorki aut CPU",
         opt_start          = "ROZPOCZNIJ MISTRZOSTWA",
+        btn_edit_tracks_l1 = "Edytuj tory",
+        btn_edit_tracks_l2 = "pucharu",
+        btn_save_cup_l1    = "Zapisz",
+        btn_save_cup_l2    = "puchar",
+        btn_reset_cup_l1   = "Przywroc",
+        btn_reset_cup_l2   = "domyslne",
+        save_cup_soon      = "Zapisywanie pucharu bedzie dostepne w przyszlej aktualizacji.",
+        add_new_track      = "+ Dodaj nowy tor",
+        add_new_track_max  = "Osiagnieto limit %d torow",
+        track_action_title = "OPCJE TORU #%d",
+        act_change_map     = "Zmien tor",
+        act_change_laps    = "Zmien okrazenia",
+        act_move_map       = "Przesun tor",
+        act_remove_map     = "Usun tor",
+        act_locked_laps    = "(Zablok.: wymuszone okr.)",
+        act_locked_last    = "(Zablok.: ostatni tor)",
+        edit_map_title     = "ZMIEN TOR",
+        add_map_title      = "DODAJ NOWY TOR",
+        edit_map_mirror    = "Lustrzany",
+        edit_map_reverse   = "Odwrocony",
+        edit_map_sprint    = "SPRINT",
+        edit_laps_title    = "ZMIEN OKRAZENIA",
+        edit_laps_step     = "LEWO/PRAWO: +/-1  |  GORA/DOL: +/-5",
+        edit_laps_step_pad = "D-PAD L/P: +/-1  |  G/D: +/-5",
+        move_map_badge     = "PRZESUWANIE",
+        reset_title        = "PRZYWROC DOMYSLNE PUCHARU",
+        reset_confirm_msg  = "Czy chcesz przywrocic wszystkie modyfikacje pucharu do domyslnych?",
         val_cup_default    = "Domyslne pucharu",
         val_per_stage      = "Domyslne (wg toru)",
+        laps_forced_fmt    = "Wymuszone %d",
         val_on             = "WLACZONE",
         val_off            = "WYLACZONE",
+        val_na             = "BRAK",
         cls_cup            = "Klasy pucharu",
         cls_players        = "Dopasuj do graczy",
         cls_wildcard       = "Dowolna klasa",
@@ -740,8 +825,24 @@ local STRINGS = {
         skins_custom       = "Uzyj wlasnych skorek",
         badge_normal_dir   = "[NORMALNY KIER.]",
         note_normal_dir    = "Uwaga: Tory lustrzane/odwrocone jada w normalnym kierunku.",
-        prestart_hint          = "GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER: Start | ESC: Powrot do wyboru",
-        prestart_hint_pad      = "D-PAD GORA/DOL: Wybor | LEWO/PRAWO: Zmien | A: Start | B/START: Powrot",
+        prestart_hint                  = "GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER: Dalej | ESC: Powrot",
+        prestart_hint_pad              = "D-PAD G/D: Wybor | L/P: Zmien | A: Dalej | B/START: Powrot",
+        prestart_hint_actions          = "LEWO/PRAWO: Przycisk | ENTER: Wybierz | GORA/DOL: Zasady/Start | ESC: Powrot",
+        prestart_hint_actions_pad      = "D-PAD L/P: Przycisk | A: Wybierz | G/D: Zasady/Start | B/START: Powrot",
+        prestart_hint_start_scroll     = "LEWO/PRAWO: Przewin tory | ENTER: Start | GORA: Przyciski | ESC: Powrot",
+        prestart_hint_start_scroll_pad = "D-PAD L/P: Przewin tory | A: Start | GORA: Przyciski | B: Powrot",
+        prestart_hint_left_tracks      = "GORA/DOL: Wybierz tor | ENTER: Edytuj / Dodaj | ESC: Powrot do zasad",
+        prestart_hint_left_tracks_pad  = "D-PAD G/D: Wybierz tor | A: Edytuj / Dodaj | B/START: Powrot do zasad",
+        prestart_hint_track_action     = "GORA/DOL: Opcja | ENTER: Zatwierdz | ESC: Powrot do torow",
+        prestart_hint_track_action_pad = "D-PAD G/D: Opcja | A: Zatwierdz | B/START: Powrot do torow",
+        prestart_hint_edit_map         = "L/P: Tor (LSHIFT +/-10) | GORA: Lustro | DOL: Odwroc | ENTER: OK | ESC: Cofnij",
+        prestart_hint_edit_map_pad     = "D-PAD L/P: Tor | GORA: Lustro | DOL: Odwroc | A: OK | B: Cofnij",
+        prestart_hint_edit_laps        = "LEWO/PRAWO: +/-1 | GORA/DOL: +/-5 | ENTER: OK | ESC: Cofnij",
+        prestart_hint_edit_laps_pad    = "D-PAD L/P: +/-1 | G/D: +/-5 | A: OK | B: Cofnij",
+        prestart_hint_move_map         = "GORA/DOL: Przesun tor | ENTER: Zatwierdz | ESC: Anuluj",
+        prestart_hint_move_map_pad     = "D-PAD G/D: Przesun tor | A: Zatwierdz | B: Anuluj",
+        prestart_hint_confirm_reset    = "LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Anuluj",
+        prestart_hint_confirm_reset_pad = "D-PAD L/P: Wybor | A: Zatwierdz | B: Anuluj",
         wait_cpus_prompt       = "Nacisnij ENTER aby zakonczyc CPU i pokazac tabele",
         wait_cpus_prompt_pad   = "Nacisnij A aby zakonczyc CPU i pokazac tabele",
         wait_all_prompt        = "Wszyscy na mecie! Nacisnij ENTER aby pokazac tabele",
@@ -834,7 +935,142 @@ end
 -- MODULE 2: CUP PARSER & VALIDATION
 -- ################################################################################################################################ --
 
-local CupParser = {}
+local CupParser = {
+    track_catalog_count = -1,
+    track_catalog       = {},
+}
+
+function CupParser.clone_stages(stages)
+    local out = {}
+    if not stages then return out end
+    for i = 1, #stages do
+        local st = stages[i]
+        out[i] = {
+            level_id = st.level_id,
+            name     = st.name,
+            folder   = st.folder,
+            laps     = st.laps,
+            mirrored = (st.mirrored == true),
+            reversed = (st.reversed == true),
+        }
+    end
+    return out
+end
+
+function CupParser.stages_equal(a, b)
+    if a == b then return true end
+    if not a or not b or #a ~= #b then return false end
+    for i = 1, #a do
+        local sa, sb = a[i], b[i]
+        if sa.level_id ~= sb.level_id
+            or sa.laps ~= sb.laps
+            or (sa.mirrored == true) ~= (sb.mirrored == true)
+            or (sa.reversed == true) ~= (sb.reversed == true) then
+            return false
+        end
+    end
+    return true
+end
+
+function CupParser.recompute_special_dir(cup)
+    if not cup then return false end
+    local special = false
+    for _, st in ipairs(cup.stages or {}) do
+        if st.mirrored or st.reversed then
+            special = true
+            break
+        end
+    end
+    cup.has_special_dir = special
+    return special
+end
+
+-- Checks whether a track has valid RVGL reversed-mode files (levels/<folder>/reversed/*.pan, *.fan, *.taz,
+-- plus reversed .inf / ENDPOSREV for Sprint tracks, and valid ml.get_level_length(lid, true)). Cached per catalog entry.
+function CupParser.can_level_reverse(entry)
+    if not entry then return false end
+    if entry.can_reverse ~= nil then
+        return entry.can_reverse
+    end
+    local folder = entry.folder
+    if not folder or folder == "" then
+        entry.can_reverse = false
+        return false
+    end
+
+    local rev_dir = "levels/" .. folder .. "/reversed"
+    local files = ml.list_files and ml.list_files(rev_dir) or nil
+    if not files or #files == 0 then
+        entry.can_reverse = false
+        return false
+    end
+
+    local lower_files = {}
+    for _, fname in ipairs(files) do
+        lower_files[string.lower(fname)] = true
+    end
+
+    local key = string.lower(folder)
+    if not (lower_files[key .. ".pan"] and lower_files[key .. ".fan"] and lower_files[key .. ".taz"]) then
+        entry.can_reverse = false
+        return false
+    end
+
+    -- Sprint tracks (type 4) also require reversed start/end definitions (reversed/<folder>.inf or ENDPOSREV in main .inf)
+    if entry.level_type == 4 and not lower_files[key .. ".inf"] then
+        local has_endposrev = false
+        local main_inf_path = "levels/" .. folder .. "/" .. folder .. ".inf"
+        if ml.file_exists and ml.file_exists(main_inf_path) and ml.read_file then
+            local content = ml.read_file(main_inf_path)
+            if content and content:upper():find("ENDPOSREV", 1, true) then
+                has_endposrev = true
+            end
+        end
+        if not has_endposrev then
+            entry.can_reverse = false
+            return false
+        end
+    end
+
+    -- Cross-check RVGL's native reversed .pan track length loader when available
+    if ml.get_level_length and entry.level_id ~= nil then
+        local rev_len = ml.get_level_length(entry.level_id, true)
+        if not rev_len or rev_len <= 0 then
+            entry.can_reverse = false
+            return false
+        end
+    end
+
+    entry.can_reverse = true
+    return true
+end
+
+-- All installed Normal (0) and Sprint (4) race tracks (stock + custom, including locked), in RVGL's native level order
+function CupParser.get_selectable_tracks()
+    local total = ml.get_total_levels_count and (ml.get_total_levels_count() or 0) or 0
+    if CupParser.track_catalog_count == total and #CupParser.track_catalog > 0 then
+        return CupParser.track_catalog
+    end
+    local list = {}
+    for lid = 0, total - 1 do
+        local ltype = ml.get_level_type and ml.get_level_type(lid) or 0
+        if ltype == 0 or ltype == 4 then
+            local lname = ml.get_level_name and ml.get_level_name(lid) or nil
+            local lfold = ml.get_level_folder and ml.get_level_folder(lid) or nil
+            if lname and lname ~= "" and lfold and lfold ~= "" then
+                list[#list + 1] = {
+                    level_id   = lid,
+                    name       = lname,
+                    folder     = lfold,
+                    level_type = ltype,
+                }
+            end
+        end
+    end
+    CupParser.track_catalog_count = total
+    CupParser.track_catalog       = list
+    return list
+end
 
 local function build_level_folder_map()
     local map = {}
@@ -982,8 +1218,10 @@ function CupParser.parse(cup_id)
     return {
         cup_id          = cup_id,
         name            = name,
+        base_name       = name,
         folder          = folder,
         stages          = stages,
+        original_stages = CupParser.clone_stages(stages),
         num_cars        = num_cars,
         points          = points,
         classes         = classes,
@@ -1245,8 +1483,15 @@ local App = {
     human_players       = {}, -- [1..N] = { player_id, name, model_id, skin_id }
 
     -- Pre-Start Settings cursor & options
-    prestart_cursor     = 1,
-    point_schemes       = {},
+    prestart_cursor       = 1,
+    prestart_mode         = "RIGHT_MENU", -- "RIGHT_MENU" | "LEFT_TRACKS" | "TRACK_ACTION_MENU" | "EDIT_MAP" | "EDIT_LAPS" | "MOVE_MAP" | "CONFIRM_RESET"
+    prestart_action_col   = 1,            -- 1 = Edit CUP Tracks, 2 = Save the Cup, 3 = Reset to Cup defaults
+    prestart_track_cursor = 1,            -- 1..(#stages + 1) when in Left Track Management mode
+    prestart_track_scroll = 0,            -- 0-based top visible stage index in Left Panel viewport
+    prestart_action_idx   = 1,            -- 1..4 inside TRACK_ACTION_MENU
+    prestart_reset_choice = 2,            -- 1 = Yes, 2 = No (default No for safety)
+    prestart_editor       = nil,          -- transient state for EDIT_MAP / EDIT_LAPS / MOVE_MAP
+    point_schemes         = {},
     opt_cpu_count       = 6,    -- 0 .. (MAX_TOTAL_CARS - player_count)
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..MAX_LAPS_OVERRIDE = forced
     opt_scheme_idx      = 1,
@@ -4371,7 +4616,14 @@ function MenuFlow.open_prestart_from_gui6()
     App.trolley_model_id           = catalog.trolley_model_id
     App.point_schemes     = PointSchemes.build_list(cup and cup.points or nil)
     App.opt_scheme_idx    = 1
-    App.prestart_cursor   = 1
+    App.prestart_cursor       = 1
+    App.prestart_mode         = "RIGHT_MENU"
+    App.prestart_action_col   = 1
+    App.prestart_track_cursor = 1
+    App.prestart_track_scroll = 0
+    App.prestart_action_idx   = 1
+    App.prestart_reset_choice = 2
+    App.prestart_editor       = nil
 
     -- Restore profile's previously confirmed Pre-Start settings (clamped & validated)
     local saved_prestart = Persistence.load_prestart_settings()
@@ -4744,95 +4996,669 @@ local function draw_centered_sprite_text(cx, y, text, r, g, b, a, scale)
     draw_ui_text(cx - tw / 2, y, safe, r, g, b, a or 255, scale)
 end
 
-function UI.draw_prestart_settings()
-    if not ensure_gui_utility() then return end
-    local sw, sh = ml.get_screen_size()
-    local tr, tg, tb = get_theme_rgb()
+local function draw_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_ratio, tr, tg, tb)
+    if max_scroll_px <= 0 then return end
+    ml.draw_rect(x, y, w, h, 24, 28, 42, 180)
+    local thumb_h = math.max(28, math.floor(h * clamp(visible_ratio, 0.1, 1.0)))
+    local frac = clamp(scroll_px / max_scroll_px, 0, 1)
+    local thumb_y = y + math.floor((h - thumb_h) * frac)
+    ml.draw_rect(x, thumb_y, w, thumb_h, tr, tg, tb, 230)
+end
 
-    local margin_x = math.max(50, (sw - 1480) / 2)
-    local total_w  = math.min(1480, sw - margin_x * 2)
+function UI.play_track_switch_sfx()
+    if ml.play_2d_sound_custom then
+        local path = SFX.TV_STATIC_PATH
+        if not ml.file_exists or ml.file_exists(path) then
+            local sfx_vol = (ml.get_sfx_volume and ml.get_sfx_volume()) or 100
+            if sfx_vol <= 0 then return end
+            local vol = clamp((sfx_vol / 100.0) * (SFX.TV_STATIC_GAIN or 0.55), 0.0, 1.0)
+            if ml.play_2d_sound_custom(path, vol, 1.0, 0.0) then
+                return
+            end
+        end
+    end
+    ml.play_2d_sound(SFX.NAV, 100)
+end
+
+function UI.get_cup_default_cpus(cup)
+    local pcount = math.max(1, tonumber(App.player_count) or 1)
+    local def_total = clamp((cup and cup.num_cars) or 8, pcount, MAX_TOTAL_CARS)
+    return math.max(0, def_total - pcount)
+end
+
+function UI.format_tracks_count(n)
+    local count = math.max(0, math.floor(tonumber(n) or 0))
+    if count == 1 then
+        return Locale.t("tracks_count_one", count)
+    end
+    local mod100 = count % 100
+    local mod10  = count % 10
+    if mod10 >= 2 and mod10 <= 4 and (mod100 < 12 or mod100 > 14) then
+        return Locale.t("tracks_count_few", count)
+    end
+    return Locale.t("tracks_count_many", count)
+end
+
+function UI.get_effective_cup_title()
+    local cup = App.cup_data
+    local base = (cup and (cup.base_name or cup.name)) or "Cup"
+    if not cup then
+        return base, base, nil
+    end
+
+    local tracks_modified = (cup.original_stages ~= nil)
+        and (not CupParser.stages_equal(cup.stages, cup.original_stages))
+    if tracks_modified then
+        return base .. " (MOD)", base .. " {FF8855}(MOD){FFFFFF}", "MOD"
+    end
+
+    local cup_def_cpus = UI.get_cup_default_cpus(cup)
+    local cup_def_pickups = (cup.pickups ~= false)
+    local rules_modified = (App.opt_cpu_count ~= cup_def_cpus)
+        or ((App.opt_laps_override or 0) ~= 0)
+        or ((App.opt_scheme_idx or 1) ~= 1)
+        or ((App.opt_pickups == true) ~= cup_def_pickups)
+        or ((App.opt_cpu_class_idx or 1) ~= 1)
+    if rules_modified then
+        return base .. " (CR)", base .. " {FFCC44}(CR){FFFFFF}", "CR"
+    end
+
+    return base, base, nil
+end
+
+function UI.get_prestart_layout(sw, sh)
+    local screen_w = sw or 1920
+    local screen_h = sh or 1080
+    local cup = App.cup_data or { name = "Cup", base_name = "Cup", stages = {}, has_special_dir = false }
+
+    local margin_x = math.max(50, (screen_w - 1480) / 2)
+    local total_w  = math.min(1480, screen_w - margin_x * 2)
     local top_y    = 70
-    local total_h  = sh - 140
+    local total_h  = screen_h - 140
+    local frame_h  = total_h - 78
     local gap      = 28
     local left_w   = math.floor(total_w * 0.47)
     local right_w  = total_w - left_w - gap
     local left_x   = margin_x
     local right_x  = left_x + left_w + gap
 
+    -- Left Panel vertical geometry (dynamic bottom-aligned Players block for 1-4 players)
+    local lx           = left_x + 28
+    local header_y     = top_y + 24
+    local title_y      = header_y + 38
+    local tracks_hdr_y = title_y + 42
+    local list_top     = tracks_hdr_y + 32
+
+    local pcount          = math.max(1, math.min(4, tonumber(App.player_count) or 1))
+    local player_row_h    = 48
+    local players_hdr_h   = 30
+    local players_pad_bot = 16
+    local players_block_h = players_hdr_h + (pcount * player_row_h) + players_pad_bot
+    local py_hdr          = (top_y + frame_h) - players_block_h
+
+    local has_note    = (cup.has_special_dir == true)
+    local note_h      = has_note and 24 or 0
+    local list_bottom = py_hdr - note_h - 10
+    local list_avail  = math.max(88, list_bottom - list_top)
+
+    local track_row_h    = (UI.PRESTART_TRACK_CFG and UI.PRESTART_TRACK_CFG.row_h) or 68
+    local show_add_row   = (App.prestart_mode ~= "RIGHT_MENU" and App.prestart_mode ~= "CONFIRM_RESET")
+    local stage_count    = #(cup.stages or {})
+    local total_rows     = stage_count + (show_add_row and 1 or 0)
+    local visible_rows   = math.max(1, math.floor(list_avail / track_row_h))
+    local viewport_h     = visible_rows * track_row_h
+    local max_scroll     = math.max(0, total_rows - visible_rows)
+
+    return {
+        sw              = screen_w,
+        sh              = screen_h,
+        margin_x        = margin_x,
+        total_w         = total_w,
+        top_y           = top_y,
+        total_h         = total_h,
+        frame_h         = frame_h,
+        gap             = gap,
+        left_w          = left_w,
+        right_w         = right_w,
+        left_x          = left_x,
+        right_x         = right_x,
+        lx              = lx,
+        header_y        = header_y,
+        title_y         = title_y,
+        tracks_hdr_y    = tracks_hdr_y,
+        list_top        = list_top,
+        list_bottom     = list_bottom,
+        viewport_h      = viewport_h,
+        track_row_h     = track_row_h,
+        show_add_row    = show_add_row,
+        stage_count     = stage_count,
+        total_rows      = total_rows,
+        visible_rows    = visible_rows,
+        max_scroll      = max_scroll,
+        has_note        = has_note,
+        note_y          = py_hdr - 28,
+        pcount          = pcount,
+        py_hdr          = py_hdr,
+        player_row_h    = player_row_h,
+        players_hdr_h   = players_hdr_h,
+    }
+end
+
+function UI.ensure_prestart_track_visible(target_idx)
+    local sw, sh = ml.get_screen_size()
+    local lay = UI.get_prestart_layout(sw, sh)
+    local scroll = clamp(App.prestart_track_scroll or 0, 0, lay.max_scroll)
+    if target_idx then
+        local idx = clamp(target_idx, 1, math.max(1, lay.total_rows))
+        if idx <= scroll then
+            scroll = idx - 1
+        elseif idx > scroll + lay.visible_rows then
+            scroll = idx - lay.visible_rows
+        end
+        scroll = clamp(scroll, 0, lay.max_scroll)
+    end
+    App.prestart_track_scroll = scroll
+    return lay
+end
+
+-- Fine-tuning parameters for Pre-Start Left Track List rows.
+-- Note: draw_panel borders bleed outward by ~(16 * sel_thickness) px on every side.
+UI.PRESTART_TRACK_CFG = {
+    row_h         = 68,   -- Total height allocated per track row (px)
+    row_gap       = 10,   -- Vertical gap between unselected track boxes (px)
+    thumb_w       = 72,   -- Track preview thumbnail width (px, 1.5x of 48)
+    thumb_h       = 48,   -- Track preview thumbnail height (px, 1.5x of 32)
+    text_scale    = 0.75, -- Track name / order number font scale (~1.5x of 0.58)
+    add_scale     = 0.70, -- "+ Add new track" label font scale
+    num_col_w     = 62,   -- Width reserved for "14." order number before thumbnail (px)
+    sel_thickness = 0.48, -- Selected row yellow panel border thickness (bleed ~7.7px)
+    sel_inset_x   = 4,    -- Extra horizontal inset for selected panel so borders never clip
+    sel_inset_y   = 11,   -- Extra vertical inset for selected panel so borders never overlap neighbors
+}
+
+-- Fine-tuning parameters for Pre-Start Row 8 (3 action buttons), Row 9 (START), & Footer bar.
+-- Note: CustomGuiUtility draw_frame/draw_panel borders bleed outward by ~(16 * thickness) px on every side.
+UI.PRESTART_BTN_CFG = {
+    bar_side_inset   = 34,   -- Left/right inset inside the Right Panel frame (px)
+    start_bottom_pad = 24,   -- Distance from bottom of Right Panel frame to START button (px)
+    start_h          = 58,   -- START CHAMPIONSHIP button height (px)
+    start_thickness  = 0.85, -- START CHAMPIONSHIP frame/panel border thickness
+    start_text_scale = 0.80, -- START CHAMPIONSHIP font scale
+    act_h            = 50,   -- Action buttons (Edit / Save / Reset) height (px)
+    act_thickness    = 0.62, -- Action buttons border thickness (smaller = thinner border & less outward bleed)
+    act_text_scale   = 0.50, -- Action buttons 2-line label font scale
+    act_h_gap        = 28,   -- Horizontal gap between the 3 action buttons (needs >= 32 * act_thickness to avoid touching)
+    act_v_gap        = 34,   -- Vertical gap between action buttons and START button (needs >= 16*(act+start thickness))
+    footer_bottom_y  = 46,   -- Distance up from (top_y + total_h) to Footer bar top (smaller = lower down, more gap below main frames)
+}
+
+-- Button scheme for Row 8 action buttons, START CHAMPIONSHIP, and Reset modal buttons:
+-- Unselected = border only (draw_frame, transparent center); Selected = filled panel (draw_panel).
+function UI.draw_action_button(x, y, w, h, line1, line2, selected, disabled, tr, tg, tb, scale_override, thickness_override)
+    local thickness = thickness_override or ((h >= 58) and 0.85 or 0.65)
+    if selected then
+        if disabled then
+            draw_panel(x, y, w, h, 155, 140, 72, 235, thickness)
+        else
+            draw_panel(x, y, w, h, 230, 194, 0, 255, thickness)
+        end
+    else
+        if disabled then
+            draw_frame(x, y, w, h, 120, 130, 155, 185, thickness)
+        else
+            draw_frame(x, y, w, h, tr, tg, tb, 235, thickness)
+        end
+    end
+
+    local tx_r, tx_g, tx_b = 255, 255, 255
+    if disabled then
+        tx_r, tx_g, tx_b = selected and 235 or 155, selected and 235 or 165, selected and 235 or 188
+    elseif not selected then
+        tx_r, tx_g, tx_b = 235, 240, 255
+    end
+
+    local cx = x + w / 2
+    if line2 and line2 ~= "" then
+        local sc = scale_override or 0.54
+        local max_text_w = math.max(40, w - 22)
+        local s1 = UI.truncate_ui_text(line1, max_text_w, sc)
+        local s2 = UI.truncate_ui_text(line2, max_text_w, sc)
+        local _, th = measure_ui_text("Ag", sc)
+        th = (th and th > 0) and th or math.floor(24 * sc)
+        local line_gap = 4
+        local block_h = th * 2 + line_gap
+        local top_ty = y + math.floor((h - block_h) / 2)
+        draw_centered_sprite_text(cx, top_ty, s1, tx_r, tx_g, tx_b, 255, sc)
+        draw_centered_sprite_text(cx, top_ty + th + line_gap, s2, tx_r, tx_g, tx_b, 255, sc)
+    else
+        local sc = scale_override or 0.80
+        local max_text_w = math.max(40, w - 28)
+        local s1 = UI.truncate_ui_text(line1, max_text_w, sc)
+        local _, th = measure_ui_text("Ag", sc)
+        th = (th and th > 0) and th or math.floor(24 * sc)
+        local ty = y + math.floor((h - th) / 2)
+        draw_centered_sprite_text(cx, ty, s1, tx_r, tx_g, tx_b, 255, sc)
+    end
+end
+
+function UI.draw_prestart_track_action_modal(sw, sh, tr, tg, tb)
+    local cup = App.cup_data
+    local stages = cup and cup.stages or {}
+    local idx = clamp(App.prestart_track_cursor or 1, 1, math.max(1, #stages))
+    local st = stages[idx]
+    if not st then return end
+
+    local laps_locked = ((App.opt_laps_override or 0) > 0)
+    local only_one    = (#stages <= 1)
+
+    local mw, mh = 540, 326
+    local mx = math.floor((sw - mw) / 2)
+    local my = math.floor((sh - mh) / 2)
+
+    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 165)
+    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 238)
+    draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
+
+    draw_centered_sprite_text(mx + mw / 2, my + 20, Locale.t("track_action_title", idx), 255, 215, 70, 255, 0.78)
+    local dir_tag = UI.get_stage_dir_tag(st)
+    local sub_plain = st.name .. (dir_tag and (" [" .. dir_tag .. "]") or "")
+    local fit_sub = UI.truncate_ui_text(sub_plain, mw - 56, 0.58)
+    draw_centered_sprite_text(mx + mw / 2, my + 56, fit_sub, 195, 220, 255, 255, 0.58)
+
+    local opts = {
+        { label = Locale.t("act_change_map"),  locked = false,       lock_note = nil },
+        { label = Locale.t("act_change_laps"), locked = laps_locked, lock_note = Locale.t("act_locked_laps") },
+        { label = Locale.t("act_move_map"),    locked = only_one,    lock_note = Locale.t("act_locked_last") },
+        { label = Locale.t("act_remove_map"),  locked = only_one,    lock_note = Locale.t("act_locked_last") },
+    }
+
+    local row_y = my + 98
+    local row_step = 52
+    local row_h = 44
+    local sc = 0.64
+    local _, th = measure_ui_text("Ag", sc)
+    th = (th and th > 0) and th or 16
+
+    for i, opt in ipairs(opts) do
+        local sel = (App.prestart_action_idx == i)
+        if sel then
+            if opt.locked then
+                draw_panel(mx + 26, row_y, mw - 52, row_h, 130, 120, 75, 215, 0.75)
+            else
+                draw_panel(mx + 26, row_y, mw - 52, row_h, 230, 194, 0, 230, 0.75)
+            end
+        else
+            ml.draw_rect(mx + 30, row_y + 2, mw - 60, row_h - 4, 26, 32, 48, 165)
+        end
+
+        local ty = row_y + math.floor((row_h - th) / 2)
+        if opt.locked then
+            local lr, lg, lb = sel and 215 or 135, sel and 215 or 142, sel and 215 or 160
+            draw_ui_text(mx + 44, ty, sprite_safe(opt.label), lr, lg, lb, 255, sc)
+            if opt.lock_note then
+                local n_safe = sprite_safe(opt.lock_note)
+                local nw = measure_ui_text(n_safe, 0.48) or 0
+                draw_ui_text(mx + mw - 42 - nw, ty + 3, n_safe, 210, 145, 110, 255, 0.48)
+            end
+        else
+            local lr, lg, lb = sel and 255 or 210, sel and 255 or 225, sel and 255 or 245
+            draw_ui_text(mx + 44, ty, sprite_safe(opt.label), lr, lg, lb, 255, sc)
+        end
+        row_y = row_y + row_step
+    end
+end
+
+function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
+    local ed = App.prestart_editor
+    if not ed or not ed.catalog or #ed.catalog == 0 then return end
+    local entry = ed.catalog[ed.cat_idx] or ed.catalog[1]
+    local can_rev = CupParser.can_level_reverse(entry)
+    local preview_stage = {
+        level_id = entry.level_id,
+        name     = entry.name,
+        folder   = entry.folder,
+        mirrored = (ed.mirrored == true),
+        reversed = can_rev and (ed.reversed == true),
+    }
+
+    local mw, mh = 660, 430
+    local mx = math.floor((sw - mw) / 2)
+    local my = math.floor((sh - mh) / 2)
+
+    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 175)
+    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 240)
+    draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
+
+    local title = ed.add_new and Locale.t("add_map_title") or Locale.t("edit_map_title")
+    draw_centered_sprite_text(mx + mw / 2, my + 22, title, 255, 215, 70, 255, 0.82)
+
+    -- Large live track preview (affected by Mirrored/Reversed)
+    local thumb_w, thumb_h = 280, 186
+    local thumb_x = mx + math.floor((mw - thumb_w) / 2)
+    local thumb_y = my + 66
+    UI.draw_track_gfx_thumb(preview_stage, thumb_x, thumb_y, thumb_w, thumb_h, 255)
+
+    -- Left / Right browsing arrows around preview
+    draw_centered_sprite_text(thumb_x - 36, thumb_y + math.floor(thumb_h / 2) - 14, "<", 255, 225, 95, 255, 1.05)
+    draw_centered_sprite_text(thumb_x + thumb_w + 36, thumb_y + math.floor(thumb_h / 2) - 14, ">", 255, 225, 95, 255, 1.05)
+
+    -- Track name + [M]/[R]/[MR] suffix + Sprint badge
+    local dir_tag = UI.get_stage_dir_tag(preview_stage)
+    local suffix_plain = dir_tag and (" [" .. dir_tag .. "]") or ""
+    local sprint_plain = (entry.level_type == 4) and (" [" .. Locale.t("edit_map_sprint") .. "]") or ""
+    local name_scale = 0.72
+    local extra_w = measure_ui_text(sprite_safe(suffix_plain .. sprint_plain), name_scale) or 0
+    local fit_name = UI.truncate_ui_text(entry.name, math.max(120, mw - 64 - extra_w), name_scale)
+    local name_colored = fit_name
+    if dir_tag then
+        name_colored = name_colored .. " {FFBB55}[" .. dir_tag .. "]{FFFFFF}"
+    end
+    if entry.level_type == 4 then
+        name_colored = name_colored .. " {66CCFF}[" .. Locale.t("edit_map_sprint") .. "]{FFFFFF}"
+    end
+    local full_plain_w = measure_ui_text(sprite_safe(fit_name .. suffix_plain .. sprint_plain), name_scale) or 0
+    draw_ui_text(mx + math.floor((mw - full_plain_w) / 2), thumb_y + thumb_h + 18, sprite_safe(name_colored), 255, 255, 255, 255, name_scale)
+
+    -- Catalog position counter
+    local idx_str = string.format("<  %d / %d  >", ed.cat_idx, #ed.catalog)
+    draw_centered_sprite_text(mx + mw / 2, thumb_y + thumb_h + 52, idx_str, 165, 200, 245, 255, 0.56)
+
+    -- Mirrored (UP) & Reversed (DOWN) toggle cards
+    local pill_w = 266
+    local pill_h = 46
+    local pill_y = my + mh - 74
+    local pill1_x = mx + 44
+    local pill2_x = mx + mw - 44 - pill_w
+
+    local m_on = (ed.mirrored == true)
+    local r_on = can_rev and (ed.reversed == true)
+    ml.draw_rect(pill1_x, pill_y, pill_w, pill_h, m_on and 70 or 26, m_on and 58 or 32, m_on and 24 or 48, 205)
+    draw_frame(pill1_x, pill_y, pill_w, pill_h, m_on and 230 or tr, m_on and 194 or tg, m_on and 0 or tb, 235, 0.72)
+    local m_txt = Locale.t("edit_map_mirror") .. ": " .. (m_on and ("{FFCC44}" .. Locale.t("val_on") .. "{FFFFFF}") or ("{99A8C2}" .. Locale.t("val_off") .. "{FFFFFF}"))
+    draw_centered_sprite_text(pill1_x + pill_w / 2, pill_y + 13, m_txt, 255, 255, 255, 255, 0.56)
+
+    if can_rev then
+        ml.draw_rect(pill2_x, pill_y, pill_w, pill_h, r_on and 70 or 26, r_on and 58 or 32, r_on and 24 or 48, 205)
+        draw_frame(pill2_x, pill_y, pill_w, pill_h, r_on and 230 or tr, r_on and 194 or tg, r_on and 0 or tb, 235, 0.72)
+        local r_txt = Locale.t("edit_map_reverse") .. ": " .. (r_on and ("{FFCC44}" .. Locale.t("val_on") .. "{FFFFFF}") or ("{99A8C2}" .. Locale.t("val_off") .. "{FFFFFF}"))
+        draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 255, 255, 255, 255, 0.56)
+    else
+        ml.draw_rect(pill2_x, pill_y, pill_w, pill_h, 22, 24, 34, 185)
+        draw_frame(pill2_x, pill_y, pill_w, pill_h, 110, 115, 130, 165, 0.72)
+        local r_txt = Locale.t("edit_map_reverse") .. ": {CC7766}" .. Locale.t("val_na") .. "{FFFFFF}"
+        draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 155, 160, 175, 255, 0.56)
+    end
+end
+
+function UI.draw_prestart_edit_laps_modal(sw, sh, tr, tg, tb)
+    local ed = App.prestart_editor
+    if not ed then return end
+
+    local mw, mh = 500, 246
+    local mx = math.floor((sw - mw) / 2)
+    local my = math.floor((sh - mh) / 2)
+
+    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 175)
+    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 240)
+    draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
+
+    draw_centered_sprite_text(mx + mw / 2, my + 22, Locale.t("edit_laps_title"), 255, 215, 70, 255, 0.80)
+    local fit_name = UI.truncate_ui_text(ed.stage_name or "", mw - 56, 0.60)
+    draw_centered_sprite_text(mx + mw / 2, my + 60, fit_name, 195, 220, 255, 255, 0.60)
+
+    local box_w, box_h = 260, 66
+    local box_x = mx + math.floor((mw - box_w) / 2)
+    local box_y = my + 104
+    draw_panel(box_x, box_y, box_w, box_h, 230, 194, 0, 225, 0.85)
+    draw_centered_sprite_text(mx + mw / 2, box_y + 18, string.format("<  %d  >", ed.laps or 3), 255, 255, 255, 255, 0.96)
+
+    draw_centered_sprite_text(mx + mw / 2, my + mh - 46, Locale.t("edit_laps_step"), 185, 210, 245, 255, 0.52)
+end
+
+function UI.draw_prestart_confirm_reset_modal(sw, sh, tr, tg, tb)
+    local mw, mh = 680, 252
+    local mx = math.floor((sw - mw) / 2)
+    local my = math.floor((sh - mh) / 2)
+
+    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 180)
+    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 242)
+    draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
+
+    draw_centered_sprite_text(mx + mw / 2, my + 24, Locale.t("reset_title"), 255, 215, 70, 255, 0.80)
+
+    -- Word-wrap message across 1 or 2 centered lines if needed
+    local msg = Locale.ts("reset_confirm_msg")
+    local msg_sc = 0.60
+    local max_msg_w = mw - 64
+    local mw_px = measure_ui_text(msg, msg_sc) or 0
+    if mw_px <= max_msg_w then
+        draw_centered_sprite_text(mx + mw / 2, my + 86, msg, 240, 245, 255, 255, msg_sc)
+    else
+        local line1, line2 = "", ""
+        for word in msg:gmatch("%S+") do
+            local cand = (line1 == "") and word or (line1 .. " " .. word)
+            if line2 == "" and (measure_ui_text(cand, msg_sc) or 0) <= max_msg_w then
+                line1 = cand
+            else
+                line2 = (line2 == "") and word or (line2 .. " " .. word)
+            end
+        end
+        draw_centered_sprite_text(mx + mw / 2, my + 74, line1, 240, 245, 255, 255, msg_sc)
+        draw_centered_sprite_text(mx + mw / 2, my + 104, line2, 240, 245, 255, 255, msg_sc)
+    end
+
+    local btn_w, btn_h = 200, 56
+    local btn_gap = 40
+    local total_bw = btn_w * 2 + btn_gap
+    local bx1 = mx + math.floor((mw - total_bw) / 2)
+    local bx2 = bx1 + btn_w + btn_gap
+    local by  = my + mh - 86
+
+    UI.draw_action_button(bx1, by, btn_w, btn_h, Locale.t("yes"), nil, (App.prestart_reset_choice == 1), false, tr, tg, tb, 0.72)
+    UI.draw_action_button(bx2, by, btn_w, btn_h, Locale.t("no"),  nil, (App.prestart_reset_choice == 2), false, tr, tg, tb, 0.72)
+end
+
+function UI.draw_prestart_settings()
+    if not ensure_gui_utility() then return end
+    local sw, sh = ml.get_screen_size()
+    local tr, tg, tb = get_theme_rgb()
+    local lay = UI.get_prestart_layout(sw, sh)
+
+    local left_x, right_x = lay.left_x, lay.right_x
+    local left_w, right_w = lay.left_w, lay.right_w
+    local top_y, total_h, frame_h = lay.top_y, lay.total_h, lay.frame_h
+
+    local right_focused = (App.prestart_mode == "RIGHT_MENU")
+
     -- Subtle dark backdrop behind both frames
     ml.draw_rect(left_x - 8,  top_y - 8, left_w + 16,  total_h - 62, 16, 18, 28, 195)
     ml.draw_rect(right_x - 8, top_y - 8, right_w + 16, total_h - 62, 16, 18, 28, 195)
 
-    draw_frame(left_x,  top_y, left_w,  total_h - 78, tr, tg, tb, 255, 1.0)
-    draw_frame(right_x, top_y, right_w, total_h - 78, tr, tg, tb, 255, 1.0)
+    draw_frame(left_x,  top_y, left_w,  frame_h, tr, tg, tb, 255, 1.0)
+    draw_frame(right_x, top_y, right_w, frame_h, tr, tg, tb, 255, 1.0)
 
-    -- LEFT PANEL: CUP SUMMARY
-    local cup = App.cup_data or { name = "Cup", stages = {}, has_special_dir = false }
-    local lx = left_x + 30
-    local ly = top_y + 26
-    draw_ui_text(lx, ly, Locale.ts("cup_summary"), 255, 215, 70, 255, 0.88)
-    ly = ly + 42
-    draw_ui_text(lx, ly, sprite_safe(cup.name), 255, 255, 255, 255, 0.95)
-    ly = ly + 46
+    -- ====================================================================================================
+    -- LEFT PANEL: CUP SUMMARY & INTERACTIVE TRACK LIST
+    -- ====================================================================================================
+    local cup = App.cup_data or { name = "Cup", base_name = "Cup", stages = {}, has_special_dir = false }
+    local stages = cup.stages or {}
+    local lx = lay.lx
 
-    draw_ui_text(lx, ly, Locale.ts("stages_header", #cup.stages), 150, 200, 255, 255, 0.72)
-    ly = ly + 34
+    draw_ui_text(lx, lay.header_y, Locale.ts("cup_summary"), 255, 215, 70, 255, 0.86)
 
-    local max_visible_stages = math.min(#cup.stages, 10)
-    local stage_row_h = (#cup.stages > 7) and 32 or 38
-    for i = 1, max_visible_stages do
-        local st = cup.stages[i]
-        local eff_laps = (App.opt_laps_override > 0) and App.opt_laps_override or st.laps
-        local line = string.format("%d. %s  (%s)", i, st.name, Locale.t("laps_short", eff_laps))
-        if st.mirrored or st.reversed then
-            line = line .. " {FFBB55}" .. Locale.t("badge_normal_dir") .. "{FFFFFF}"
+    local _, _, title_suffix_kind = UI.get_effective_cup_title()
+    local base_title = cup.base_name or cup.name or "Cup"
+    local suffix_plain = title_suffix_kind and (" (" .. title_suffix_kind .. ")") or ""
+    local suffix_colored = ""
+    if title_suffix_kind == "MOD" then
+        suffix_colored = " {FF8855}(MOD){FFFFFF}"
+    elseif title_suffix_kind == "CR" then
+        suffix_colored = " {FFCC44}(CR){FFFFFF}"
+    end
+    local title_sc = 0.90
+    local suffix_px = (suffix_plain ~= "") and (measure_ui_text(sprite_safe(suffix_plain), title_sc) or 0) or 0
+    local fit_base = UI.truncate_ui_text(base_title, math.max(80, (left_w - 56) - suffix_px), title_sc)
+    draw_ui_text(lx, lay.title_y, sprite_safe(fit_base .. suffix_colored), 255, 255, 255, 255, title_sc)
+
+    local tracks_hdr_txt = UI.format_tracks_count(#stages)
+    draw_ui_text(lx, lay.tracks_hdr_y, sprite_safe(tracks_hdr_txt), 150, 200, 255, 255, 0.70)
+
+    -- Scrollable, selectable track list viewport
+    App.prestart_track_scroll = clamp(App.prestart_track_scroll or 0, 0, lay.max_scroll)
+    local tcfg          = UI.PRESTART_TRACK_CFG
+    local has_scrollbar = (lay.max_scroll > 0)
+    local row_x         = left_x + 22
+    local row_w         = left_w - 44 - (has_scrollbar and 16 or 0)
+    local row_h         = lay.track_row_h
+    local row_pad_y     = math.floor((tcfg.row_gap or 10) / 2)
+    local row_box_h     = row_h - (row_pad_y * 2)
+    local sel_x         = row_x + (tcfg.sel_inset_x or 4)
+    local sel_w         = row_w - ((tcfg.sel_inset_x or 4) * 2)
+    local sel_inset_y   = tcfg.sel_inset_y or 11
+    local sel_h         = math.max(24, row_h - (sel_inset_y * 2))
+    local sel_thick     = tcfg.sel_thickness or 0.48
+    local thumb_w       = tcfg.thumb_w or 72
+    local thumb_h       = tcfg.thumb_h or 48
+    local name_sc       = tcfg.text_scale or 0.84
+    local add_sc        = tcfg.add_scale or 0.80
+    local num_col_w     = tcfg.num_col_w or 62
+    local _, name_th    = measure_ui_text("Ag", name_sc)
+    name_th             = (name_th and name_th > 0) and name_th or 20
+    local _, add_th     = measure_ui_text("Ag", add_sc)
+    add_th              = (add_th and add_th > 0) and add_th or 19
+
+    local track_sel_active = (App.prestart_mode == "LEFT_TRACKS"
+        or App.prestart_mode == "TRACK_ACTION_MENU"
+        or App.prestart_mode == "EDIT_MAP"
+        or App.prestart_mode == "EDIT_LAPS"
+        or App.prestart_mode == "MOVE_MAP")
+    local adding_new_active = (App.prestart_mode == "EDIT_MAP" and App.prestart_editor and App.prestart_editor.add_new == true)
+
+    if ml.set_clip_rect then
+        ml.set_clip_rect(left_x + 12, lay.list_top, left_w - 24, lay.viewport_h)
+    end
+
+    local first_row = App.prestart_track_scroll + 1
+    local last_row  = math.min(lay.total_rows, App.prestart_track_scroll + lay.visible_rows)
+    for row_idx = first_row, last_row do
+        local ry = lay.list_top + (row_idx - first_row) * row_h
+        local is_add_row = (lay.show_add_row and row_idx == #stages + 1)
+
+        if is_add_row then
+            local add_sel = track_sel_active and ((App.prestart_track_cursor == row_idx) or adding_new_active)
+            local at_cap = (#stages >= MAX_CUP_STAGES)
+            if add_sel then
+                if at_cap then
+                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 130, 120, 75, 215, sel_thick)
+                else
+                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 220, sel_thick)
+                end
+            else
+                ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 28, 34, 52, 145)
+            end
+            local add_lbl = at_cap and Locale.t("add_new_track_max", MAX_CUP_STAGES) or Locale.t("add_new_track")
+            local ar = at_cap and 165 or (add_sel and 255 or 160)
+            local ag = at_cap and 170 or (add_sel and 255 or 230)
+            local ab = at_cap and 185 or (add_sel and 255 or 255)
+            draw_centered_sprite_text(row_x + row_w / 2, ry + math.floor((row_h - add_th) / 2), add_lbl, ar, ag, ab, 255, add_sc)
+        else
+            local st = stages[row_idx]
+            if st then
+                local is_moving = (App.prestart_mode == "MOVE_MAP" and App.prestart_track_cursor == row_idx)
+                local is_sel = track_sel_active and (not adding_new_active) and (App.prestart_track_cursor == row_idx)
+
+                if is_moving then
+                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 55, 145, 215, 235, sel_thick)
+                elseif is_sel then
+                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 215, sel_thick)
+                elseif row_idx % 2 == 0 then
+                    ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 24, 30, 46, 145)
+                else
+                    ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 32, 38, 56, 145)
+                end
+
+                local text_y = ry + math.floor((row_h - name_th) / 2)
+                local num_str = string.format("%2d.", row_idx)
+                draw_ui_text(row_x + 10, text_y, num_str, (is_sel or is_moving) and 255 or 185, (is_sel or is_moving) and 255 or 205, (is_sel or is_moving) and 255 or 235, 255, name_sc)
+
+                local thumb_x = row_x + num_col_w
+                local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
+                UI.draw_track_gfx_thumb(st, thumb_x, thumb_y, thumb_w, thumb_h, 255)
+
+                local eff_laps = ((App.opt_laps_override or 0) > 0) and App.opt_laps_override or st.laps
+                local dir_tag  = UI.get_stage_dir_tag(st)
+                local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
+                local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
+                local laps_txt    = " (" .. Locale.t("laps_short", eff_laps) .. ")"
+                local move_badge_w = 0
+                if is_moving then
+                    local mb = sprite_safe("^ " .. Locale.t("move_map_badge") .. " v")
+                    move_badge_w = (measure_ui_text(mb, 0.56) or 92) + 12
+                    draw_ui_text(row_x + row_w - move_badge_w, ry + math.floor((row_h - 14) / 2), mb, 255, 240, 130, 255, 0.56)
+                end
+
+                local text_x = thumb_x + thumb_w + 14
+                local suffix_w = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
+                local max_name_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - suffix_w)
+                local fit_tname = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
+                local line_str = fit_tname .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"
+                draw_ui_text(text_x, text_y, sprite_safe(line_str), 245, 245, 245, 255, name_sc)
+            end
         end
-        draw_ui_text(lx + 10, ly, sprite_safe(line), 235, 235, 235, 255, 0.65)
-        ly = ly + stage_row_h
-    end
-    if #cup.stages > max_visible_stages then
-        draw_ui_text(lx + 10, ly, string.format("... +%d more", #cup.stages - max_visible_stages), 180, 180, 180, 255, 0.62)
-        ly = ly + 28
     end
 
-    if cup.has_special_dir then
-        ly = ly + 6
-        draw_ui_text(lx, ly, Locale.ts("note_normal_dir"), 255, 195, 80, 255, 0.56)
+    if ml.clear_clip_rect then
+        ml.clear_clip_rect()
     end
 
-    -- Players summary near bottom of left panel
-    local py_hdr = top_y + total_h - 320
-    draw_ui_text(lx, py_hdr, Locale.ts("players_header"), 150, 200, 255, 255, 0.72)
-    local card_y = py_hdr + 34
-    for p = 1, App.player_count do
+    if has_scrollbar then
+        local sb_x = left_x + left_w - 26
+        local vis_ratio = lay.visible_rows / math.max(1, lay.total_rows)
+        draw_scrollbar(sb_x, lay.list_top + 2, 8, lay.viewport_h - 4, App.prestart_track_scroll, lay.max_scroll, vis_ratio, tr, tg, tb)
+    end
+
+    if lay.has_note then
+        local fit_note = UI.truncate_ui_text(Locale.t("note_normal_dir"), left_w - 56, 0.50)
+        draw_ui_text(lx, lay.note_y, fit_note, 255, 195, 80, 255, 0.50)
+    end
+
+    -- Bottom-aligned Players summary (1-4 players ready)
+    local p_hdr_key = (lay.pcount == 1) and "player_header" or "players_header"
+    draw_ui_text(lx, lay.py_hdr, Locale.ts(p_hdr_key), 150, 200, 255, 255, 0.70)
+    local card_y = lay.py_hdr + lay.players_hdr_h
+    local p_text_max_w = left_w - 116
+    for p = 1, lay.pcount do
         local hp = App.human_players[p]
         if hp then
-            local row_y = card_y + (p - 1) * 52
-            draw_carbox_by_model(hp.model_id, lx + 4, row_y, 44, 44, 255, 255, 255, 255)
+            local py_row = card_y + (p - 1) * lay.player_row_h
+            draw_carbox_by_model(hp.model_id, lx + 4, py_row, 42, 42, 255, 255, 255, 255)
             local pcol = PLAYER_COLORS[p] or "{FFFFFF}"
             local cname = ml.get_car_name_from_model(hp.model_id) or "Car"
             local txt = string.format("%sP%d: %s{FFFFFF} - %s", pcol, p, hp.name, cname)
-            draw_ui_text(lx + 58, row_y + 10, sprite_safe(txt), 255, 255, 255, 255, 0.68)
+            local fit_p = UI.truncate_colored_text(txt, p_text_max_w, 0.64)
+            draw_ui_text(lx + 56, py_row + 10, fit_p, 255, 255, 255, 255, 0.64)
         end
     end
 
-    -- RIGHT PANEL: OVERRIDE SETTINGS
+    -- ====================================================================================================
+    -- RIGHT PANEL: CHAMPIONSHIP RULES & ACTION BUTTONS
+    -- ====================================================================================================
     local rx = right_x + 32
-    local ry = top_y + 26
-    draw_ui_text(rx, ry, Locale.ts("settings_header"), 255, 215, 70, 255, 0.88)
+    local ry = top_y + 24
+    draw_ui_text(rx, ry, Locale.ts("settings_header"), 255, 215, 70, 255, 0.86)
 
-    local cup_def_cpus = math.max(0, clamp(cup.num_cars or 8, App.player_count, MAX_TOTAL_CARS) - App.player_count)
-    local total_selected_cars = App.player_count + App.opt_cpu_count
-    local cpu_val = tostring(App.opt_cpu_count)
+    local cup_def_cpus = UI.get_cup_default_cpus(cup)
+    local total_selected_cars = lay.pcount + App.opt_cpu_count
+    local cpu_val
     if App.opt_cpu_count == cup_def_cpus then
-        cpu_val = cpu_val .. " (" .. Locale.t("val_cup_default") .. ")"
-    elseif total_selected_cars > MAX_NATIVE_CARS then
+        cpu_val = tostring(App.opt_cpu_count) .. " (" .. Locale.t("val_cup_default") .. ")"
+    else
         cpu_val = Locale.t("cars_total_fmt", App.opt_cpu_count, total_selected_cars)
     end
 
     local laps_val = (App.opt_laps_override == 0)
         and Locale.t("val_per_stage")
-        or tostring(App.opt_laps_override)
+        or Locale.t("laps_forced_fmt", App.opt_laps_override)
 
     local scheme = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
     local scheme_val = scheme and scheme.name or Locale.t("scheme_cup")
@@ -4870,20 +5696,24 @@ function UI.draw_prestart_settings()
         { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >" },
     }
 
-    local btn_y      = top_y + total_h - 175
-    local list_top   = ry + 54
-    local pts_res_h  = 42
-    local avail_h    = math.max(210, (btn_y - pts_res_h) - list_top)
-    local row_step   = clamp(math.floor(avail_h / #items), 38, 72)
-    local sel_h      = clamp(row_step - 12, 32, 58)
-    local box_h      = clamp(row_step - 18, 28, 50)
-    local row_scale  = (row_step < 52) and 0.62 or 0.72
-    local _, row_th  = measure_ui_text("Ag", row_scale)
-    row_th           = (row_th and row_th > 0) and row_th or math.floor(24 * row_scale)
+    local bcfg         = UI.PRESTART_BTN_CFG
+    local start_btn_h  = bcfg.start_h
+    local start_btn_y  = (top_y + frame_h) - bcfg.start_bottom_pad - start_btn_h
+    local act_btn_h    = bcfg.act_h
+    local act_btn_y    = start_btn_y - bcfg.act_v_gap - act_btn_h
+    local list_top     = ry + 50
+    local pts_res_h    = 40
+    local avail_h      = math.max(210, (act_btn_y - pts_res_h) - list_top)
+    local row_step     = clamp(math.floor(avail_h / #items), 38, 66)
+    local sel_h        = clamp(row_step - 10, 32, 54)
+    local box_h        = clamp(row_step - 16, 28, 46)
+    local row_scale    = (row_step < 52) and 0.62 or 0.70
+    local _, row_th    = measure_ui_text("Ag", row_scale)
+    row_th             = (row_th and row_th > 0) and row_th or math.floor(24 * row_scale)
 
     local row_y = list_top
     for idx, item in ipairs(items) do
-        local selected = (App.prestart_cursor == idx)
+        local selected = right_focused and (App.prestart_cursor == idx)
         if selected then
             draw_panel(right_x + 20, row_y - 4, right_w - 40, sel_h, 230, 194, 0, 210, 0.8)
         else
@@ -4900,27 +5730,77 @@ function UI.draw_prestart_settings()
     end
 
     -- Active points preview strip (dynamically fitted to panel width)
-    local pts_scale = 0.62
+    local pts_scale = 0.60
     local pts_max_w = math.max(120, (right_x + right_w - 38) - (rx + 6))
     local pts_preview = format_points_preview(scheme and scheme.points or nil, "Points: ", pts_max_w, pts_scale)
     draw_ui_text(rx + 6, row_y + 4, pts_preview, 170, 215, 255, 255, pts_scale)
 
-    -- START CHAMPIONSHIP BUTTON (item 8)
-    local start_selected = (App.prestart_cursor == PRESTART_ITEM_COUNT)
-    local btn_w = right_w - 80
-    local btn_x = right_x + 40
-    if start_selected then
-        draw_panel(btn_x, btn_y, btn_w, 68, 230, 194, 0, 255, 1.0)
-    else
-        draw_panel(btn_x, btn_y, btn_w, 68, tr, tg, tb, 220, 0.9)
-    end
-    draw_centered_sprite_text(btn_x + btn_w / 2, btn_y + 20, Locale.t("opt_start"), 255, 255, 255, 255, 0.85)
+    -- ROW 8: 3 SIDE-BY-SIDE ACTION BUTTONS (Edit CUP Tracks | Save the Cup | Reset to Cup defaults)
+    local act_row_selected = right_focused and (App.prestart_cursor == 8)
+    local bar_x   = right_x + bcfg.bar_side_inset
+    local bar_w   = right_w - (bcfg.bar_side_inset * 2)
+    local btn_gap = bcfg.act_h_gap
+    local abtn_w  = math.floor((bar_w - btn_gap * 2) / 3)
+    local abtn_w3 = bar_w - abtn_w * 2 - btn_gap * 2 -- absorb rounding pixel cleanly
 
-    -- Footer hint bar
-    local foot_y = top_y + total_h - 56
-    ml.draw_rect(left_x - 8, foot_y - 6, total_w + 16, 52, 14, 16, 26, 200)
-    draw_frame(left_x, foot_y, total_w, 40, tr, tg, tb, 230, 0.7)
-    draw_centered_sprite_text(sw / 2, foot_y + 9, Locale.t("prestart_hint"), 200, 220, 255, 255, 0.60)
+    local bx1 = bar_x
+    local bx2 = bx1 + abtn_w + btn_gap
+    local bx3 = bx2 + abtn_w + btn_gap
+
+    UI.draw_action_button(bx1, act_btn_y, abtn_w,  act_btn_h, Locale.t("btn_edit_tracks_l1"), Locale.t("btn_edit_tracks_l2"),
+        act_row_selected and App.prestart_action_col == 1, false, tr, tg, tb, bcfg.act_text_scale, bcfg.act_thickness)
+    UI.draw_action_button(bx2, act_btn_y, abtn_w,  act_btn_h, Locale.t("btn_save_cup_l1"),    Locale.t("btn_save_cup_l2"),
+        act_row_selected and App.prestart_action_col == 2, true,  tr, tg, tb, bcfg.act_text_scale, bcfg.act_thickness)
+    UI.draw_action_button(bx3, act_btn_y, abtn_w3, act_btn_h, Locale.t("btn_reset_cup_l1"),   Locale.t("btn_reset_cup_l2"),
+        act_row_selected and App.prestart_action_col == 3, false, tr, tg, tb, bcfg.act_text_scale, bcfg.act_thickness)
+
+    -- ROW 9: START CHAMPIONSHIP BUTTON
+    local start_selected = right_focused and (App.prestart_cursor == PRESTART_ITEM_COUNT)
+    local start_btn_w = bar_w
+    local start_btn_x = bar_x
+    UI.draw_action_button(start_btn_x, start_btn_y, start_btn_w, start_btn_h, Locale.t("opt_start"), nil,
+        start_selected, false, tr, tg, tb, bcfg.start_text_scale, bcfg.start_thickness)
+
+    -- ====================================================================================================
+    -- ACTIVE MODAL OVERLAYS (drawn in front of Pre-Start menu)
+    -- ====================================================================================================
+    if App.prestart_mode == "TRACK_ACTION_MENU" then
+        UI.draw_prestart_track_action_modal(sw, sh, tr, tg, tb)
+    elseif App.prestart_mode == "EDIT_MAP" then
+        UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
+    elseif App.prestart_mode == "EDIT_LAPS" then
+        UI.draw_prestart_edit_laps_modal(sw, sh, tr, tg, tb)
+    elseif App.prestart_mode == "CONFIRM_RESET" then
+        UI.draw_prestart_confirm_reset_modal(sw, sh, tr, tg, tb)
+    end
+
+    -- ====================================================================================================
+    -- FOOTER HELPER BAR (context-aware for active Pre-Start mode)
+    -- ====================================================================================================
+    local hint_key = "prestart_hint"
+    if App.prestart_mode == "LEFT_TRACKS" then
+        hint_key = "prestart_hint_left_tracks"
+    elseif App.prestart_mode == "TRACK_ACTION_MENU" then
+        hint_key = "prestart_hint_track_action"
+    elseif App.prestart_mode == "EDIT_MAP" then
+        hint_key = "prestart_hint_edit_map"
+    elseif App.prestart_mode == "EDIT_LAPS" then
+        hint_key = "prestart_hint_edit_laps"
+    elseif App.prestart_mode == "MOVE_MAP" then
+        hint_key = "prestart_hint_move_map"
+    elseif App.prestart_mode == "CONFIRM_RESET" then
+        hint_key = "prestart_hint_confirm_reset"
+    elseif App.prestart_cursor == 8 then
+        hint_key = "prestart_hint_actions"
+    elseif App.prestart_cursor == PRESTART_ITEM_COUNT and lay.max_scroll > 0 then
+        hint_key = "prestart_hint_start_scroll"
+    end
+
+    local foot_y = top_y + total_h - (bcfg.footer_bottom_y or 44)
+    ml.draw_rect(left_x - 8, foot_y - 6, lay.total_w + 16, 52, 14, 16, 26, 200)
+    draw_frame(left_x, foot_y, lay.total_w, 40, tr, tg, tb, 230, 0.7)
+    local fit_hint = UI.truncate_ui_text(Locale.t(hint_key), lay.total_w - 32, 0.58)
+    draw_centered_sprite_text(sw / 2, foot_y + 9, fit_hint, 200, 220, 255, 255, 0.58)
 end
 
 function UI.draw_waiting_for_confirm_prompt()
@@ -5021,15 +5901,6 @@ local function get_podium_layout(sh)
     }
 end
 
-local function draw_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_ratio, tr, tg, tb)
-    if max_scroll_px <= 0 then return end
-    ml.draw_rect(x, y, w, h, 24, 28, 42, 180)
-    local thumb_h = math.max(28, math.floor(h * clamp(visible_ratio, 0.1, 1.0)))
-    local frac = clamp(scroll_px / max_scroll_px, 0, 1)
-    local thumb_y = y + math.floor((h - thumb_h) * frac)
-    ml.draw_rect(x, thumb_y, w, thumb_h, tr, tg, tb, 230)
-end
-
 function UI.draw_h_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_ratio, tr, tg, tb)
     if max_scroll_px <= 0 then return end
     ml.draw_rect(x, y, w, h, 24, 28, 42, 180)
@@ -5046,7 +5917,12 @@ UI.track_gfx_cache = {
     paths           = {}, -- [lower_folder] = resolved_path or false
     default_checked = false,
     default_path    = false,
+    dims            = {}, -- [path] = { w, h }
 }
+
+-- Flip track thumbnails natively via negative source UVs in ml.draw_image_part (test in rvgl.exe -dev).
+-- If Modloader clamps negative src_w/src_h, set to false to keep thumbnail unflipped with a corner M/R/MR badge overlay.
+UI.TRACK_THUMB_USE_UV_FLIP = true
 
 function UI.ensure_gfx_dir_scanned()
     if UI.track_gfx_cache.scanned then return end
@@ -5065,6 +5941,7 @@ function UI.try_valid_image_path(path)
     if ml.measure_image then
         local iw, ih = ml.measure_image(path)
         if iw and ih and iw > 0 and ih > 0 then
+            UI.track_gfx_cache.dims[path] = { iw, ih }
             return path
         end
     end
@@ -5192,17 +6069,69 @@ function UI.truncate_colored_text(text, max_w, scale)
     return trunc_plain
 end
 
+function UI.get_stage_dir_tag(stage)
+    if not stage then return nil end
+    local m = (stage.mirrored == true)
+    local r = (stage.reversed == true)
+    if m and r then return "MR" end
+    if m then return "M" end
+    if r then return "R" end
+    return nil
+end
+
 function UI.draw_track_gfx_thumb(stage, x, y, w, h, alpha)
     local a = alpha or 255
     ml.draw_rect(x - 2, y - 2, w + 4, h + 4, 80, 95, 130, math.floor(a * 0.7))
     ml.draw_rect(x, y, w, h, 18, 22, 34, a)
     local path = UI.resolve_track_gfx_path(stage) or UI.resolve_default_track_gfx_path()
+    local mirrored = (stage and stage.mirrored == true) or false
+    local reversed = (stage and stage.reversed == true) or false
+    local dir_tag  = UI.get_stage_dir_tag(stage)
+
+    local drew_flipped = false
     if path then
-        ml.draw_image(path, x, y, w, h, 255, 255, 255, a)
+        if (mirrored or reversed) and UI.TRACK_THUMB_USE_UV_FLIP and ml.draw_image_part then
+            local dims = UI.track_gfx_cache.dims[path]
+            if not dims and ml.measure_image then
+                local iw, ih = ml.measure_image(path)
+                if iw and ih and iw > 0 and ih > 0 then
+                    dims = { iw, ih }
+                    UI.track_gfx_cache.dims[path] = dims
+                end
+            end
+            if dims and dims[1] > 0 and dims[2] > 0 then
+                local iw, ih = dims[1], dims[2]
+                local sx = mirrored and iw or 0
+                local sw_src = mirrored and -iw or iw
+                local sy = reversed and ih or 0
+                local sh_src = reversed and -ih or ih
+                ml.draw_image_part(path, x, y, w, h, sx, sy, sw_src, sh_src, 255, 255, 255, a)
+                drew_flipped = true
+            end
+        end
+        if not drew_flipped then
+            ml.draw_image(path, x, y, w, h, 255, 255, 255, a)
+        end
     else
         local lbl = (stage and stage.folder and stage.folder ~= "") and string.upper(stage.folder) or "TRACK"
         local fit = UI.truncate_ui_text(lbl, w - 8, 0.44)
         draw_centered_sprite_text(x + w / 2, y + (h - 14) / 2, fit, 145, 165, 200, a, 0.44)
+    end
+
+    -- Fallback corner badge overlay when M/R/MR is active and native UV flip is disabled/unavailable
+    if dir_tag and not drew_flipped then
+        local b_scale = (h >= 60) and 0.50 or 0.36
+        local tw, th = measure_ui_text(dir_tag, b_scale)
+        tw = (tw and tw > 0) and tw or (#dir_tag * 8)
+        th = (th and th > 0) and th or 12
+        local pad_x = (h >= 60) and 6 or 4
+        local pad_y = (h >= 60) and 3 or 2
+        local bw = math.min(w - 2, tw + pad_x * 2)
+        local bh = math.min(h - 2, th + pad_y * 2)
+        local bx = x + w - bw - 1
+        local by = y + h - bh - 1
+        ml.draw_rect(bx, by, bw, bh, 12, 16, 26, math.floor(a * 0.86))
+        draw_centered_sprite_text(bx + bw / 2, by + math.floor((bh - th) / 2), dir_tag, 255, 195, 70, a, b_scale)
     end
 end
 
@@ -6236,6 +7165,390 @@ end
 local function handle_prestart_key(key, action)
     if ml.time_now() < App.input_unlock_time then return end
 
+    local cup = App.cup_data
+    local stages = (cup and cup.stages) or {}
+    local mode = App.prestart_mode or "RIGHT_MENU"
+
+    -- ----------------------------------------------------------------------------------------------------
+    -- 1. CONFIRM RESET YES/NO MODAL
+    -- ----------------------------------------------------------------------------------------------------
+    if mode == "CONFIRM_RESET" then
+        if is_back_input(key, action) then
+            App.prestart_mode = "RIGHT_MENU"
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        end
+        if is_left_input(key, action) or is_right_input(key, action)
+            or is_up_input(key, action) or is_down_input(key, action) then
+            App.prestart_reset_choice = (App.prestart_reset_choice == 1) and 2 or 1
+            ml.play_2d_sound(SFX.NAV, 100)
+            return
+        end
+        if is_accept_input(key, action) then
+            if App.prestart_reset_choice == 1 then
+                if cup and cup.original_stages then
+                    cup.stages = CupParser.clone_stages(cup.original_stages)
+                    CupParser.recompute_special_dir(cup)
+                end
+                App.opt_cpu_count        = UI.get_cup_default_cpus(cup)
+                App.opt_laps_override    = 0
+                App.opt_scheme_idx       = 1
+                App.opt_pickups          = (cup and cup.pickups ~= false)
+                App.opt_cpu_class_idx    = 1
+                App.opt_allow_custom     = false
+                App.opt_cpu_custom_skins = false
+                App.prestart_track_cursor = 1
+                App.prestart_track_scroll = 0
+                App.prestart_editor       = nil
+                App.prestart_mode         = "RIGHT_MENU"
+                Persistence.save_prestart_settings()
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+                log_info("Reset CUP tracks and Pre-Start settings to Cup defaults")
+            else
+                App.prestart_mode = "RIGHT_MENU"
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            end
+        end
+        return
+    end
+
+    -- ----------------------------------------------------------------------------------------------------
+    -- 2. MOVE MAP MODE (live in-place track reordering on Left Panel)
+    -- ----------------------------------------------------------------------------------------------------
+    if mode == "MOVE_MAP" then
+        local ed = App.prestart_editor
+        if not ed or not cup then
+            App.prestart_editor = nil
+            App.prestart_mode   = "LEFT_TRACKS"
+            return
+        end
+        if is_back_input(key, action) then
+            cup.stages = CupParser.clone_stages(ed.orig_stages)
+            CupParser.recompute_special_dir(cup)
+            App.prestart_track_cursor = clamp(ed.orig_idx or 1, 1, math.max(1, #cup.stages))
+            App.prestart_editor       = nil
+            App.prestart_mode         = "TRACK_ACTION_MENU"
+            UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        end
+        local idx = clamp(App.prestart_track_cursor or 1, 1, math.max(1, #stages))
+        if is_up_input(key, action) then
+            if idx > 1 then
+                stages[idx], stages[idx - 1] = stages[idx - 1], stages[idx]
+                App.prestart_track_cursor = idx - 1
+                UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+                ml.play_2d_sound(SFX.NAV, 100)
+            end
+            return
+        end
+        if is_down_input(key, action) then
+            if idx < #stages then
+                stages[idx], stages[idx + 1] = stages[idx + 1], stages[idx]
+                App.prestart_track_cursor = idx + 1
+                UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+                ml.play_2d_sound(SFX.NAV, 100)
+            end
+            return
+        end
+        if is_accept_input(key, action) then
+            App.prestart_editor = nil
+            App.prestart_mode   = "LEFT_TRACKS"
+            UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        end
+        return
+    end
+
+    -- ----------------------------------------------------------------------------------------------------
+    -- 3. EDIT LAPS MODAL
+    -- ----------------------------------------------------------------------------------------------------
+    if mode == "EDIT_LAPS" then
+        local ed = App.prestart_editor
+        if not ed or not cup then
+            App.prestart_editor = nil
+            App.prestart_mode   = "LEFT_TRACKS"
+            return
+        end
+        if is_back_input(key, action) then
+            App.prestart_editor = nil
+            App.prestart_mode   = "TRACK_ACTION_MENU"
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        end
+        local delta = 0
+        if is_left_input(key, action) then delta = -1
+        elseif is_right_input(key, action) then delta = 1
+        elseif is_up_input(key, action) then delta = 5
+        elseif is_down_input(key, action) then delta = -5 end
+        if delta ~= 0 then
+            local next_laps = clamp((ed.laps or 3) + delta, 1, MAX_LAPS_OVERRIDE)
+            if next_laps ~= ed.laps then
+                ed.laps = next_laps
+                ml.play_2d_sound(SFX.NAV, 100)
+            end
+            return
+        end
+        if is_accept_input(key, action) then
+            local st = stages[ed.stage_idx]
+            if st then
+                st.laps = clamp(ed.laps or 3, 1, MAX_LAPS_OVERRIDE)
+            end
+            App.prestart_editor = nil
+            App.prestart_mode   = "LEFT_TRACKS"
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        end
+        return
+    end
+
+    -- ----------------------------------------------------------------------------------------------------
+    -- 4. EDIT MAP / ADD NEW TRACK MODAL
+    -- ----------------------------------------------------------------------------------------------------
+    if mode == "EDIT_MAP" then
+        local ed = App.prestart_editor
+        if not ed or not ed.catalog or #ed.catalog == 0 or not cup then
+            App.prestart_editor = nil
+            App.prestart_mode   = "LEFT_TRACKS"
+            return
+        end
+        if is_back_input(key, action) then
+            local was_add = (ed.add_new == true)
+            App.prestart_editor = nil
+            App.prestart_mode   = was_add and "LEFT_TRACKS" or "TRACK_ACTION_MENU"
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        end
+        local dir = 0
+        if is_left_input(key, action) then dir = -1
+        elseif is_right_input(key, action) then dir = 1 end
+        if dir ~= 0 then
+            local step = (last_input_mode == "keyboard" and ml.is_key_down and ml.is_key_down(KEY.LSHIFT)) and 10 or 1
+            local total = #ed.catalog
+            ed.cat_idx = ((ed.cat_idx - 1 + dir * step) % total) + 1
+            if not CupParser.can_level_reverse(ed.catalog[ed.cat_idx]) then
+                ed.reversed = false
+            end
+            UI.play_track_switch_sfx()
+            return
+        end
+        if is_up_input(key, action) then
+            ed.mirrored = not ed.mirrored
+            ml.play_2d_sound(SFX.NAV, 100)
+            return
+        end
+        if is_down_input(key, action) then
+            if CupParser.can_level_reverse(ed.catalog[ed.cat_idx]) then
+                ed.reversed = not ed.reversed
+                ml.play_2d_sound(SFX.NAV, 100)
+            else
+                ed.reversed = false
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            end
+            return
+        end
+        if is_accept_input(key, action) then
+            local entry = ed.catalog[ed.cat_idx]
+            if entry then
+                local allow_rev = CupParser.can_level_reverse(entry) and (ed.reversed == true)
+                if ed.add_new then
+                    if #stages < MAX_CUP_STAGES then
+                        local def_laps = (entry.level_type == 4) and 1 or 3
+                        stages[#stages + 1] = {
+                            level_id = entry.level_id,
+                            name     = entry.name,
+                            folder   = entry.folder,
+                            laps     = def_laps,
+                            mirrored = (ed.mirrored == true),
+                            reversed = allow_rev,
+                        }
+                        App.prestart_track_cursor = #stages
+                    end
+                else
+                    local st = stages[ed.stage_idx]
+                    if st then
+                        st.level_id = entry.level_id
+                        st.name     = entry.name
+                        st.folder   = entry.folder
+                        st.mirrored = (ed.mirrored == true)
+                        st.reversed = allow_rev
+                        App.prestart_track_cursor = ed.stage_idx
+                    end
+                end
+                CupParser.recompute_special_dir(cup)
+            end
+            App.prestart_editor = nil
+            App.prestart_mode   = "LEFT_TRACKS"
+            UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        end
+        return
+    end
+
+    -- ----------------------------------------------------------------------------------------------------
+    -- 5. TRACK ACTION SUBMENU (Change map | Change laps | Move map | Remove map)
+    -- ----------------------------------------------------------------------------------------------------
+    if mode == "TRACK_ACTION_MENU" then
+        if is_back_input(key, action) then
+            App.prestart_mode = "LEFT_TRACKS"
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        end
+        if is_up_input(key, action) then
+            App.prestart_action_idx = ((App.prestart_action_idx - 2) % 4) + 1
+            ml.play_2d_sound(SFX.NAV, 100)
+            return
+        end
+        if is_down_input(key, action) then
+            App.prestart_action_idx = (App.prestart_action_idx % 4) + 1
+            ml.play_2d_sound(SFX.NAV, 100)
+            return
+        end
+        if is_accept_input(key, action) then
+            if not cup or #stages == 0 then
+                App.prestart_mode = "LEFT_TRACKS"
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                return
+            end
+            local idx = clamp(App.prestart_track_cursor or 1, 1, #stages)
+            local st = stages[idx]
+            local opt = App.prestart_action_idx
+
+            if opt == 1 then
+                -- Change map
+                local catalog = CupParser.get_selectable_tracks()
+                if #catalog == 0 then
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                    return
+                end
+                local cat_idx = 1
+                for i = 1, #catalog do
+                    if catalog[i].level_id == st.level_id then
+                        cat_idx = i
+                        break
+                    end
+                end
+                local init_rev = (st.reversed == true) and CupParser.can_level_reverse(catalog[cat_idx])
+                App.prestart_editor = {
+                    add_new   = false,
+                    stage_idx = idx,
+                    catalog   = catalog,
+                    cat_idx   = cat_idx,
+                    mirrored  = (st.mirrored == true),
+                    reversed  = init_rev,
+                }
+                App.prestart_mode = "EDIT_MAP"
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            elseif opt == 2 then
+                -- Change laps (locked when global Laps override is active)
+                if (App.opt_laps_override or 0) > 0 then
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                    return
+                end
+                App.prestart_editor = {
+                    stage_idx  = idx,
+                    stage_name = st.name,
+                    laps       = clamp(st.laps or 3, 1, MAX_LAPS_OVERRIDE),
+                }
+                App.prestart_mode = "EDIT_LAPS"
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            elseif opt == 3 then
+                -- Move map (locked when only 1 track remains)
+                if #stages <= 1 then
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                    return
+                end
+                App.prestart_editor = {
+                    orig_stages = CupParser.clone_stages(stages),
+                    orig_idx    = idx,
+                }
+                App.prestart_mode = "MOVE_MAP"
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            elseif opt == 4 then
+                -- Remove map (locked when last remaining track)
+                if #stages <= 1 then
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                    return
+                end
+                table.remove(stages, idx)
+                CupParser.recompute_special_dir(cup)
+                App.prestart_track_cursor = clamp(idx, 1, #stages)
+                App.prestart_mode         = "LEFT_TRACKS"
+                UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            end
+        end
+        return
+    end
+
+    -- ----------------------------------------------------------------------------------------------------
+    -- 6. LEFT TRACK MANAGEMENT MODE (track list + "+ Add new track")
+    -- ----------------------------------------------------------------------------------------------------
+    if mode == "LEFT_TRACKS" then
+        local total_rows = #stages + 1
+        if is_back_input(key, action) then
+            App.prestart_mode       = "RIGHT_MENU"
+            App.prestart_cursor     = 8
+            App.prestart_action_col = 1
+            UI.ensure_prestart_track_visible(nil) -- clamp scroll without "+ Add new track" row
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        end
+        if is_up_input(key, action) then
+            App.prestart_track_cursor = ((App.prestart_track_cursor - 2) % total_rows) + 1
+            UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+            ml.play_2d_sound(SFX.NAV, 100)
+            return
+        end
+        if is_down_input(key, action) then
+            App.prestart_track_cursor = (App.prestart_track_cursor % total_rows) + 1
+            UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+            ml.play_2d_sound(SFX.NAV, 100)
+            return
+        end
+        if is_accept_input(key, action) then
+            if App.prestart_track_cursor <= #stages then
+                App.prestart_action_idx = 1
+                App.prestart_mode       = "TRACK_ACTION_MENU"
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            else
+                -- "+ Add new track" -> directly enters EDIT_MAP in add_new mode
+                if #stages >= MAX_CUP_STAGES then
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                    return
+                end
+                local catalog = CupParser.get_selectable_tracks()
+                if #catalog == 0 then
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                    return
+                end
+                local cat_idx = 1
+                local last_st = stages[#stages]
+                if last_st then
+                    for i = 1, #catalog do
+                        if catalog[i].level_id == last_st.level_id then
+                            cat_idx = i
+                            break
+                        end
+                    end
+                end
+                App.prestart_editor = {
+                    add_new   = true,
+                    stage_idx = nil,
+                    catalog   = catalog,
+                    cat_idx   = cat_idx,
+                    mirrored  = false,
+                    reversed  = false,
+                }
+                App.prestart_mode = "EDIT_MAP"
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            end
+        end
+        return
+    end
+
+    -- ----------------------------------------------------------------------------------------------------
+    -- 7. RIGHT MENU MODE (Championship Rules, 3 Action Buttons, START CHAMPIONSHIP)
+    -- ----------------------------------------------------------------------------------------------------
     if is_back_input(key, action) then
         Persistence.save_prestart_settings()
         ml.play_2d_sound(SFX.CANCEL, 100, 44100)
@@ -6269,16 +7582,20 @@ local function handle_prestart_key(key, action)
     if dir ~= 0 then
         local c = App.prestart_cursor
         if c == 1 then
-            local pcount = math.max(1, tonumber(App.player_count) or 2)
+            local pcount = math.max(1, tonumber(App.player_count) or 1)
             local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
             App.opt_cpu_count = clamp(App.opt_cpu_count + dir, 0, max_cpu)
+            ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 2 then
             App.opt_laps_override = clamp(App.opt_laps_override + dir, 0, MAX_LAPS_OVERRIDE)
+            ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 3 then
             local total = math.max(1, #App.point_schemes)
             App.opt_scheme_idx = ((App.opt_scheme_idx - 1 + dir) % total) + 1
+            ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 4 then
             App.opt_pickups = not App.opt_pickups
+            ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 5 then
             local avail = get_available_cpu_class_indices()
             local pos = 1
@@ -6290,30 +7607,68 @@ local function handle_prestart_key(key, action)
             end
             local next_pos = ((pos - 1 + dir) % #avail) + 1
             App.opt_cpu_class_idx = avail[next_pos]
+            ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 6 then
             App.opt_allow_custom = not App.opt_allow_custom
             if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
                 App.opt_cpu_class_idx = 8 -- Fall back Super Pro -> Pro when switching to Stock Only
             end
+            ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 7 then
             App.opt_cpu_custom_skins = not App.opt_cpu_custom_skins
+            ml.play_2d_sound(SFX.NAV, 100)
+        elseif c == 8 then
+            App.prestart_action_col = ((App.prestart_action_col - 1 + dir) % 3) + 1
+            ml.play_2d_sound(SFX.NAV, 100)
+        elseif c == PRESTART_ITEM_COUNT then
+            -- When START CHAMPIONSHIP is selected and track list overflows, Left/Right scrolls the track list up/down
+            local sw, sh = ml.get_screen_size()
+            local lay = UI.get_prestart_layout(sw, sh)
+            if lay.max_scroll > 0 then
+                local prev = App.prestart_track_scroll or 0
+                local next_scroll = clamp(prev + dir, 0, lay.max_scroll)
+                if next_scroll ~= prev then
+                    App.prestart_track_scroll = next_scroll
+                    ml.play_2d_sound(SFX.NAV, 100)
+                end
+            end
         end
-        ml.play_2d_sound(SFX.NAV, 100)
         return
     end
 
     if is_accept_input(key, action) then
-        if App.prestart_cursor == PRESTART_ITEM_COUNT then
-            if not App.cup_data or #App.cup_data.stages == 0 then
+        if App.prestart_cursor == 8 then
+            local col = App.prestart_action_col or 1
+            if col == 1 then
+                -- Edit CUP Tracks -> transfer control to Left Panel
+                App.prestart_mode = "LEFT_TRACKS"
+                App.prestart_track_cursor = clamp(App.prestart_track_cursor or 1, 1, math.max(1, #stages + 1))
+                UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            elseif col == 2 then
+                -- Save the Cup (placeholder for future specification)
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                if ml.announce then
+                    ml.announce(Locale.t("save_cup_soon"), 2.5)
+                end
+            elseif col == 3 then
+                -- Reset to Cup defaults -> Yes/No confirmation modal
+                App.prestart_reset_choice = 2 -- Default to "No" for safety
+                App.prestart_mode = "CONFIRM_RESET"
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            end
+        elseif App.prestart_cursor == PRESTART_ITEM_COUNT then
+            if not cup or #stages == 0 then
                 ml.play_2d_sound(SFX.CANCEL, 100, 44100)
                 return
             end
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
             Persistence.save_prestart_settings()
             local scheme = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
-            App.cup_name          = App.cup_data.name
-            App.cup_folder        = App.cup_data.folder
-            App.stages            = App.cup_data.stages
+            local effective_cup_name = select(1, UI.get_effective_cup_title())
+            App.cup_name          = effective_cup_name
+            App.cup_folder        = cup.folder
+            App.stages            = CupParser.clone_stages(stages)
             App.stage_index       = 1
             App.stage_results     = {}
             App.active_points     = scheme and scheme.points or { 10, 6, 4, 3, 2, 1 }
@@ -6671,6 +8026,8 @@ function on_profile_change(previous_profile, current_profile)
     App.pending_save      = nil
     App.active_yesno_mode = nil
     App.gui20_remember    = false
+    App.prestart_mode     = "RIGHT_MENU"
+    App.prestart_editor   = nil
 end
 
 function on_quit()

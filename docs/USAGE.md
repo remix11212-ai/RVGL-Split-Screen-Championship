@@ -20,12 +20,16 @@
 
 Once the last player confirms their car, the **Championship Setup** screen opens automatically (intercepting RVGL's track selection screen).
 
-- **Left Panel — Cup Summary:**
-  - Displays the cup name, complete stage list with effective lap counts, and each player's car icon, name, and chosen car.
-  - Stages marked as `mirrored` or `reversed` in the cup file show a `[NORMAL DIR]` badge and note explaining that they run in Normal direction.
-- **Right Panel — Championship Rules** (pre-filled from the cup's `NUMCARS`, `POINTS`, `CLASSES`, and `PICKUPS` values on first use, then automatically saved per profile whenever you press **START CHAMPIONSHIP** or back out with `Esc` / `B` so edits survive returning to Difficulty/Car Selection. Saved settings are automatically clamped/validated on load — e.g. `CPU Opponents` is clamped to `0 .. 30 - player_count`, `Laps` to `0 .. MAX_LAPS_OVERRIDE`, custom point schemes fall back to `Cup Default` if removed, and unavailable car classes fall back cleanly):
-  - **CPU Opponents:** `0` up to `30 - player_count` (any total from `player_count` up to `30` cars; `NUMCARS` up to `30` in custom `cups/*.txt` is respected as the default).
-  - **Laps:** `Cup Default (Per Stage)` or a fixed override from `1` to `50` laps for every stage (upper limit configurable via `MAX_LAPS_OVERRIDE` at the top of `splitscreen_championship.lua`).
+- **Left Panel — Cup Summary & Interactive Track List:**
+  - Displays the cup name with dynamic status suffixes (carried into Post-Race Standings, Save/Resume, and the Final Podium):
+    - **`(CR)`** when any Championship Rule differs from the cup's defaults (excluding `CPU Car Pool` and `CPU Custom Skins`).
+    - **`(MOD)`** when any track in the cup was added, removed, reordered, swapped, or had its laps or Mirrored/Reversed flags edited (overrides `(CR)`).
+  - Shows `<N> Tracks` above a clipped, scrollable track list where each row displays its order number, small `gfx` preview thumbnail (reflecting `Mirrored` / `Reversed` / `MR` orientation via UV flip or corner badge fallback), track name with colored `[M]` / `[R]` / `[MR]` suffix, and effective lap count in brackets.
+  - Bottom-aligned `PLAYER` / `PLAYERS` summary dynamically sized for 1–4 players so fewer players leave more vertical room for tracks.
+  - Stages marked `mirrored` or `reversed` show a compact bottom note explaining that they currently race in Normal direction (while preserving their flags for future cup export/support).
+- **Right Panel — Championship Rules & Action Bar** (pre-filled from the cup's `NUMCARS`, `POINTS`, `CLASSES`, and `PICKUPS` values on first use, then automatically saved per profile whenever you press **START CHAMPIONSHIP**, confirm **Reset to Cup defaults**, or back out with `Esc` / `B`):
+  - **CPU Opponents:** `0` up to `30 - player_count`. Always displays `<N> (<Total> total)` except when matching the cup's default count (`<N> (Cup Default)`).
+  - **Laps:** `Cup Default (Per Stage)` or a fixed override (`Forced 1` to `Forced 50`, configurable via `MAX_LAPS_OVERRIDE` at the top of `splitscreen_championship.lua`).
   - **Point System:**
     - `Cup Default` (from `cups/<folder>.txt`, defaulting to `10, 6, 4, 3, 2, 1`)
     - `Classic Re-Volt` (`10, 6, 4, 3, 2, 1`)
@@ -46,18 +50,27 @@ Once the last player confirms their car, the **Championship Setup** screen opens
     - **`Trolley`** *(conditional)* — all CPUs drive `cars/trolley` (shown when installed, bypassing `CPUSelectable`).
   - **CPU Car Pool:** `Stock Only` (model IDs `0–27`) or `Stock + Custom` (defaults to RVGL's Championship Custom Cars setting).
   - **CPU Custom Skins:** `Stock Only` (forces every CPU to default skin `0`) or `Use Custom Skins` *(default)* — randomizes each CPU car across all available skins (`0` + installed alternate skins, preferring unused skins when a model repeats) and keeps that exact skin across every stage, restart, Save/Resume, and the Final Podium (automatically falling back to default skin `0` if a saved skin is later removed).
-  - **START CHAMPIONSHIP:** Locks in the roster, plays a `2.0s` transition fade (`NEXT TRACK: <Stage 1>`), and launches Stage 1.
+  - **Action Buttons Row (just above START CHAMPIONSHIP — border-only when unselected, filled when selected):**
+    - **Edit CUP Tracks:** Moves control to the Left Panel track list and appends **`+ Add new track`** at the bottom (up to `50` tracks per cup). Pressing `Enter` / `A` on an existing track opens its 4-option menu:
+      - **Change map:** Browse all installed Normal & Sprint race tracks (`Left`/`Right`; keyboard `LShift + Left/Right` jumps `±10`), toggle `Mirrored` (`Up`) and `Reversed` (`Down`), `Enter` accepts, `Esc` returns to options.
+      - **Change laps:** Adjust per-stage laps (`Left`/`Right` `±1`, `Up`/`Down` `±5`; locked whenever global `Laps` is set to `Forced`).
+      - **Move map:** Swap track position live in the list with `Up`/`Down` (`Enter` accepts, `Esc` reverts to original position).
+      - **Remove map:** Removes the track from the cup (locked when only 1 track remains).
+      - Selecting **`+ Add new track`** enters **Change map** directly (defaulting to `3` laps for Normal tracks and `1` lap for Sprint tracks). Press `Esc` / `B` in the track list to return to the Right Panel.
+    - **Save the Cup:** Reserved placeholder button for future RVGL `cups/*.txt` export.
+    - **Reset to Cup defaults:** Opens a Yes/No confirmation modal (`"Do you want to reset all CUP modifications to default?"`). Confirming **Yes** restores all original tracks (order, laps, mirror/reverse), resets `CPU Opponents`, `Laps`, `Point System`, `Pickups` (to the cup's `PICKUPS` setting, defaulting to `ON`), and `CPU Car Class` to cup defaults, resets `CPU Car Pool` and `CPU Custom Skins` to `Stock Only`, and saves immediately.
+  - **START CHAMPIONSHIP:** Locks in the roster and effective cup title (including `(CR)` / `(MOD)` if modified), plays a `2.0s` transition fade (`NEXT TRACK: <Stage 1>`), and launches Stage 1. When highlighted and the track list overflows the visible panel, `Left` / `Right` scrolls the track list up and down.
 
 ### Pre-Start Controls
 
-On-screen control hints switch automatically between keyboard prompts (`UP/DOWN`, `ENTER`, `ESC`) and gamepad prompts (`D-PAD`, `A`, `B / START`) based on the last input device pressed.
+On-screen control hints switch automatically between keyboard prompts (`UP/DOWN`, `ENTER`, `ESC`) and gamepad prompts (`D-PAD`, `A`, `B / START`) based on the last input device pressed, and adapt to the active Pre-Start sub-mode.
 
 | Input (Keyboard / Gamepad / Digital Car Action) | Action |
 | :--- | :--- |
-| `Up` / `Down`, `D-Pad Up` / `Down`, or digital `ACCELERATE` / `REVERSE` | Move selection cursor |
-| `Left` / `Right`, `D-Pad Left` / `Right`, or digital `LEFT` / `RIGHT` | Change selected option value |
-| `Enter`, `A`, or digital `FIRE` | Advance cursor toward Start, or launch when **START CHAMPIONSHIP** is highlighted |
-| `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Return to **Difficulty (`GUI 3`)** so you can adjust difficulty, names, or cars |
+| `Up` / `Down`, `D-Pad Up` / `Down`, or digital `ACCELERATE` / `REVERSE` | Move selection cursor (or toggle Mirror/Reverse in `Change map`, `±5` laps in `Change laps`, reorder in `Move map`) |
+| `Left` / `Right`, `D-Pad Left` / `Right`, or digital `LEFT` / `RIGHT` | Change selected option, move across the 3 action buttons, scroll tracks when on **START CHAMPIONSHIP**, browse maps (`LShift ±10` on keyboard), or adjust `±1` lap |
+| `Enter`, `A`, or digital `FIRE` | Advance cursor, activate highlighted action button, confirm track/modal edits, or launch when **START CHAMPIONSHIP** is highlighted |
+| `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Step back out of modals/track editor to Rules, or return from Rules to **Difficulty (`GUI 3`)** |
 
 > **Controller Note:** Works with any SDL2 `GameController` (Xbox, PlayStation, Switch Pro, XInput pads, or controllers mapped in RVGL's `gamecontrollerdb.txt`). Analog axes (triggers and analog sticks) are not exposed to Lua by RVGL Lua Modloader, so use the **D-Pad** (or digital button bindings) to navigate custom menus.
 

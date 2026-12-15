@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~5,591 lines).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~7,903 lines).
 
 ---
 
@@ -71,6 +71,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 
 - **User-Configurable Settings (top of file):**
   - `MAX_LAPS_OVERRIDE = 50` — maximum selectable fixed lap count in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
+  - `MAX_CUP_STAGES = 50` — safety cap on tracks per cup in Pre-Start Track Management.
   - `PODIUM_CONFIG` — centralized static tuning block for the 13-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"`
@@ -124,7 +125,10 @@ Responsible for inspecting both RVGL's loaded championship API and the raw `cups
      - `CLASSES` (6-rating distribution `{ Rookie, Amateur, Advanced, SemiPro, Pro, SuperPro }`)
      - `PICKUPS` (`true`/`false`/`1`/`0`/`on`/`off`/`yes`/`no`, default `true`)
      - `STAGE <idx> <track_folder> ...` (cross-checked against `folder_to_lid` so custom cups referencing uninstalled track folders are caught even if RVGL drops invalid stages)
-  3. Returns a structured cup descriptor with `valid = (#stages > 0) and (#missing_tracks == 0)`.
+  3. Returns a structured cup descriptor with `base_name`, `original_stages` (deep-copied baseline for `(MOD)` tracking & Reset), mutable working `stages`, and `valid = (#stages > 0) and (#missing_tracks == 0)`.
+- **Track Management Helpers:**
+  - `CupParser.clone_stages(stages)`, `CupParser.stages_equal(a, b)`, `CupParser.recompute_special_dir(cup)`.
+  - `CupParser.get_selectable_tracks()`: Cached by `ml.get_total_levels_count()`; returns all installed `Normal` (`type == 0`) and `Sprint` (`type == 4`) race tracks (stock + custom, including locked) in native RVGL level order.
 
 ### Module 3 — `PointSchemes`
 
@@ -271,7 +275,7 @@ Handles all native RVGL menu integration and navigation guards.
 
 | Function | Active State(s) | Purpose |
 | :--- | :--- | :--- |
-| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout: Cup Summary + Stage list + Player carboxes (left) and 7 configurable rules + dynamically width-fitted points preview + Start button (right), plus footer hint bar. |
+| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout with sub-mode state machine (`RIGHT_MENU`, `LEFT_TRACKS`, `TRACK_ACTION_MENU`, `EDIT_MAP`, `EDIT_LAPS`, `MOVE_MAP`, `CONFIRM_RESET`): Cup Summary + `(CR)`/`(MOD)` suffix + clipped scrollable selectable track list with M/R-oriented `gfx` thumbnails (`UI.TRACK_THUMB_USE_UV_FLIP` with corner badge fallback, shared with Podium Stage 12) + bottom-aligned 1–4 player summary (left); 7 rules (`<N> (<Total> total)` / `Forced <N>`) + points preview + 3-button action bar (`Edit CUP Tracks`, `Save the Cup`, `Reset to Cup defaults`) + Start button using border-only unselected / filled selected styling (right); modal overlays; and context-aware footer hint bar. |
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
