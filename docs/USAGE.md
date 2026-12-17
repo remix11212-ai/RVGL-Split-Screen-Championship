@@ -9,9 +9,17 @@
      - **Resume:** Loads the saved roster, standings, settings, plays a `2.0s` transition fade (`NEXT TRACK: <Saved Stage>`), and launches the saved stage. If the currently selected Split-Screen player count does not match the saved cup's player count, an info box (`GUI 23`) instructs you to select the matching player count first.
      - **New Cup:** Clears the saved checkpoint and proceeds to Cup Selection.
      - **`Esc`:** Returns to the Split-Screen mode menu (`GUI 20`) without modifying the save.
-3. **Cup Selection (`GUI 17`):** Choose any Vanilla or Custom cup from `cups/`.
-   - All complete cups are temporarily unlocked so you can play any cup in Split-Screen; your profile's original unlock flags are restored immediately upon leaving Cup Selection.
-   - Cups with missing tracks remain locked and cannot be started (if forced via `-dev` or `RVCHAMPION`, a warning lists the missing tracks and keeps you on `GUI 17`).
+3. **Unified Split-Screen Cup Selection (Split-Screen Championship Only — Single-Player `GUI 17` Untouched):**
+   - Merges all cups into one unified `CustomGuiUtility` selector ordered as **Vanilla Stock (`Bronze`–`Platinum`) → Game `cups/` (A–Z) → Mod Saved Cups `mods/splitscreen_championship_data/cups/` (A–Z)**, with distinct color-coded catalog badges: Gold **`[STOCK]`**, Cyan-Blue **`[cups/]`**, and Green **`[mod cups/]`**.
+   - Smoothly glides the 3D frontend camera to the Cup view (stock & custom frontends) while preserving the active UI frame color and your Single-Player Championship selection.
+   - **Controls:**
+     - `Left` / `Right` (`D-Pad Left/Right`): Switch cups (scrolls only matching cups when a filter is active).
+     - `Up` / `Down` (`D-Pad Up/Down`): Scroll the cup's track preview list (with oriented `gfx` thumbnails, `[M]`/`[R]`/`[MR]` tags, and colored lap counts). Missing tracks appear in their exact stage slot with their raw cup-file name followed by prominent red **`(MISSING)`**, and incomplete cups cannot be confirmed.
+     - **Live Keyboard Word Filter:** Start typing directly to match all space-separated words anywhere in Cup Name (`Backspace` deletes). If 0 cups match, the filter text turns grey, `"No matching cups"` is shown, and `wavs/boxslide.wav` plays on each unmatched letter or `Left`/`Right` press.
+     - `TAB` / Gamepad `Y`: Cycle quick source filter (`All` → `Game Cups` → `Mod Cups`).
+     - `Enter` / `A`: Confirm a valid cup into Difficulty (`GUI 3`).
+     - `Esc` / `B`: First press clears any active search filter; second press (when empty) returns to `GUI 20`.
+   - Saved `.txt` files in `mods/splitscreen_championship_data/cups/` load immediately with zero RVGL restart (and can be managed/deleted directly in Explorer or copied into `<RVGL>/cups/` for vanilla RVGL).
 4. **Native RVGL Setup:** Proceed through RVGL's built-in **Difficulty** (`GUI 3`), **Player Names** (`GUI 4`), and **Car / Skin Selection** (`GUI 5` / `24`) screens for each of the 2–4 local players.
 
 ---
@@ -51,14 +59,17 @@ Once the last player confirms their car, the **Championship Setup** screen opens
   - **CPU Car Pool:** `Stock Only` (model IDs `0–27`) or `Stock + Custom` (defaults to RVGL's Championship Custom Cars setting).
   - **CPU Custom Skins:** `Stock Only` (forces every CPU to default skin `0`) or `Use Custom Skins` *(default)* — randomizes each CPU car across all available skins (`0` + installed alternate skins, preferring unused skins when a model repeats) and keeps that exact skin across every stage, restart, Save/Resume, and the Final Podium (automatically falling back to default skin `0` if a saved skin is later removed).
   - **Action Buttons Row (just above START CHAMPIONSHIP — border-only when unselected, filled when selected):**
-    - **Edit CUP Tracks:** Moves control to the Left Panel track list and appends **`+ Add new track`** at the bottom (up to `50` tracks per cup). Pressing `Enter` / `A` on an existing track opens its 4-option menu:
-      - **Change map:** Browse all installed Normal & Sprint race tracks (`Left`/`Right`; keyboard `LShift + Left/Right` jumps `±10`), toggle `Mirrored` (`Up`) and `Reversed` (`Down`), `Enter` accepts, `Esc` returns to options.
+    - **Edit Cup Tracks:** Moves control to the Left Panel track list and appends **`+ Add new track`** at the bottom (up to `50` tracks per cup). Pressing `Enter` / `A` on an existing track opens its 4-option menu:
+      - **Change map:** Browse all installed Normal & Sprint race tracks (`Left`/`Right` with classic Re-Volt `tvstatic.wav` audio; keyboard `LShift + Left/Right` jumps `±10`), toggle `Mirrored` (`Up`) and `Reversed` (`Down` — automatically disabled as `N/A` on tracks lacking RVGL `reversed/` files), `Enter` accepts, `Esc` returns to options.
       - **Change laps:** Adjust per-stage laps (`Left`/`Right` `±1`, `Up`/`Down` `±5`; locked whenever global `Laps` is set to `Forced`).
       - **Move map:** Swap track position live in the list with `Up`/`Down` (`Enter` accepts, `Esc` reverts to original position).
       - **Remove map:** Removes the track from the cup (locked when only 1 track remains).
       - Selecting **`+ Add new track`** enters **Change map** directly (defaulting to `3` laps for Normal tracks and `1` lap for Sprint tracks). Press `Esc` / `B` in the track list to return to the Right Panel.
-    - **Save the Cup:** Reserved placeholder button for future RVGL `cups/*.txt` export.
-    - **Reset to Cup defaults:** Opens a Yes/No confirmation modal (`"Do you want to reset all CUP modifications to default?"`). Confirming **Yes** restores all original tracks (order, laps, mirror/reverse), resets `CPU Opponents`, `Laps`, `Point System`, `Pickups` (to the cup's `PICKUPS` setting, defaulting to `ON`), and `CPU Car Class` to cup defaults, resets `CPU Car Pool` and `CPU Custom Skins` to `Stock Only`, and saves immediately.
+    - **Save the Cup:** Saves your modified cup into 100% standard RVGL `.txt` format under `mods/splitscreen_championship_data/cups/<file>.txt` (appears immediately in the unified Cup Selection screen — isolate with `TAB` / `Y` → `Mod Cups` — and works identically if copied into `<RVGL>/cups/`):
+      - Automatically locks (greyed out; clicking lists all blocking reasons) if the cup is unmodified (no `(CR)` or `(MOD)` suffix), total cars is outside `4–16`, or `CPU Car Class` is unsupported in vanilla RVGL (`Clockwork Carnage`, `Ufo`, `Trolley`).
+      - Opens the **Pre-Save Window** with direct keyboard typing for **Cup Name** (pre-filled with suffix for vanilla cups, without suffix for custom/mod cups) and live-synced lowercase **Cup File Name** (`.txt` appended automatically until manually edited), plus selectors for **Cup Difficulty** (`0: Unknown`..`4: Extreme`), **Cup Unlock Conditions** (`-1: Never`..`4: After Extreme Cup`), **Retry Attempts** (`0–100`, `LShift ±5`), **Qualify Position** (`1–NumCars`), and per-field descriptions below the window.
+      - Blocks empty fields and vanilla cup names/filenames (`Bronze`/`Silver`/`Gold`/`Platinum Cup`, `bronze`/`silver`/`gold`/`platinum.txt`), checks both `cups/` and `mods/splitscreen_championship_data/cups/` for duplicates with a Yes/No overwrite confirmation modal, exports `Classes` summing to `NumCars - 1` (`Any Rating` uses `0..4` on `Stock Only` and `0..5` on `Stock + Custom`), `Points` matching `NumCars`, `UnlockPos 3`, and effective `STAGE` laps (omitting non-standard `Pickups`), then replaces the Pre-Start cup name cleanly without suffix.
+    - **Reset to Cup defaults:** Opens a Yes/No confirmation modal (`"Do you want to reset all Cup modifications to default?"`). Confirming **Yes** restores all original tracks (order, laps, mirror/reverse), resets `CPU Opponents`, `Laps`, `Point System`, `Pickups` (to the cup's `PICKUPS` setting, defaulting to `ON`), and `CPU Car Class` to cup defaults, resets `CPU Car Pool` and `CPU Custom Skins` to `Stock Only`, and saves immediately.
   - **START CHAMPIONSHIP:** Locks in the roster and effective cup title (including `(CR)` / `(MOD)` if modified), plays a `2.0s` transition fade (`NEXT TRACK: <Stage 1>`), and launches Stage 1. When highlighted and the track list overflows the visible panel, `Left` / `Right` scrolls the track list up and down.
 
 ### Pre-Start Controls

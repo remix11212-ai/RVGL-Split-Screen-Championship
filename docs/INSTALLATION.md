@@ -20,7 +20,7 @@
 2. Copy `mods/splitscreen_championship.lua` into `<RVGL>/mods/`.
 3. Launch RVGL. On startup, `modloader.log` should contain:
    ```text
-   [splitscreen_championship] Split-Screen Championship loaded cleanly (CustomGuiUtility ready).
+   [splitscreen_championship] Split-Screen Championship loaded cleanly (CustomGuiUtility & gfx/font.bmp ready).
    ```
 
 ---
@@ -115,7 +115,8 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | File | Purpose |
 | :--- | :--- |
 | `save_state_<profile>.txt` | Automatic per-profile championship checkpoint (cleared upon completion or when starting a New Cup). |
-| `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved on **START CHAMPIONSHIP** or backing out with `Esc` / `B`; persists across completed/new cups). |
+| `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved on **START CHAMPIONSHIP**, **Reset to Cup defaults**, or backing out with `Esc` / `B`; persists across completed/new cups). |
+| `cups/<file>.txt` | User-saved custom cups exported via Pre-Start **Save the Cup** in 100% standard RVGL format (loaded immediately in the unified Split-Screen Cup Selector; copy into `<RVGL>/cups/` to also use in vanilla RVGL). |
 | `point_schemes.txt` | Optional user-defined point systems. |
 | `podium_messages.txt` | Optional language-independent randomized Stage 9 podium messages (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`). |
 

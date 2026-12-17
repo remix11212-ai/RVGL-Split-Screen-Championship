@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~7,903 lines).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~10,406 lines, `162 / 200` top-level locals).
 
 ---
 
@@ -18,7 +18,7 @@ Complete technical documentation for `mods/splitscreen_championship.lua` (~7,903
   - `custom_gui_utility::draw_panel`
   - `custom_gui_utility::draw_frame_text_box`
   - `custom_gui_utility::draw_carbox_by_model`
-- **Core Strategy:** RVGL's native Championship (`game_mode = 7`) only supports Single Player. Split-Screen Championship therefore uses `game_mode = 7` exclusively while browsing `GUI 17` (Cup Selection), then runs the actual championship as chained Split-Screen Single Races (`game_mode = 15`) with persistent roster enforcement, reverse championship grids, custom scoring, and frontend podium restoration.
+- **Core Strategy:** RVGL's native Championship (`game_mode = 7`) only supports Single Player. Split-Screen Championship therefore provides a unified `CustomGuiUtility` Cup Selector (`SELECT_CUP`, briefly pulsing `GUI 17` on the custom-cup camera `total_cups - 1` under `game_mode = 7` + `gui_override` — or falling back to `GUI 7` on vanilla-only installs — while preserving `ml.get_gui_color()` and restoring the user's Single-Player cup selection on exit), then runs the actual championship as chained Split-Screen Single Races (`game_mode = 15`) with persistent roster enforcement, reverse championship grids, custom scoring, and frontend podium restoration.
 
 ---
 
@@ -29,7 +29,7 @@ All lifecycle transitions are driven by `App.state`:
 ```mermaid
 flowchart TD
     IDLE["IDLE (Frontend)"] -->|GUI 20 Championship + Save Exists| RESUME["RESUME_PROMPT (GUI 21)"]
-    IDLE -->|GUI 20 Championship + No Save| CUP["SELECT_CUP (GUI 17)"]
+    IDLE -->|GUI 20 Championship + No Save| CUP["SELECT_CUP (Unified Lua UI)"]
     RESUME -->|Resume & Player Count OK| FADE
     RESUME -->|Resume Mismatch| IDLE
     RESUME -->|New Cup| CUP
@@ -61,7 +61,7 @@ flowchart TD
     PODIUM -->|Enter / FIRE / Esc| IDLE
 ```
 
-- **`TRANSITIONING` (transient guard):** Used by `schedule_menu_transition(delay_ms, fn)` (default `60ms`) whenever Lua navigates between native RVGL menus via `ml.open_gui()`, preventing synchronous `PrevMenu` corruption and duplicate GUI callbacks.
+- **`TRANSITIONING` (cancellable sequence-guarded transition + watchdog):** Used by `schedule_menu_transition(delay_ms, fn, target_state)` (cancelling any prior timer via `ml.clear_timeout` and validating `App.transition_seq`, with a `0.75s` watchdog fallback) whenever Lua navigates between native RVGL menus via `ml.open_gui()`, preventing overlapping timer races, `GUI 20` response-ID wipes, `GUI 3` `PrevMenu == -1` softlocks, and duplicate GUI callbacks.
 
 ---
 
@@ -126,9 +126,11 @@ Responsible for inspecting both RVGL's loaded championship API and the raw `cups
      - `PICKUPS` (`true`/`false`/`1`/`0`/`on`/`off`/`yes`/`no`, default `true`)
      - `STAGE <idx> <track_folder> ...` (cross-checked against `folder_to_lid` so custom cups referencing uninstalled track folders are caught even if RVGL drops invalid stages)
   3. Returns a structured cup descriptor with `base_name`, `original_stages` (deep-copied baseline for `(MOD)` tracking & Reset), mutable working `stages`, and `valid = (#stages > 0) and (#missing_tracks == 0)`.
-- **Track Management Helpers:**
+- **Track Management, Reversed-Track & Cup Export Helpers:**
   - `CupParser.clone_stages(stages)`, `CupParser.stages_equal(a, b)`, `CupParser.recompute_special_dir(cup)`.
+  - `CupParser.can_level_reverse(entry)`: Lazily cached check verifying `levels/<folder>/reversed/` contains `.pan`, `.fan`, `.taz` (plus reversed `.inf`/`ENDPOSREV` for Sprint tracks) and `ml.get_level_length(lid, true) > 0`.
   - `CupParser.get_selectable_tracks()`: Cached by `ml.get_total_levels_count()`; returns all installed `Normal` (`type == 0`) and `Sprint` (`type == 4`) race tracks (stock + custom, including locked) in native RVGL level order.
+  - **Unified Cup Catalog & Exporter (`cups/` + `mods/splitscreen_championship_data/cups/`):** `CupParser.parse()` (reads raw `STAGE` lines from `cups/<folder>.txt` so missing stages stay in-order with `missing = true`), `CupParser.parse_from_txt()`, `CupParser.build_unified_cup_list()` (Vanilla `stock` → Game `game` A–Z → Mod `mod` A–Z), `CupParser.filter_unified_cups()` (source + multi-word filter), `CupParser.find_duplicate()`, `CupParser.build_export_classes()`, `CupParser.build_export_points()`, and `CupParser.export_cup_to_mod_dir()`.
 
 ### Module 3 — `PointSchemes`
 
@@ -148,9 +150,12 @@ Centralized state-guard ensuring RVGL's user settings, profile unlocks, GUI stri
 | `restore_cup_unlocks()` | Restores every cup's original profile unlock flag immediately upon leaving `GUI 17` (preventing false unlocks in mods like `AdditionalUnlocks`). |
 | `restore_pause_patch()` | Restores the replaced `GUI 1` string (`string_id = 124`) via `ml.replace_string` and calls `ml.stop_gui_override()` if active. |
 | `set_track_sfx_muted(muted)` | Mutes/unmutes GUI sound type `3` while inside Car Selection (`GUI 5`/`24`) so background track preview SFX do not bleed during `GUI 6` interception. |
+| `set_nav_sfx_muted(muted)` | Mutes/unmutes GUI sound type `0` during the brief `SELECT_CUP` frontend camera pulse so pulsing `GUI 17`/`7` emits no extra menu beep. |
+| `set_cup_cam_override(enabled)` | Coordinates `ml.start_gui_override()` / `ml.stop_gui_override()` for the `SELECT_CUP` camera pulse without prematurely dropping other active overrides. |
+| `set_gui20_override(enabled)` | Targeted `ml.start_gui_override()` active **only** while the injected Championship button is highlighted on `GUI 20`, preventing RVGL's native `GUI 2 btn[1]` handler from racing with Lua or leaving `ml.is_in_loading_screen()` stuck `true`. |
 | `restore_podium_scene()` | Deletes all podium-spawned objects (Sparks `16`, Fireworks `19`, Cup trophy `48`), restores wincars (`model_id`, `skin_id`, rendering offset, position, angles, `controller`, `top_speed`, `steer_rate`, `wheel_engine_ratio[0..3]`), restores the snapshotted `GUI 0` camera (`menu_cam`), and restores `screensaver`. |
 | `set_standings_override(enabled)` | Tracks and toggles `ml.start_gui_override()` / `ml.stop_gui_override()` for the post-race standings overlay. |
-| `restore_all()` | Calls all restore routines in safe order (`pause_patch`, `standings_override`, `cup_unlocks`, `track_sfx_muted`, `podium_scene`, `game_settings`). |
+| `restore_all()` | Calls all restore routines in safe order (`pause_patch`, `standings_override`, `gui20_override`, `cup_cam_override`, `nav_sfx_muted`, `cup_unlocks`, `track_sfx_muted`, `podium_scene`, `game_settings`). |
 
 ### Module 5 — `RosterManager` & `CarCatalogCache`
 
@@ -252,22 +257,28 @@ Per-profile plain-text key-value storage under `mods/splitscreen_championship_da
 
 ### Module 8 — `MenuFlow`
 
-Handles all native RVGL menu integration and navigation guards.
+Handles all native RVGL menu integration, unified Split-Screen Cup Selection, frontend camera pulse, and transition/softlock guards.
 
 - **Native Button Discovery:**
   - `find_gui2_championship_button()`: Locates RVGL's native Championship button on `GUI 2` (`string_id == 20`, with multilingual keyword fallback, defaulting to index `1`).
   - `find_gui1_next_track_button()`: Locates `Next Track` on Pause Menu `GUI 1` (`string_id == 124`, with multilingual keyword fallback, defaulting to index `2`).
+- **Frontend Camera Pulse & State Helpers:**
+  - `MenuFlow.CUP_SELECT_CAM_GUI_ID = 17`: Tunable camera pulse target (`17` = `GUI 17` with custom cup `total_cups - 1` selected for the `TROPHYUSER` view, auto-falling back to `7` Cup Summary when `total_cups <= 4`; `7` = always Cup Summary; `nil` = disabled).
+  - `MenuFlow.start_cup_summary_camera_pulse()` / `stop_cup_summary_camera_pulse()` / `restore_cup_cam_saved_champ()`: Snapshots `ml.get_gui_color()` and `ml.get_frontend_selected_championship()`, opens the camera target GUI under `game_mode = 7` + `cup_cam_override` + muted nav SFX (starting immediately at `0ms` from `GUI 20`), enforces the saved frame color every frame so RVGL's random GUI color cycling never flickers the UI, closes the native GUI once active, and restores the user's original Single-Player cup selection upon leaving `SELECT_CUP`.
+  - `MenuFlow.is_frontend_setup_state()`: Identifies purely frontend setup states (`SELECT_CUP`, `PRE_START_SETTINGS`, `TRANSITIONING`, `SELECT_DIFFICULTY`, `SELECT_NAMES`, `SELECT_CARS`) that bypass RVGL's transient/stuck frontend `ml.is_in_loading_screen()` flag.
+  - `MenuFlow.cancel_pending_transition()` / `cancel_prevmenu_repair()` & sequence-guarded `schedule_menu_transition(delay_ms, fn, target_state)`: Cancels prior pending timeouts via `ml.clear_timeout()` and enforces a monotonic `App.transition_seq` so overlapping transitions can never race.
 - **`MenuFlow.update_frontend()`:**
-  - Injects the borrowed `GUI 2` Championship button onto `GUI 20` using `ml.add_gui_button_to_current_gui(2, champ_btn)` and preserves selection via `App.gui20_remember`.
-  - Guards against RVGL briefly jumping to `GUI 7` after cup confirmation on `GUI 17`.
+  - Injects the borrowed `GUI 2` Championship button onto `GUI 20` via `ml.add_gui_button_to_current_gui(2, champ_btn)`, preserves `App.gui20_response_id` across menu closures, preserves selection via `App.gui20_remember`, and applies targeted `SettingsBackup.set_gui20_override(on_champ)` only while Championship is highlighted.
+  - Runs a `0.75s` `TRANSITIONING` watchdog so a dropped timer can never hang menu flow.
+  - Manages the `SELECT_CUP` camera pulse completion (`0.60s` cap) and rate-limits (`0.25s`) closing stray native GUIs during `SELECT_CUP` / `PRE_START_SETTINGS`.
   - Tracks progression `SELECT_DIFFICULTY (GUI 3)` ↔ `SELECT_NAMES (GUI 4)` ↔ `SELECT_CARS (GUI 5/24)` and intercepts `GUI 6` (Track Selection) via `MenuFlow.open_prestart_from_gui6()`.
-  - Restores all settings and returns to `IDLE` if the user backs out to main/multiplayer menus (`GUI 0, 2, 18, 19, 20`).
+  - Detects `GUI 3` dismissal to `PrevMenu == -1` or stale `GUI 20`/`0` (distinguishing `Esc` from normal `GUI 3 → GUI 4` glides via `App.difficulty_confirmed`) and routes cleanly back to `MenuFlow.enter_cup_selection(true)`, plus `2.5s` stuck `gui == -1` recovery for `SELECT_NAMES`, `SELECT_CARS`, and dirty `IDLE`.
 - **`MenuFlow.update_pause_menu()`:**
   - While `App.state == "RACING"` and `GUI 1` is open, replaces `Next Track`'s string with localized `Skip Track` and enables `ml.start_gui_override()` **only** when the `Skip Track` button is currently highlighted (leaving `Continue`, `Restart`, `Options`, and `Quit` completely native).
 - **`MenuFlow.on_gui_response(gui_id, response)`:**
-  - Routes isolated `GUI 21` confirmation dialogs via `App.active_yesno_mode` (`"RESUME_SAVE"` or `"SKIP_TRACK"`).
-  - Respects search-bar guards (`ml.get_championship_search()` on `GUI 17`, `ml.get_car_search()` on `GUI 5`).
-  - Repairs RVGL's `PrevMenu` stack corruption after Lua `ml.open_gui()` calls via deferred `60ms` transitions and `App.menu_stack_dirty` back-step mapping (`20 → 19 → 18 → 2 → 0`).
+  - Ignores synthetic responses during `cup_cam_override`, handles `GUI 20` `Esc` under `gui20_override` (`→ GUI 19`), and routes isolated `GUI 21` confirmation dialogs via `App.active_yesno_mode` (`"RESUME_SAVE"` or `"SKIP_TRACK"`).
+  - Respects the car search-bar guard (`ml.get_car_search()` on `GUI 5`).
+  - Repairs RVGL's `PrevMenu` stack corruption after Lua `ml.open_gui()` calls via cancellable transitions (`15–55ms`) and `App.menu_stack_dirty` back-step mapping (`20 → 19 → 18 → 2 → 0`).
 
 ### Module 9 — `UI`
 
@@ -275,7 +286,8 @@ Handles all native RVGL menu integration and navigation guards.
 
 | Function | Active State(s) | Purpose |
 | :--- | :--- | :--- |
-| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout with sub-mode state machine (`RIGHT_MENU`, `LEFT_TRACKS`, `TRACK_ACTION_MENU`, `EDIT_MAP`, `EDIT_LAPS`, `MOVE_MAP`, `CONFIRM_RESET`): Cup Summary + `(CR)`/`(MOD)` suffix + clipped scrollable selectable track list with M/R-oriented `gfx` thumbnails (`UI.TRACK_THUMB_USE_UV_FLIP` with corner badge fallback, shared with Podium Stage 12) + bottom-aligned 1–4 player summary (left); 7 rules (`<N> (<Total> total)` / `Forced <N>`) + points preview + 3-button action bar (`Edit CUP Tracks`, `Save the Cup`, `Reset to Cup defaults`) + Start button using border-only unselected / filled selected styling (right); modal overlays; and context-aware footer hint bar. |
+| `UI.draw_unified_cup_selector()` | `SELECT_CUP` | Unified Split-Screen Cup Selector (replaces `GUI 17` only for Split-Screen Championship): `All` / `Game Cups` / `Mod Cups` source tabs (`TAB`/`Y`), live multi-word keyboard search box (greyed + `wavs/boxslide.wav` on 0 matches; first `Esc` clears filter), carousel with 3 color-coded catalog badges (Gold `[STOCK]`, Cyan-Blue `[cups/]`, Green `[mod cups/]`), metadata + points preview, and `Up`/`Down` scrollable track preview showing missing stages in-order with raw cup-file names + red `(MISSING)`. |
+| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout with sub-mode state machine (`RIGHT_MENU`, `LEFT_TRACKS`, `TRACK_ACTION_MENU`, `EDIT_MAP`, `EDIT_LAPS`, `MOVE_MAP`, `CONFIRM_RESET`, `SAVE_BLOCKED`, `SAVE_CUP_FORM`, `SAVE_CONFIRM_OVERWRITE`): Cup Summary + `(CR)`/`(MOD)` suffix + clipped scrollable selectable track list (`UI.PRESTART_TRACK_CFG`) with M/R-oriented `gfx` thumbnails (`UI.TRACK_THUMB_USE_UV_FLIP` with corner badge fallback, shared with Podium Stage 12) + colored lap counts + bottom-aligned 1–4 player summary (left); 7 rules + points preview + 3-button action bar (`Edit Cup Tracks`, `Save the Cup`, `Reset to Cup defaults`) + Start button (`UI.PRESTART_BTN_CFG`, border-only unselected / filled selected) (right); Pre-Save form with raw-SDL keyboard typing & field hint box; and context-aware footer bar. |
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
@@ -290,14 +302,14 @@ All 11 global callbacks registered with RVGL Lua Modloader:
 | Callback | Behavior |
 | :--- | :--- |
 | `init()` | Seeds `math.randomseed`, verifies `CustomGuiUtility` shared functions, logs startup status. |
-| `update(dt)` | Skips during loading screens; drives frontend (`Podium` / `MenuFlow` / Pre-Start UI) or in-race states (`RACING` human-finish detection, `WAITING_FOR_CONFIRM` GUI 1 suppression, `STAGE_TRANSITION_FADE` timer & stage launch/quit, `POST_RACE_*` tally ticks & standings rendering). |
-| `on_level_start()` | Detects return to frontend (`is_in_race() == false` and `game_mode == 10`): starts `Podium.begin()` when `RETURNING_TO_PODIUM`, or restores settings and returns to `IDLE` (preserving last checkpoint) on mid-race quit. |
+| `update(dt)` | Skips during real loading screens (bypassed during `MenuFlow.is_frontend_setup_state()` to stay immune to RVGL frontend transition flags); drives frontend (`Podium` / `MenuFlow` / unified `SELECT_CUP` / `PRE_START_SETTINGS`) or in-race states (`RACING` human-finish detection, `WAITING_FOR_CONFIRM` GUI 1 suppression, `STAGE_TRANSITION_FADE` timer & stage launch/quit, `POST_RACE_*` tally ticks & standings rendering). |
+| `on_level_start()` | Detects return to frontend (`is_in_race() == false` and `game_mode == 10`): cancels pending transition/repair timers, clears camera pulse & GUI overrides, starts `Podium.begin()` when `RETURNING_TO_PODIUM`, or restores settings and returns to `IDLE` (preserving last checkpoint) on mid-race quit. |
 | `on_race_start()` | Resets per-race tracking, re-enables HUD, re-enforces `ml.set_race_laps(App.race_laps)`, calls `RosterManager.spawn_extended_cars()`, `RosterManager.enforce_in_race()`, and `RosterManager.apply_starting_grid(extended_slots)`. |
 | `on_car_lap_complete(car_id, new_lap)` | Calls `record_car_finish(car_id, "lap_cb")` when `new_lap > App.race_laps`. |
 | `on_car_track_zone_change(car_id, old_zone, new_zone, valid_zone)` | Tracks per-car `race_last_zone` and track-wide `race_max_zone` for unfinished-CPU time estimation. |
 | `on_gui_response(gui_id, response)` | Delegates directly to `MenuFlow.on_gui_response(gui_id, response)`. |
-| `on_key_pressed(key, action, player_id)` | Updates `last_input_mode`, handles `-dev` frontend mock podium preview (`F8` / `LShift+F8`), and dispatches custom screen input (`PRE_START_SETTINGS`, `WAITING_FOR_CONFIRM`, `POST_RACE_*`, `PODIUM_CEREMONY` two-step skip / `Esc`/`B`/`Start` jump / Stage 11–12 scroll) with `input_unlock_time` debouncing. |
-| `on_profile_change(prev, cur)` | Calls `SettingsBackup.restore_all()` and resets `App` / `Podium.rt` state so saves and state never leak across profiles. |
+| `on_key_pressed(key, action, player_id)` | Updates `last_input_mode`, bypasses `ml.is_in_loading_screen()` during `MenuFlow.is_frontend_setup_state()`, handles `-dev` frontend mock podium preview (`F8` / `LShift+F8`), and dispatches custom screen input (`SELECT_CUP`, `PRE_START_SETTINGS`, `WAITING_FOR_CONFIRM`, `POST_RACE_*`, `PODIUM_CEREMONY` two-step skip / `Esc`/`B`/`Start` jump / Stage 11–12 scroll) with `input_unlock_time` debouncing. |
+| `on_profile_change(prev, cur)` | Cancels pending transition/repair timers, calls `SettingsBackup.restore_all()`, and resets `App` / `Podium.rt` state so saves and state never leak across profiles. |
 | `on_quit()` | Calls `SettingsBackup.restore_all()`. |
 | `shutdown()` | Calls `SettingsBackup.restore_all()`. |
 
@@ -307,7 +319,8 @@ All 11 global callbacks registered with RVGL Lua Modloader:
 
 1. **Never strip car controllers (`ml.set_car_controller(cid, 0)`) at race finish:** Stripping controllers while RVGL's split-screen finish routine is active crashes the C++ engine 1–2 seconds later. Instead, unfinished CPUs are visually covered by a full-screen dim backdrop with `ml.enable_hud(false)` and `ml.start_gui_override()`.
 2. **Freeze finish order at the crossing instant:** RVGL AI continues driving finished cars past the line, causing live `ml.get_car_ranking_position(cid)` to drift wildly. Sorting strictly by captured crossing sequence (`race_finish_seq`) before querying `ml.get_leaderboard_time(final_rank)` keeps rankings and times exact.
-3. **Deferred `60ms` `ml.open_gui()` transitions + `menu_stack_dirty` repair:** Calling `ml.open_gui(target)` synchronously inside `on_gui_response` overwrites RVGL's internal `Menu[target].PrevMenu`, causing `Esc` loops. Deferring via `ml.set_timeout(60, ...)` and repairing `20 → 19 → 18 → 2 → 0` eliminates loops.
+3. **Cancellable deferred `ml.open_gui()` transitions + targeted `GUI 20` override + `menu_stack_dirty` repair:** Calling `ml.open_gui(target)` synchronously inside `on_gui_response` overwrites RVGL's internal `Menu[target].PrevMenu`, causing `Esc` loops, and letting `GUI 20`'s borrowed `GUI 2 btn[1]` run natively while `ml.close_gui()` interrupts its fade-out can leave `ml.is_in_loading_screen()` stuck `true`. Using targeted `gui20_override`, bypassing `is_in_loading_screen()` in `MenuFlow.is_frontend_setup_state()`, sequence-guarded cancellable transitions (`15–55ms`, `0.75s` watchdog), and `20 → 19 → 18 → 2 → 0` repair eliminates loops and softlocks.
 4. **`Esc` from Pre-Start Settings returns to `GUI 3` (Difficulty):** Opening `GUI 5` directly after dismissing `GUI 6` desynchronizes RVGL's internal split-screen `CurrentPlayer` counter (`GUI 4 ↔ GUI 5` loop). Returning to `GUI 3` cleanly resets `CurrentPlayer = 0` while keeping entered names and selected cars intact.
 5. **Frontend-only API calls guarded by `not ml.is_in_race()`:** Calling `ml.set_frontend_selected_carbox` or `ml.set_frontend_selected_skin` while in a race throws a Modloader error; `start_current_stage()` guards them for Stage 2+ direct transitions.
-6. **Modpack Coexistence:** Borrowing `GUI 2 btn[1]` instead of mutating `GUI 20` slot `{0, 0}` avoids conflicts with `cargame_mode.lua`, and immediately restoring cup unlock flags on leaving `GUI 17` prevents false unlock triggers in `additional_unlocks.lua`.
+6. **Modpack Coexistence:** Borrowing `GUI 2 btn[1]` instead of mutating `GUI 20` slot `{0, 0}` avoids conflicts with `cargame_mode.lua`, and unified `SELECT_CUP` browses cups without mutating profile unlock flags (preventing false unlock triggers in `additional_unlocks.lua`).
+7. **Preserving UI frame color across native camera pulses:** Opening any native RVGL GUI (`GUI 17` / `GUI 7`) randomly cycles RVGL's `GUI_Color` (`0` Blue / `1` Red / `2` Yellow). Snapshotting `ml.get_gui_color()` before pulsing and re-applying `ml.set_gui_color()` during and after the pulse keeps the custom overlay theme color rock-steady.
