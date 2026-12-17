@@ -637,7 +637,10 @@ local STRINGS = {
         cup_sel_title               = "SELECT CHAMPIONSHIP",
         cup_cat_stock               = "STOCK",
         cup_cat_game                = "cups/",
-        cup_cat_mod                 = "mod cups/",
+        cup_cat_mod                 = "mods/mod_data/cups/",
+        cup_badge_stock             = "STOCK",
+        cup_badge_game              = "Custom",
+        cup_badge_mod               = "Mod",
         cup_filter_all              = "All",
         cup_filter_game             = "Game Cups",
         cup_filter_mod              = "Mod Cups",
@@ -651,11 +654,18 @@ local STRINGS = {
         cup_sel_hint_clear          = "L/R: Cup | U/D: Tracks | BACKSPACE/ESC: Clear Filter | TAB: Source | ENTER: Select",
         cup_sel_hint_clear_pad      = "D-PAD L/R: Cup | U/D: Tracks | B: Clear Filter | Y: Source | A: Select",
         save_blocked_title          = "CANNOT SAVE CUP",
+        save_blocked_missing_tracks = "Resolve all missing tracks before saving (%d missing).",
         save_blocked_no_changes     = "No modifications made to the cup (requires (CR) or (MOD) changes).",
         save_blocked_cars_range     = "Total cars must be between 4 and 16 (current: %d).",
         save_blocked_class          = "CPU Car Class '%s' is not supported in RVGL cup files.",
         save_blocked_player_rating  = "Match Players requires at least one player in a standard class (Rookie - Super Pro).",
         save_blocked_no_stages      = "Cup must contain at least 1 track.",
+        start_blocked_title         = "CANNOT START CHAMPIONSHIP",
+        start_blocked_no_stages     = "Cup must contain at least 1 track. Use 'Edit Cup Tracks' to add tracks.",
+        start_blocked_missing       = "Resolve all missing tracks before starting (%d missing). Use 'Edit Cup Tracks' to replace or remove them.",
+        blocked_missing_list        = "Missing track(s): %s",
+        prestart_missing_count      = "(%d missing)",
+        prestart_missing_note       = "Missing tracks! Use 'Edit Cup Tracks' to replace or remove them.",
         save_blocked_hint           = "ENTER / ESC: Back to Pre-Start",
         save_blocked_hint_pad       = "A / B: Back to Pre-Start",
         save_form_title             = "SAVE CUP TO FILE",
@@ -880,7 +890,10 @@ local STRINGS = {
         cup_sel_title               = "WYBIERZ MISTRZOSTWA",
         cup_cat_stock               = "STOCK",
         cup_cat_game                = "cups/",
-        cup_cat_mod                 = "puchary moda",
+        cup_cat_mod                 = "mods/mod_data/cups/",
+        cup_badge_stock             = "STOCK",
+        cup_badge_game              = "Wlasny",
+        cup_badge_mod               = "Mod",
         cup_filter_all              = "Wszystkie",
         cup_filter_game             = "Puchary gry",
         cup_filter_mod              = "Puchary moda",
@@ -894,11 +907,18 @@ local STRINGS = {
         cup_sel_hint_clear          = "L/P: Puchar | G/D: Tory | BACKSPACE/ESC: Wyczysc filtr | TAB: Zrodlo | ENTER: Wybierz",
         cup_sel_hint_clear_pad      = "D-PAD L/P: Puchar | G/D: Tory | B: Wyczysc filtr | Y: Zrodlo | A: Wybierz",
         save_blocked_title          = "NIE MOZNA ZAPISAC PUCHARU",
+        save_blocked_missing_tracks = "Usun lub zamien wszystkie brakujace tory przed zapisaniem (brak: %d).",
         save_blocked_no_changes     = "Nie wprowadzono zadnych zmian (wymagane (CR) lub (MOD)).",
         save_blocked_cars_range     = "Laczna liczba aut musi wynosic 4-16 (obecnie: %d).",
         save_blocked_class          = "Klasa aut CPU '%s' nie jest obslugiwana w plikach pucharu RVGL.",
         save_blocked_player_rating  = "Dopasuj do graczy wymaga co najmniej jednego gracza w standardowej klasie (Rookie - Super Pro).",
         save_blocked_no_stages      = "Puchar musi zawierac przynajmniej 1 tor.",
+        start_blocked_title         = "NIE MOZNA ROZPOCZAC MISTRZOSTW",
+        start_blocked_no_stages     = "Puchar musi zawierac przynajmniej 1 tor. Uzyj 'Edytuj tory pucharu', aby dodac tory.",
+        start_blocked_missing       = "Usun lub zamien wszystkie brakujace tory przed startem (brak: %d). Uzyj 'Edytuj tory pucharu'.",
+        blocked_missing_list        = "Brakujace tory: %s",
+        prestart_missing_count      = "(brak: %d)",
+        prestart_missing_note       = "Brakujace tory! Uzyj 'Edytuj tory pucharu', aby je zamienic lub usunac.",
         save_blocked_hint           = "ENTER / ESC: Powrot do ustawien",
         save_blocked_hint_pad       = "A / B: Powrot do ustawien",
         save_form_title             = "ZAPISZ PUCHAR DO PLIKU",
@@ -1111,9 +1131,56 @@ function CupParser.clone_stages(stages)
             laps     = st.laps,
             mirrored = (st.mirrored == true),
             reversed = (st.reversed == true),
+            missing  = (st.missing == true),
         }
     end
     return out
+end
+
+function CupParser.is_stage_missing(st)
+    if not st then return true end
+    return (st.missing == true) or (st.level_id == nil) or (st.level_id < 0)
+end
+
+function CupParser.count_missing_stages(cup)
+    local count = 0
+    local names = {}
+    local seen  = {}
+    local stages = (cup and cup.stages) or {}
+    for i = 1, #stages do
+        local st = stages[i]
+        if CupParser.is_stage_missing(st) then
+            count = count + 1
+            local lbl = tostring(st and (st.folder or st.name) or ("Stage " .. tostring(i)))
+            local key = string.lower(lbl)
+            if not seen[key] then
+                seen[key] = true
+                names[#names + 1] = lbl
+            end
+        end
+    end
+    return count, names
+end
+
+function CupParser.recompute_missing_state(cup)
+    if not cup then return 0 end
+    local count, names = CupParser.count_missing_stages(cup)
+    cup.missing_tracks = names
+    cup.valid = (#(cup.stages or {}) > 0) and (count == 0)
+    return count
+end
+
+function CupParser.format_missing_names(names, max_show)
+    if not names or #names == 0 then return "" end
+    local cap = max_show or 6
+    if #names <= cap then
+        return table.concat(names, ", ")
+    end
+    local shown = {}
+    for i = 1, cap do
+        shown[i] = names[i]
+    end
+    return table.concat(shown, ", ") .. string.format(" (+%d)", #names - cap)
 end
 
 function CupParser.stages_equal(a, b)
@@ -1122,6 +1189,8 @@ function CupParser.stages_equal(a, b)
     for i = 1, #a do
         local sa, sb = a[i], b[i]
         if sa.level_id ~= sb.level_id
+            or (sa.missing == true) ~= (sb.missing == true)
+            or string.lower(sa.folder or "") ~= string.lower(sb.folder or "")
             or sa.laps ~= sb.laps
             or (sa.mirrored == true) ~= (sb.mirrored == true)
             or (sa.reversed == true) ~= (sb.reversed == true) then
@@ -1986,7 +2055,7 @@ end
 -- Serializes and writes a 100% standard RVGL cup .txt file into mods/splitscreen_championship_data/cups/
 function CupParser.export_cup_to_mod_dir(form, app)
     local cup = app and app.cup_data or nil
-    if not cup or not cup.stages or #cup.stages == 0 then
+    if not cup or not cup.stages or #cup.stages == 0 or CupParser.count_missing_stages(cup) > 0 then
         return false, nil, nil
     end
 
@@ -5817,20 +5886,11 @@ function MenuFlow.handle_unified_cup_key(key, action)
         return
     end
 
-    -- 6. Enter / A -> confirm highlighted cup
+    -- 6. Enter / A -> confirm highlighted cup (cups with missing tracks are allowed into Pre-Start for editing)
     if raw_accept then
         local parsed = list[App.cup_sel_idx]
         if not parsed then
             MenuFlow.play_boxslide_sfx()
-            return
-        end
-        if not parsed.valid then
-            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
-            local miss = (parsed.missing_tracks and #parsed.missing_tracks > 0)
-                and table.concat(parsed.missing_tracks, ", ") or "?"
-            if ml.announce then
-                ml.announce(Locale.t("cup_missing_tracks", miss), 3.5)
-            end
             return
         end
         ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
@@ -5843,6 +5903,7 @@ function MenuFlow.handle_unified_cup_key(key, action)
         else
             App.cup_data = CupParser.parse(parsed.cup_id) or parsed
         end
+        local miss_cnt = CupParser.recompute_missing_state(App.cup_data)
         MenuFlow.stop_cup_summary_camera_pulse()
         MenuFlow.restore_cup_cam_saved_champ()
         schedule_menu_transition(50, function()
@@ -5853,8 +5914,8 @@ function MenuFlow.handle_unified_cup_key(key, action)
             App.difficulty_confirmed     = false
             ml.set_game_mode(15)
             ml.open_gui(3)
-            log_info(string.format("Confirmed cup '%s' (catalog=%s) -> GUI 3",
-                tostring(App.cup_data.name), tostring(App.cup_data.catalog)))
+            log_info(string.format("Confirmed cup '%s' (catalog=%s, missing=%d) -> GUI 3",
+                tostring(App.cup_data.name), tostring(App.cup_data.catalog), miss_cnt))
         end, "SELECT_DIFFICULTY")
         return
     end
@@ -5911,9 +5972,11 @@ function MenuFlow.open_prestart_from_gui6()
     App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
     App.ufo_model_id               = catalog.ufo_model_id
     App.trolley_model_id           = catalog.trolley_model_id
+    local miss_cnt = CupParser.recompute_missing_state(cup)
+    local has_unresolved = (miss_cnt > 0) or (#(cup and cup.stages or {}) == 0)
     App.point_schemes     = PointSchemes.build_list(cup and cup.points or nil)
     App.opt_scheme_idx    = 1
-    App.prestart_cursor       = 1
+    App.prestart_cursor       = has_unresolved and 8 or 1
     App.prestart_mode         = "RIGHT_MENU"
     App.prestart_action_col   = 1
     App.prestart_track_cursor = 1
@@ -6568,8 +6631,11 @@ function UI.get_prestart_layout(sw, sh)
     local players_block_h = players_hdr_h + (pcount * player_row_h) + players_pad_bot
     local py_hdr          = (top_y + frame_h) - players_block_h
 
-    local has_note    = (cup.has_special_dir == true)
-    local note_h      = has_note and 24 or 0
+    local missing_count   = CupParser.count_missing_stages(cup)
+    local has_missing_note = (missing_count > 0)
+    local has_dir_note     = (cup.has_special_dir == true)
+    local note_lines       = (has_missing_note and 1 or 0) + (has_dir_note and 1 or 0)
+    local note_h           = (note_lines == 2) and 46 or ((note_lines == 1) and 24 or 0)
     local list_bottom = py_hdr - note_h - 10
     local list_avail  = math.max(88, list_bottom - list_top)
 
@@ -6586,37 +6652,40 @@ function UI.get_prestart_layout(sw, sh)
     local max_scroll     = math.max(0, total_rows - visible_rows)
 
     return {
-        sw              = screen_w,
-        sh              = screen_h,
-        margin_x        = margin_x,
-        total_w         = total_w,
-        top_y           = top_y,
-        total_h         = total_h,
-        frame_h         = frame_h,
-        gap             = gap,
-        left_w          = left_w,
-        right_w         = right_w,
-        left_x          = left_x,
-        right_x         = right_x,
-        lx              = lx,
-        header_y        = header_y,
-        title_y         = title_y,
-        tracks_hdr_y    = tracks_hdr_y,
-        list_top        = list_top,
-        list_bottom     = list_bottom,
-        viewport_h      = viewport_h,
-        track_row_h     = track_row_h,
-        show_add_row    = show_add_row,
-        stage_count     = stage_count,
-        total_rows      = total_rows,
-        visible_rows    = visible_rows,
-        max_scroll      = max_scroll,
-        has_note        = has_note,
-        note_y          = py_hdr - 28,
-        pcount          = pcount,
-        py_hdr          = py_hdr,
-        player_row_h    = player_row_h,
-        players_hdr_h   = players_hdr_h,
+        sw               = screen_w,
+        sh               = screen_h,
+        margin_x         = margin_x,
+        total_w          = total_w,
+        top_y            = top_y,
+        total_h          = total_h,
+        frame_h          = frame_h,
+        gap              = gap,
+        left_w           = left_w,
+        right_w          = right_w,
+        left_x           = left_x,
+        right_x          = right_x,
+        lx               = lx,
+        header_y         = header_y,
+        title_y          = title_y,
+        tracks_hdr_y     = tracks_hdr_y,
+        list_top         = list_top,
+        list_bottom      = list_bottom,
+        viewport_h       = viewport_h,
+        track_row_h      = track_row_h,
+        show_add_row     = show_add_row,
+        stage_count      = stage_count,
+        total_rows       = total_rows,
+        visible_rows     = visible_rows,
+        max_scroll       = max_scroll,
+        missing_count    = missing_count,
+        has_missing_note = has_missing_note,
+        has_dir_note     = has_dir_note,
+        has_note         = (note_lines > 0),
+        note_top_y       = py_hdr - note_h - 4,
+        pcount           = pcount,
+        py_hdr           = py_hdr,
+        player_row_h     = player_row_h,
+        players_hdr_h    = players_hdr_h,
     }
 end
 
@@ -6736,10 +6805,16 @@ function UI.draw_prestart_track_action_modal(sw, sh, tr, tg, tb)
     draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
 
     draw_centered_sprite_text(mx + mw / 2, my + 20, Locale.t("track_action_title", idx), 255, 215, 70, 255, 0.78)
+    local st_missing = CupParser.is_stage_missing(st)
     local dir_tag = UI.get_stage_dir_tag(st)
-    local sub_plain = st.name .. (dir_tag and (" [" .. dir_tag .. "]") or "")
+    local sub_plain
+    if st_missing then
+        sub_plain = (st.folder or st.name or "?") .. " " .. Locale.t("cup_stage_missing")
+    else
+        sub_plain = st.name .. (dir_tag and (" [" .. dir_tag .. "]") or "")
+    end
     local fit_sub = UI.truncate_ui_text(sub_plain, mw - 56, 0.58)
-    draw_centered_sprite_text(mx + mw / 2, my + 56, fit_sub, 195, 220, 255, 255, 0.58)
+    draw_centered_sprite_text(mx + mw / 2, my + 56, fit_sub, st_missing and 255 or 195, st_missing and 120 or 220, st_missing and 120 or 255, 255, 0.58)
 
     local opts = {
         { label = Locale.t("act_change_map"),  locked = false,       lock_note = nil },
@@ -7068,19 +7143,19 @@ function UI.draw_unified_cup_selector()
         local cup = list[idx]
 
         -- Catalog badge (3 distinct colors: Vanilla Gold, Custom Game Cyan-Blue, Mod Cups Green)
-        local cat_lbl, cat_hex
+        local badge_lbl, cat_hex
         if cup.catalog == "stock" then
-            cat_lbl = Locale.t("cup_cat_stock")
-            cat_hex = "{FFD740}"
+            badge_lbl = Locale.t("cup_badge_stock")
+            cat_hex   = "{FFD740}"
         elseif cup.catalog == "mod" then
-            cat_lbl = Locale.t("cup_cat_mod")
-            cat_hex = "{66EE88}"
+            badge_lbl = Locale.t("cup_badge_mod")
+            cat_hex   = "{66EE88}"
         else
-            cat_lbl = Locale.t("cup_cat_game")
-            cat_hex = "{66CCFF}"
+            badge_lbl = Locale.t("cup_badge_game")
+            cat_hex   = "{66CCFF}"
         end
 
-        -- Cup carousel bar (< Cup Name (idx/total) [CATALOG] >)
+        -- Cup carousel bar (< Cup Name (idx/total) [BADGE] >)
         local car_y = top_y + 126
         local car_w = win_w - 72
         local car_x = win_x + 36
@@ -7090,8 +7165,8 @@ function UI.draw_unified_cup_selector()
         draw_ui_text(car_x + car_w - 22 - r_arr_w, car_y + 13, ">", 255, 255, 255, 255, 0.92)
 
         local idx_tag     = string.format(" (%d/%d)", idx, #list)
-        local cat_plain   = " [" .. cat_lbl .. "]"
-        local cat_col     = " " .. cat_hex .. "[" .. cat_lbl .. "]{FFFFFF}"
+        local cat_plain   = " [" .. badge_lbl .. "]"
+        local cat_col     = " " .. cat_hex .. "[" .. badge_lbl .. "]{FFFFFF}"
         local miss_plain  = (not cup.valid) and (" [" .. Locale.t("mod_cups_missing_badge") .. "]") or ""
         local miss_col    = (not cup.valid) and (" {FF5555}[" .. Locale.t("mod_cups_missing_badge") .. "]{FFFFFF}") or ""
         local cname_sc    = 0.80
@@ -7102,13 +7177,17 @@ function UI.draw_unified_cup_selector()
             sprite_safe(fit_cname .. "{FFF0AA}" .. idx_tag .. "{FFFFFF}" .. cat_col .. miss_col),
             255, 255, 255, 255, cname_sc)
 
-        -- Metadata strip (Catalog path / File, Difficulty, Cars, Track count + Points preview)
+        -- Metadata strip (Full file path, Difficulty, Cars, Track count + Points preview)
         local diff_opt = CupParser.DIFFICULTY_OPTIONS[(cup.cup_difficulty or 0) + 1] or CupParser.DIFFICULTY_OPTIONS[1]
         local diff_lbl = Locale.t(diff_opt.key)
-        local file_disp = (cup.source_path and cup.folder and cup.folder ~= "") and (cup.folder .. ".txt") or (cup.folder or "-")
-        local meta_line = string.format("%s%s{FFFFFF}   |   %s: %s   |   %s: %s   |   %s: %d   |   %s",
-            cat_hex, cat_lbl,
-            Locale.t("mod_cups_meta_file"), tostring(file_disp),
+        local fname = (cup.folder and cup.folder ~= "") and cup.folder or "-"
+        if fname ~= "-" and not fname:match("%.[Tt][Xx][Tt]$") then
+            fname = fname .. ".txt"
+        end
+        local dir_prefix = (cup.catalog == "mod") and "mods/mod_data/cups/" or "cups/"
+        local path_disp = (fname ~= "-") and (dir_prefix .. fname) or dir_prefix
+        local meta_line = string.format("%s%s{FFFFFF}   |   %s: %s   |   %s: %d   |   %s",
+            cat_hex, path_disp,
             Locale.t("mod_cups_meta_diff"), diff_lbl,
             Locale.t("mod_cups_meta_cars"), tonumber(cup.num_cars) or 8,
             UI.format_tracks_count(#(cup.stages or {})))
@@ -7218,14 +7297,22 @@ function UI.get_save_cup_block_reasons()
     local reasons = {}
     local cup = App.cup_data
     local stages = (cup and cup.stages) or {}
+    local missing_count, missing_names = CupParser.count_missing_stages(cup)
 
     if #stages == 0 then
         reasons[#reasons + 1] = Locale.t("save_blocked_no_stages")
     end
 
-    local _, _, suffix_kind = UI.get_effective_cup_title()
-    if not suffix_kind then
-        reasons[#reasons + 1] = Locale.t("save_blocked_no_changes")
+    if missing_count > 0 then
+        reasons[#reasons + 1] = Locale.t("save_blocked_missing_tracks", missing_count)
+        if #missing_names > 0 then
+            reasons[#reasons + 1] = Locale.t("blocked_missing_list", CupParser.format_missing_names(missing_names, 6))
+        end
+    else
+        local _, _, suffix_kind = UI.get_effective_cup_title()
+        if not suffix_kind then
+            reasons[#reasons + 1] = Locale.t("save_blocked_no_changes")
+        end
     end
 
     local pcount = math.max(1, tonumber(App.player_count) or 1)
@@ -7260,6 +7347,27 @@ function UI.get_save_cup_block_reasons()
     return reasons
 end
 
+function UI.get_start_cup_block_reasons()
+    local reasons = {}
+    local cup = App.cup_data
+    local stages = (cup and cup.stages) or {}
+
+    if #stages == 0 then
+        reasons[#reasons + 1] = Locale.t("start_blocked_no_stages")
+        return reasons
+    end
+
+    local missing_count, missing_names = CupParser.count_missing_stages(cup)
+    if missing_count > 0 then
+        reasons[#reasons + 1] = Locale.t("start_blocked_missing", missing_count)
+        if #missing_names > 0 then
+            reasons[#reasons + 1] = Locale.t("blocked_missing_list", CupParser.format_missing_names(missing_names, 6))
+        end
+    end
+
+    return reasons
+end
+
 function UI.get_save_form_lock_error(form)
     if not form then return Locale.t("save_err_empty_name") end
     local cname = trim(form.cup_name or "")
@@ -7279,7 +7387,7 @@ function UI.get_save_form_lock_error(form)
     return nil
 end
 
-function UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb)
+function UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb, title_key)
     local reasons = App.prestart_save_block_reasons or UI.get_save_cup_block_reasons()
     local mw = 740
     local mh = 180 + (#reasons * 54)
@@ -7291,7 +7399,7 @@ function UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb)
     ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 244)
     draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
 
-    draw_centered_sprite_text(mx + mw / 2, my + 24, Locale.t("save_blocked_title"), 255, 130, 95, 255, 0.84)
+    draw_centered_sprite_text(mx + mw / 2, my + 24, Locale.t(title_key or "save_blocked_title"), 255, 130, 95, 255, 0.84)
 
     local ry = my + 78
     for _, msg in ipairs(reasons) do
@@ -7486,6 +7594,9 @@ function UI.draw_prestart_settings()
     draw_ui_text(lx, lay.title_y, sprite_safe(fit_base .. suffix_colored), 255, 255, 255, 255, title_sc)
 
     local tracks_hdr_txt = UI.format_tracks_count(#stages)
+    if lay.missing_count and lay.missing_count > 0 then
+        tracks_hdr_txt = tracks_hdr_txt .. "  {FF6666}" .. Locale.t("prestart_missing_count", lay.missing_count) .. "{FFFFFF}"
+    end
     draw_ui_text(lx, lay.tracks_hdr_y, sprite_safe(tracks_hdr_txt), 150, 200, 255, 255, 0.70)
 
     -- Scrollable, selectable track list viewport
@@ -7549,13 +7660,20 @@ function UI.draw_prestart_settings()
         else
             local st = stages[row_idx]
             if st then
+                local is_missing = CupParser.is_stage_missing(st)
                 local is_moving = (App.prestart_mode == "MOVE_MAP" and App.prestart_track_cursor == row_idx)
                 local is_sel = track_sel_active and (not adding_new_active) and (App.prestart_track_cursor == row_idx)
 
                 if is_moving then
                     draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 55, 145, 215, 235, sel_thick)
                 elseif is_sel then
-                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 215, sel_thick)
+                    if is_missing then
+                        draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 195, 58, 58, 225, sel_thick)
+                    else
+                        draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 215, sel_thick)
+                    end
+                elseif is_missing then
+                    ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 58, 22, 28, 178)
                 elseif row_idx % 2 == 0 then
                     ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 24, 30, 46, 145)
                 else
@@ -7564,17 +7682,13 @@ function UI.draw_prestart_settings()
 
                 local text_y = ry + math.floor((row_h - name_th) / 2)
                 local num_str = string.format("%2d.", row_idx)
-                draw_ui_text(row_x + 10, text_y, num_str, (is_sel or is_moving) and 255 or 185, (is_sel or is_moving) and 255 or 205, (is_sel or is_moving) and 255 or 235, 255, name_sc)
+                local nr = (is_sel or is_moving) and 255 or (is_missing and 255 or 185)
+                local ng = (is_sel or is_moving) and 255 or (is_missing and 140 or 205)
+                local nb = (is_sel or is_moving) and 255 or (is_missing and 140 or 235)
+                draw_ui_text(row_x + 10, text_y, num_str, nr, ng, nb, 255, name_sc)
 
                 local thumb_x = row_x + num_col_w
                 local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
-                UI.draw_track_gfx_thumb(st, thumb_x, thumb_y, thumb_w, thumb_h, 255)
-
-                local eff_laps = ((App.opt_laps_override or 0) > 0) and App.opt_laps_override or st.laps
-                local dir_tag  = UI.get_stage_dir_tag(st)
-                local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
-                local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
-                local laps_txt    = " (" .. Locale.t("laps_short", eff_laps) .. ")"
                 local move_badge_w = 0
                 if is_moving then
                     local mb = sprite_safe("^ " .. Locale.t("move_map_badge") .. " v")
@@ -7583,11 +7697,37 @@ function UI.draw_prestart_settings()
                 end
 
                 local text_x = thumb_x + thumb_w + 14
-                local suffix_w = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
-                local max_name_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - suffix_w)
-                local fit_tname = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
-                local line_str = fit_tname .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"
-                draw_ui_text(text_x, text_y, sprite_safe(line_str), 245, 245, 245, 255, name_sc)
+                if is_missing then
+                    ml.draw_rect(thumb_x - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, 195, 65, 65, 210)
+                    ml.draw_rect(thumb_x, thumb_y, thumb_w, thumb_h, 34, 14, 18, 255)
+                    draw_centered_sprite_text(thumb_x + thumb_w / 2, thumb_y + math.floor((thumb_h - 18) / 2), "?", 255, 110, 110, 255, 0.72)
+
+                    local raw_name = st.folder or st.name or "?"
+                    local miss_tag = Locale.t("cup_stage_missing")
+                    local miss_sc  = math.min(0.84, name_sc + 0.06)
+                    local miss_w   = (measure_ui_text(sprite_safe("  " .. miss_tag), miss_sc) or 100)
+                    local max_raw_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - miss_w)
+                    local fit_raw  = UI.truncate_ui_text(raw_name, max_raw_w, name_sc)
+                    local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
+                    draw_ui_text(text_x, text_y, fit_raw, is_sel and 255 or 235, is_sel and 245 or 195, is_sel and 245 or 195, 255, name_sc)
+                    local _, m_th = measure_ui_text("Ag", miss_sc)
+                    m_th = (m_th and m_th > 0) and m_th or 20
+                    local mr, mg, mb_c = is_sel and 255 or 255, is_sel and 230 or 78, is_sel and 160 or 78
+                    draw_ui_text(text_x + raw_w + 12, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), mr, mg, mb_c, 255, miss_sc)
+                else
+                    UI.draw_track_gfx_thumb(st, thumb_x, thumb_y, thumb_w, thumb_h, 255)
+
+                    local eff_laps = ((App.opt_laps_override or 0) > 0) and App.opt_laps_override or st.laps
+                    local dir_tag  = UI.get_stage_dir_tag(st)
+                    local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
+                    local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
+                    local laps_txt    = " (" .. Locale.t("laps_short", eff_laps) .. ")"
+                    local suffix_w = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
+                    local max_name_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - suffix_w)
+                    local fit_tname = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
+                    local line_str = fit_tname .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"
+                    draw_ui_text(text_x, text_y, sprite_safe(line_str), 245, 245, 245, 255, name_sc)
+                end
             end
         end
     end
@@ -7603,8 +7743,16 @@ function UI.draw_prestart_settings()
     end
 
     if lay.has_note then
-        local fit_note = UI.truncate_ui_text(Locale.t("note_normal_dir"), left_w - 56, 0.50)
-        draw_ui_text(lx, lay.note_y, fit_note, 255, 195, 80, 255, 0.50)
+        local ny = lay.note_top_y
+        if lay.has_missing_note then
+            local fit_miss = UI.truncate_ui_text(Locale.t("prestart_missing_note"), left_w - 56, 0.50)
+            draw_ui_text(lx, ny, fit_miss, 255, 105, 105, 255, 0.50)
+            ny = ny + 22
+        end
+        if lay.has_dir_note then
+            local fit_note = UI.truncate_ui_text(Locale.t("note_normal_dir"), left_w - 56, 0.50)
+            draw_ui_text(lx, ny, fit_note, 255, 195, 80, 255, 0.50)
+        end
     end
 
     -- Bottom-aligned Players summary (1-4 players ready)
@@ -7714,11 +7862,15 @@ function UI.draw_prestart_settings()
         row_y = row_y + row_step
     end
 
-    -- Active points preview strip (dynamically fitted to panel width)
+    -- Active points preview strip (aligned above the Row 8 action buttons, dynamically fitted to panel width)
     local pts_scale = 0.60
+    local _, pts_th = measure_ui_text("Ag", pts_scale)
+    pts_th = (pts_th and pts_th > 0) and pts_th or math.floor(24 * pts_scale)
+    local act_bleed = math.ceil(16 * (bcfg.act_thickness or 0.62))
+    local pts_y = math.max(row_y + 4, act_btn_y - act_bleed - pts_th - 12)
     local pts_max_w = math.max(120, (right_x + right_w - 38) - (rx + 6))
     local pts_preview = format_points_preview(scheme and scheme.points or nil, "Points: ", pts_max_w, pts_scale)
-    draw_ui_text(rx + 6, row_y + 4, pts_preview, 170, 215, 255, 255, pts_scale)
+    draw_ui_text(rx + 6, pts_y, pts_preview, 170, 215, 255, 255, pts_scale)
 
     -- ROW 8: 3 SIDE-BY-SIDE ACTION BUTTONS (Edit CUP Tracks | Save the Cup | Reset to Cup defaults)
     local act_row_selected = right_focused and (App.prestart_cursor == 8)
@@ -7742,10 +7894,11 @@ function UI.draw_prestart_settings()
 
     -- ROW 9: START CHAMPIONSHIP BUTTON
     local start_selected = right_focused and (App.prestart_cursor == PRESTART_ITEM_COUNT)
+    local start_blocked  = (#UI.get_start_cup_block_reasons() > 0)
     local start_btn_w = bar_w
     local start_btn_x = bar_x
     UI.draw_action_button(start_btn_x, start_btn_y, start_btn_w, start_btn_h, Locale.t("opt_start"), nil,
-        start_selected, false, tr, tg, tb, bcfg.start_text_scale, bcfg.start_thickness)
+        start_selected, start_blocked, tr, tg, tb, bcfg.start_text_scale, bcfg.start_thickness)
 
     -- ====================================================================================================
     -- ACTIVE MODAL OVERLAYS (drawn in front of Pre-Start menu)
@@ -7759,7 +7912,9 @@ function UI.draw_prestart_settings()
     elseif App.prestart_mode == "CONFIRM_RESET" then
         UI.draw_prestart_confirm_reset_modal(sw, sh, tr, tg, tb)
     elseif App.prestart_mode == "SAVE_BLOCKED" then
-        UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb)
+        UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb, "save_blocked_title")
+    elseif App.prestart_mode == "START_BLOCKED" then
+        UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb, "start_blocked_title")
     elseif App.prestart_mode == "SAVE_CUP_FORM" then
         UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     elseif App.prestart_mode == "SAVE_CONFIRM_OVERWRITE" then
@@ -7783,7 +7938,7 @@ function UI.draw_prestart_settings()
         hint_key = "prestart_hint_move_map"
     elseif App.prestart_mode == "CONFIRM_RESET" then
         hint_key = "prestart_hint_confirm_reset"
-    elseif App.prestart_mode == "SAVE_BLOCKED" then
+    elseif App.prestart_mode == "SAVE_BLOCKED" or App.prestart_mode == "START_BLOCKED" then
         hint_key = "save_blocked_hint"
     elseif App.prestart_mode == "SAVE_CUP_FORM" then
         hint_key = "prestart_hint_save_form"
@@ -8060,12 +8215,45 @@ function UI.truncate_colored_text(text, max_w, scale)
     local plain = safe:gsub("{%x%x%x%x%x%x}", "")
     local tw = measure_ui_text(plain, scale) or 0
     if tw <= max_w then return safe end
-    local lead_tag = safe:match("^({%x%x%x%x%x%x})") or ""
+
     local trunc_plain = UI.truncate_ui_text(plain, max_w, scale)
-    if lead_tag ~= "" then
-        return lead_tag .. trunc_plain .. "{FFFFFF}"
+    local ell = ".."
+    local keep_chars = #trunc_plain
+    local has_ell = (keep_chars >= 2 and trunc_plain:sub(-2) == ell)
+    if has_ell then
+        keep_chars = keep_chars - 2
     end
-    return trunc_plain
+
+    local out = {}
+    local vis = 0
+    local i = 1
+    local n = #safe
+    local had_tag = false
+    while i <= n and vis < keep_chars do
+        if safe:sub(i, i) == "{" then
+            local tag = safe:sub(i, i + 7):match("^{%x%x%x%x%x%x}$")
+            if tag then
+                out[#out + 1] = tag
+                had_tag = true
+                i = i + 8
+            else
+                out[#out + 1] = "{"
+                vis = vis + 1
+                i = i + 1
+            end
+        else
+            out[#out + 1] = safe:sub(i, i)
+            vis = vis + 1
+            i = i + 1
+        end
+    end
+    if has_ell then
+        out[#out + 1] = ell
+    end
+    if had_tag then
+        out[#out + 1] = "{FFFFFF}"
+    end
+    return table.concat(out)
 end
 
 function UI.get_stage_dir_tag(stage)
@@ -9264,6 +9452,7 @@ function MenuFlow.commit_save_cup_form()
     cup.pickups         = (App.opt_pickups == true)
     cup.original_stages = CupParser.clone_stages(cup.stages)
     CupParser.recompute_special_dir(cup)
+    CupParser.recompute_missing_state(cup)
 
     App.cup_source        = "mod"
     App.cup_last_key      = cup.cup_key
@@ -9287,8 +9476,8 @@ end
 function MenuFlow.handle_save_cup_key(key, action)
     local mode = App.prestart_mode
 
-    -- A. Blocked reasons info popup
-    if mode == "SAVE_BLOCKED" then
+    -- A. Blocked reasons info popup (SAVE_BLOCKED | START_BLOCKED)
+    if mode == "SAVE_BLOCKED" or mode == "START_BLOCKED" then
         if is_accept_input(key, action) or is_back_input(key, action) then
             App.prestart_save_block_reasons = nil
             App.prestart_mode = "RIGHT_MENU"
@@ -9491,9 +9680,9 @@ local function handle_prestart_key(key, action)
     local mode = App.prestart_mode or "RIGHT_MENU"
 
     -- ----------------------------------------------------------------------------------------------------
-    -- 0. CUP SAVING MODALS (SAVE_BLOCKED | SAVE_CUP_FORM | SAVE_CONFIRM_OVERWRITE)
+    -- 0. CUP SAVING & START-BLOCKED MODALS (SAVE_BLOCKED | START_BLOCKED | SAVE_CUP_FORM | SAVE_CONFIRM_OVERWRITE)
     -- ----------------------------------------------------------------------------------------------------
-    if mode == "SAVE_BLOCKED" or mode == "SAVE_CUP_FORM" or mode == "SAVE_CONFIRM_OVERWRITE" then
+    if mode == "SAVE_BLOCKED" or mode == "START_BLOCKED" or mode == "SAVE_CUP_FORM" or mode == "SAVE_CONFIRM_OVERWRITE" then
         MenuFlow.handle_save_cup_key(key, action)
         return
     end
@@ -9518,6 +9707,7 @@ local function handle_prestart_key(key, action)
                 if cup and cup.original_stages then
                     cup.stages = CupParser.clone_stages(cup.original_stages)
                     CupParser.recompute_special_dir(cup)
+                    CupParser.recompute_missing_state(cup)
                 end
                 App.opt_cpu_count        = UI.get_cup_default_cpus(cup)
                 App.opt_laps_override    = 0
@@ -9689,6 +9879,7 @@ local function handle_prestart_key(key, action)
                             laps     = def_laps,
                             mirrored = (ed.mirrored == true),
                             reversed = allow_rev,
+                            missing  = false,
                         }
                         App.prestart_track_cursor = #stages
                     end
@@ -9700,10 +9891,12 @@ local function handle_prestart_key(key, action)
                         st.folder   = entry.folder
                         st.mirrored = (ed.mirrored == true)
                         st.reversed = allow_rev
+                        st.missing  = false
                         App.prestart_track_cursor = ed.stage_idx
                     end
                 end
                 CupParser.recompute_special_dir(cup)
+                CupParser.recompute_missing_state(cup)
             end
             App.prestart_editor = nil
             App.prestart_mode   = "LEFT_TRACKS"
@@ -9800,6 +9993,7 @@ local function handle_prestart_key(key, action)
                 end
                 table.remove(stages, idx)
                 CupParser.recompute_special_dir(cup)
+                CupParser.recompute_missing_state(cup)
                 App.prestart_track_cursor = clamp(idx, 1, #stages)
                 App.prestart_mode         = "LEFT_TRACKS"
                 UI.ensure_prestart_track_visible(App.prestart_track_cursor)
@@ -9996,7 +10190,10 @@ local function handle_prestart_key(key, action)
                 ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
             end
         elseif App.prestart_cursor == PRESTART_ITEM_COUNT then
-            if not cup or #stages == 0 then
+            local start_reasons = UI.get_start_cup_block_reasons()
+            if not cup or #start_reasons > 0 then
+                App.prestart_save_block_reasons = (#start_reasons > 0) and start_reasons or { Locale.t("start_blocked_no_stages") }
+                App.prestart_mode = "START_BLOCKED"
                 ml.play_2d_sound(SFX.CANCEL, 100, 44100)
                 return
             end

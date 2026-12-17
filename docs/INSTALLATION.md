@@ -110,7 +110,7 @@ The CPUs took over the podium!
 
 ## Runtime Data Files
 
-At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship_data/` (created automatically when saving):
+At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship_data/` (created automatically when saving). If the mod data directory (`DATA_DIR`) is ever renamed or moved, the displayed Cup Selector directory path (`mods/splitscreen_championship_data/cups/`), save dialog descriptions, and `scripts/deploy.ps1` paths must be updated to match:
 
 | File | Purpose |
 | :--- | :--- |

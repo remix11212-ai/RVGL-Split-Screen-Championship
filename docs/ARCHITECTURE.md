@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~10,406 lines, `162 / 200` top-level locals).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~10,556 lines, `160 / 200` top-level locals).
 
 ---
 
@@ -35,7 +35,7 @@ flowchart TD
     RESUME -->|New Cup| CUP
     RESUME -->|Esc| IDLE
 
-    CUP -->|Confirm Valid Cup| DIFF["SELECT_DIFFICULTY (GUI 3)"]
+    CUP -->|Confirm Cup| DIFF["SELECT_DIFFICULTY (GUI 3)"]
     CUP -->|Esc| IDLE
     DIFF -->|Confirm| NAMES["SELECT_NAMES (GUI 4)"]
     DIFF -->|Esc| CUP
@@ -74,7 +74,8 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `MAX_CUP_STAGES = 50` — safety cap on tracks per cup in Pre-Start Track Management.
   - `PODIUM_CONFIG` — centralized static tuning block for the 13-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
 - **Paths & Save Format:**
-  - `DATA_DIR = "splitscreen_championship_data"`
+  - `DATA_DIR = "splitscreen_championship_data"` — base mod data folder under `<RVGL>/mods/`.
+    > **Note on Mod Directory Renames:** `CupParser.MOD_CUPS_REL` (`"mods/" .. DATA_DIR .. "/cups"`) derives from `DATA_DIR` (while the Cup Selector details row displays the shortened `mods/mod_data/cups/<file>.txt` prefix for compactness). If the mod data directory is ever changed or relocated, update `DATA_DIR` along with any hardcoded path references in `STRINGS` (`save_desc_*`, `save_success_msg`, `mod_cups_subtitle`), `scripts/deploy.ps1`, and the documentation.
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
   - `PODIUM_MESSAGES_REL = "mods/splitscreen_championship_data/podium_messages.txt"`
   - `SAVE_VERSION = 2`, `PRESTART_SETTINGS_VERSION = 1`
@@ -127,7 +128,7 @@ Responsible for inspecting both RVGL's loaded championship API and the raw `cups
      - `STAGE <idx> <track_folder> ...` (cross-checked against `folder_to_lid` so custom cups referencing uninstalled track folders are caught even if RVGL drops invalid stages)
   3. Returns a structured cup descriptor with `base_name`, `original_stages` (deep-copied baseline for `(MOD)` tracking & Reset), mutable working `stages`, and `valid = (#stages > 0) and (#missing_tracks == 0)`.
 - **Track Management, Reversed-Track & Cup Export Helpers:**
-  - `CupParser.clone_stages(stages)`, `CupParser.stages_equal(a, b)`, `CupParser.recompute_special_dir(cup)`.
+  - `CupParser.clone_stages(stages)` (preserves `missing`), `CupParser.is_stage_missing(st)`, `CupParser.count_missing_stages(cup)`, `CupParser.recompute_missing_state(cup)`, `CupParser.format_missing_names(names, max_show)`, `CupParser.stages_equal(a, b)`, `CupParser.recompute_special_dir(cup)`.
   - `CupParser.can_level_reverse(entry)`: Lazily cached check verifying `levels/<folder>/reversed/` contains `.pan`, `.fan`, `.taz` (plus reversed `.inf`/`ENDPOSREV` for Sprint tracks) and `ml.get_level_length(lid, true) > 0`.
   - `CupParser.get_selectable_tracks()`: Cached by `ml.get_total_levels_count()`; returns all installed `Normal` (`type == 0`) and `Sprint` (`type == 4`) race tracks (stock + custom, including locked) in native RVGL level order.
   - **Unified Cup Catalog & Exporter (`cups/` + `mods/splitscreen_championship_data/cups/`):** `CupParser.parse()` (reads raw `STAGE` lines from `cups/<folder>.txt` so missing stages stay in-order with `missing = true`), `CupParser.parse_from_txt()`, `CupParser.build_unified_cup_list()` (Vanilla `stock` → Game `game` A–Z → Mod `mod` A–Z), `CupParser.filter_unified_cups()` (source + multi-word filter), `CupParser.find_duplicate()`, `CupParser.build_export_classes()`, `CupParser.build_export_points()`, and `CupParser.export_cup_to_mod_dir()`.
@@ -286,8 +287,8 @@ Handles all native RVGL menu integration, unified Split-Screen Cup Selection, fr
 
 | Function | Active State(s) | Purpose |
 | :--- | :--- | :--- |
-| `UI.draw_unified_cup_selector()` | `SELECT_CUP` | Unified Split-Screen Cup Selector (replaces `GUI 17` only for Split-Screen Championship): `All` / `Game Cups` / `Mod Cups` source tabs (`TAB`/`Y`), live multi-word keyboard search box (greyed + `wavs/boxslide.wav` on 0 matches; first `Esc` clears filter), carousel with 3 color-coded catalog badges (Gold `[STOCK]`, Cyan-Blue `[cups/]`, Green `[mod cups/]`), metadata + points preview, and `Up`/`Down` scrollable track preview showing missing stages in-order with raw cup-file names + red `(MISSING)`. |
-| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout with sub-mode state machine (`RIGHT_MENU`, `LEFT_TRACKS`, `TRACK_ACTION_MENU`, `EDIT_MAP`, `EDIT_LAPS`, `MOVE_MAP`, `CONFIRM_RESET`, `SAVE_BLOCKED`, `SAVE_CUP_FORM`, `SAVE_CONFIRM_OVERWRITE`): Cup Summary + `(CR)`/`(MOD)` suffix + clipped scrollable selectable track list (`UI.PRESTART_TRACK_CFG`) with M/R-oriented `gfx` thumbnails (`UI.TRACK_THUMB_USE_UV_FLIP` with corner badge fallback, shared with Podium Stage 12) + colored lap counts + bottom-aligned 1–4 player summary (left); 7 rules + points preview + 3-button action bar (`Edit Cup Tracks`, `Save the Cup`, `Reset to Cup defaults`) + Start button (`UI.PRESTART_BTN_CFG`, border-only unselected / filled selected) (right); Pre-Save form with raw-SDL keyboard typing & field hint box; and context-aware footer bar. |
+| `UI.draw_unified_cup_selector()` | `SELECT_CUP` | Unified Split-Screen Cup Selector (replaces `GUI 17` only for Split-Screen Championship): `All` / `Game Cups` / `Mod Cups` source tabs (`TAB`/`Y`), live multi-word keyboard search box (greyed + `wavs/boxslide.wav` on 0 matches; first `Esc` clears filter), carousel with 3 color-coded title badges (Gold `[STOCK]`, Cyan-Blue `[Custom]`, Green `[Mod]`), metadata strip merging file path (`cups/<file>.txt` or shortened `mods/mod_data/cups/<file>.txt`) with Difficulty/Cars/Tracks + points preview, and `Up`/`Down` scrollable track preview showing missing stages in-order with raw cup-file names + red `(MISSING)`. |
+| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout with sub-mode state machine (`RIGHT_MENU`, `LEFT_TRACKS`, `TRACK_ACTION_MENU`, `EDIT_MAP`, `EDIT_LAPS`, `MOVE_MAP`, `CONFIRM_RESET`, `SAVE_BLOCKED`, `START_BLOCKED`, `SAVE_CUP_FORM`, `SAVE_CONFIRM_OVERWRITE`): Cup Summary + `(CR)`/`(MOD)` suffix + clipped scrollable selectable track list (`UI.PRESTART_TRACK_CFG`) with M/R-oriented `gfx` thumbnails (`UI.TRACK_THUMB_USE_UV_FLIP` with corner badge fallback, shared with Podium Stage 12), red `?`/`(MISSING)` rows + missing counter/warning note for unresolved stages, colored lap counts, and bottom-aligned 1–4 player summary (left); 7 rules + points preview + 3-button action bar (`Edit Cup Tracks` auto-focused on missing tracks, `Save the Cup`, `Reset to Cup defaults`) + Start button (`UI.PRESTART_BTN_CFG`, border-only unselected / filled selected; both `Save the Cup` and `START CHAMPIONSHIP` greyed out and opening blocking-reason modals while missing tracks remain) (right); Pre-Save form with raw-SDL keyboard typing & field hint box; and context-aware footer bar. |
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
