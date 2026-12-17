@@ -195,6 +195,8 @@ local PAD = {
     Y          = 1003, -- SDL_CONTROLLER_BUTTON_Y
     BACK       = 1004, -- SDL_CONTROLLER_BUTTON_BACK (View / Select)
     START      = 1006, -- SDL_CONTROLLER_BUTTON_START (Menu)
+    LB         = 1009, -- SDL_CONTROLLER_BUTTON_LEFTSHOULDER
+    RB         = 1010, -- SDL_CONTROLLER_BUTTON_RIGHTSHOULDER
     DPAD_UP    = 1011, -- SDL_CONTROLLER_BUTTON_DPAD_UP
     DPAD_DOWN  = 1012, -- SDL_CONTROLLER_BUTTON_DPAD_DOWN
     DPAD_LEFT  = 1013, -- SDL_CONTROLLER_BUTTON_DPAD_LEFT
@@ -754,6 +756,8 @@ local STRINGS = {
         -- Update hint text to reflect Esc / B returning to Difficulty/Setup (dynamic keyboard vs gamepad)
         prestart_hint                  = "UP/DOWN: Select | LEFT/RIGHT: Change | ENTER: Next | ESC: Back to Setup",
         prestart_hint_pad              = "D-PAD U/D: Select | L/R: Change | A: Next | B/START: Back",
+        prestart_hint_fast             = "UP/DOWN: Select | L/R: Change (SHIFT +/-5) | ENTER: Next | ESC: Back",
+        prestart_hint_fast_pad         = "D-PAD U/D: Select | L/R: Change (RT +/-5) | A: Next | B/START: Back",
         prestart_hint_actions          = "LEFT/RIGHT: Choose Button | ENTER: Open | UP/DOWN: Rules/Start | ESC: Back",
         prestart_hint_actions_pad      = "D-PAD L/R: Button | A: Open | U/D: Rules/Start | B/START: Back",
         prestart_hint_start_scroll     = "LEFT/RIGHT: Scroll Tracks | ENTER: Start Championship | UP: Buttons | ESC: Back",
@@ -1006,6 +1010,8 @@ local STRINGS = {
         note_normal_dir    = "Uwaga: Tory lustrzane/odwrocone jada w normalnym kierunku.",
         prestart_hint                  = "GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER: Dalej | ESC: Powrot",
         prestart_hint_pad              = "D-PAD G/D: Wybor | L/P: Zmien | A: Dalej | B/START: Powrot",
+        prestart_hint_fast             = "GORA/DOL: Wybor | L/P: Zmien (SHIFT +/-5) | ENTER: Dalej | ESC: Powrot",
+        prestart_hint_fast_pad         = "D-PAD G/D: Wybor | L/P: Zmien (RT +/-5) | A: Dalej | B/START: Powrot",
         prestart_hint_actions          = "LEWO/PRAWO: Przycisk | ENTER: Wybierz | GORA/DOL: Zasady/Start | ESC: Powrot",
         prestart_hint_actions_pad      = "D-PAD L/P: Przycisk | A: Wybierz | G/D: Zasady/Start | B/START: Powrot",
         prestart_hint_start_scroll     = "LEWO/PRAWO: Przewin tory | ENTER: Start | GORA: Przyciski | ESC: Powrot",
@@ -7721,12 +7727,16 @@ function UI.draw_prestart_settings()
                     local dir_tag  = UI.get_stage_dir_tag(st)
                     local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
                     local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
-                    local laps_txt    = " (" .. Locale.t("laps_short", eff_laps) .. ")"
-                    local suffix_w = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
-                    local max_name_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - suffix_w)
-                    local fit_tname = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
-                    local line_str = fit_tname .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"
+                    local laps_txt    = sprite_safe("(" .. Locale.t("laps_short", eff_laps) .. ")")
+                    local laps_w      = measure_ui_text(laps_txt, name_sc) or 48
+                    local right_edge  = row_x + row_w - 14 - move_badge_w
+                    local laps_x      = right_edge - laps_w
+                    local dir_w       = measure_ui_text(sprite_safe(dir_plain), name_sc) or 0
+                    local max_name_w  = math.max(60, (laps_x - 14) - text_x - dir_w)
+                    local fit_tname   = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
+                    local line_str    = fit_tname .. dir_colored
                     draw_ui_text(text_x, text_y, sprite_safe(line_str), 245, 245, 245, 255, name_sc)
+                    draw_ui_text(laps_x, text_y, laps_txt, 150, 200, 255, 255, name_sc)
                 end
             end
         end
@@ -7948,6 +7958,8 @@ function UI.draw_prestart_settings()
         hint_key = "prestart_hint_actions"
     elseif App.prestart_cursor == PRESTART_ITEM_COUNT and lay.max_scroll > 0 then
         hint_key = "prestart_hint_start_scroll"
+    elseif App.prestart_cursor == 1 or App.prestart_cursor == 2 then
+        hint_key = "prestart_hint_fast"
     end
 
     local foot_y = top_y + total_h - (bcfg.footer_bottom_y or 44)
@@ -9357,6 +9369,21 @@ MenuFlow.SHIFT_CHAR_MAP = {
     [","] = "<", ["."] = ">", ["/"] = "?",
 }
 
+function MenuFlow.is_fast_step_held()
+    if ml.is_key_down and (ml.is_key_down(KEY.LSHIFT) or ml.is_key_down(KEY.RSHIFT)) then
+        return true
+    end
+    if last_input_mode == "gamepad" then
+        if ml.is_action_key_down and ml.is_action_key_down("ACCELERATE", 0) then
+            return true
+        end
+        if ml.is_key_down and (ml.is_key_down(PAD.RB) or ml.is_key_down(PAD.LB)) then
+            return true
+        end
+    end
+    return false
+end
+
 function MenuFlow.sdl_key_to_char(key, is_filename)
     if type(key) ~= "number" or key < 32 or key > 126 then
         return nil
@@ -10109,12 +10136,14 @@ local function handle_prestart_key(key, action)
     if dir ~= 0 then
         local c = App.prestart_cursor
         if c == 1 then
+            local step = MenuFlow.is_fast_step_held() and 5 or 1
             local pcount = math.max(1, tonumber(App.player_count) or 1)
             local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
-            App.opt_cpu_count = clamp(App.opt_cpu_count + dir, 0, max_cpu)
+            App.opt_cpu_count = clamp(App.opt_cpu_count + dir * step, 0, max_cpu)
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 2 then
-            App.opt_laps_override = clamp(App.opt_laps_override + dir, 0, MAX_LAPS_OVERRIDE)
+            local step = MenuFlow.is_fast_step_held() and 5 or 1
+            App.opt_laps_override = clamp(App.opt_laps_override + dir * step, 0, MAX_LAPS_OVERRIDE)
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 3 then
             local total = math.max(1, #App.point_schemes)
