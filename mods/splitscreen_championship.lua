@@ -620,7 +620,7 @@ local STRINGS = {
         btn_edit_tracks_l2 = "Tracks",
         btn_save_cup_l1    = "Save Cup settings",
         btn_save_cup_l2    = "to the file",
-        btn_reset_cup_l1   = "Reset rules",
+        btn_reset_cup_l1   = "Reset rules/tracks",
         btn_reset_cup_l2   = "to Cup defaults",
         save_cup_soon      = "Save the Cup will be available in a future update.",
         -- Cup Saving & Dual-Location Cup Selection
@@ -715,9 +715,12 @@ local STRINGS = {
         act_change_map     = "Change map",
         act_change_laps    = "Change laps",
         act_move_map       = "Move map",
+        act_duplicate_map  = "Duplicate map",
         act_remove_map     = "Remove map",
         act_locked_laps    = "(Locked: Forced Laps)",
         act_locked_last    = "(Locked: Last Track)",
+        act_locked_max     = "(Locked: Max %d tracks)",
+        act_locked_missing = "(Locked: Missing Track)",
         edit_map_title     = "CHANGE MAP",
         add_map_title      = "ADD NEW TRACK",
         edit_map_mirror    = "Mirrored",
@@ -975,9 +978,12 @@ local STRINGS = {
         act_change_map     = "Zmien tor",
         act_change_laps    = "Zmien okrazenia",
         act_move_map       = "Przesun tor",
+        act_duplicate_map  = "Duplikuj tor",
         act_remove_map     = "Usun tor",
         act_locked_laps    = "(Zablok.: wymuszone okr.)",
         act_locked_last    = "(Zablok.: ostatni tor)",
+        act_locked_max     = "(Zablok.: limit %d torow)",
+        act_locked_missing = "(Zablok.: brak toru)",
         edit_map_title     = "ZMIEN TOR",
         add_map_title      = "DODAJ NOWY TOR",
         edit_map_mirror    = "Lustrzany",
@@ -2517,7 +2523,7 @@ local App = {
     prestart_action_col         = 1,            -- 1 = Edit Cup Tracks, 2 = Save the Cup, 3 = Reset to Cup defaults
     prestart_track_cursor       = 1,            -- 1..(#stages + 1) when in Left Track Management mode
     prestart_track_scroll       = 0,            -- 0-based top visible stage index in Left Panel viewport
-    prestart_action_idx         = 1,            -- 1..4 inside TRACK_ACTION_MENU
+    prestart_action_idx         = 1,            -- 1..5 inside TRACK_ACTION_MENU
     prestart_reset_choice       = 2,            -- 1 = Yes, 2 = No (default No for safety)
     prestart_editor             = nil,          -- transient state for EDIT_MAP / EDIT_LAPS / MOVE_MAP
     prestart_save_form          = nil,          -- transient state for SAVE_CUP_FORM
@@ -7509,8 +7515,17 @@ function UI.draw_prestart_track_action_modal(sw, sh, tr, tg, tb)
 
     local laps_locked = ((App.opt_laps_override or 0) > 0)
     local only_one    = (#stages <= 1)
+    local st_missing  = CupParser.is_stage_missing(st)
+    local at_cap      = (#stages >= MAX_CUP_STAGES)
+    local dup_locked  = st_missing or at_cap
+    local dup_note    = nil
+    if st_missing then
+        dup_note = Locale.t("act_locked_missing")
+    elseif at_cap then
+        dup_note = Locale.t("act_locked_max", MAX_CUP_STAGES)
+    end
 
-    local mw, mh = 540, 326
+    local mw, mh = 540, 378
     local mx = math.floor((sw - mw) / 2)
     local my = math.floor((sh - mh) / 2)
 
@@ -7519,7 +7534,6 @@ function UI.draw_prestart_track_action_modal(sw, sh, tr, tg, tb)
     draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
 
     draw_centered_sprite_text(mx + mw / 2, my + 20, Locale.t("track_action_title", idx), 255, 215, 70, 255, 0.78)
-    local st_missing = CupParser.is_stage_missing(st)
     local dir_tag = UI.get_stage_dir_tag(st)
     local sub_plain
     if st_missing then
@@ -7531,10 +7545,11 @@ function UI.draw_prestart_track_action_modal(sw, sh, tr, tg, tb)
     draw_centered_sprite_text(mx + mw / 2, my + 56, fit_sub, st_missing and 255 or 195, st_missing and 120 or 220, st_missing and 120 or 255, 255, 0.58)
 
     local opts = {
-        { label = Locale.t("act_change_map"),  locked = false,       lock_note = nil },
-        { label = Locale.t("act_change_laps"), locked = laps_locked, lock_note = Locale.t("act_locked_laps") },
-        { label = Locale.t("act_move_map"),    locked = only_one,    lock_note = Locale.t("act_locked_last") },
-        { label = Locale.t("act_remove_map"),  locked = only_one,    lock_note = Locale.t("act_locked_last") },
+        { label = Locale.t("act_change_map"),    locked = false,       lock_note = nil },
+        { label = Locale.t("act_change_laps"),   locked = laps_locked, lock_note = Locale.t("act_locked_laps") },
+        { label = Locale.t("act_move_map"),      locked = only_one,    lock_note = Locale.t("act_locked_last") },
+        { label = Locale.t("act_duplicate_map"), locked = dup_locked,  lock_note = dup_note },
+        { label = Locale.t("act_remove_map"),    locked = only_one,    lock_note = Locale.t("act_locked_last") },
     }
 
     local row_y = my + 98
@@ -10688,7 +10703,7 @@ local function handle_prestart_key(key, action)
     end
 
     -- ----------------------------------------------------------------------------------------------------
-    -- 5. TRACK ACTION SUBMENU (Change map | Change laps | Move map | Remove map)
+    -- 5. TRACK ACTION SUBMENU (Change map | Change laps | Move map | Duplicate map | Remove map)
     -- ----------------------------------------------------------------------------------------------------
     if mode == "TRACK_ACTION_MENU" then
         if is_back_input(key, action) then
@@ -10697,12 +10712,12 @@ local function handle_prestart_key(key, action)
             return
         end
         if is_up_input(key, action) then
-            App.prestart_action_idx = ((App.prestart_action_idx - 2) % 4) + 1
+            App.prestart_action_idx = ((App.prestart_action_idx - 2) % 5) + 1
             ml.play_2d_sound(SFX.NAV, 100)
             return
         end
         if is_down_input(key, action) then
-            App.prestart_action_idx = (App.prestart_action_idx % 4) + 1
+            App.prestart_action_idx = (App.prestart_action_idx % 5) + 1
             ml.play_2d_sound(SFX.NAV, 100)
             return
         end
@@ -10767,6 +10782,29 @@ local function handle_prestart_key(key, action)
                 App.prestart_mode = "MOVE_MAP"
                 ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
             elseif opt == 4 then
+                -- Duplicate map (locked on missing tracks or when MAX_CUP_STAGES is reached)
+                if CupParser.is_stage_missing(st) or #stages >= MAX_CUP_STAGES then
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                    return
+                end
+                local dup_stage = {
+                    level_id = st.level_id,
+                    name     = st.name,
+                    folder   = st.folder,
+                    laps     = st.laps,
+                    mirrored = (st.mirrored == true),
+                    reversed = (st.reversed == true),
+                    missing  = false,
+                }
+                local new_idx = idx + 1
+                table.insert(stages, new_idx, dup_stage)
+                CupParser.recompute_special_dir(cup)
+                CupParser.recompute_missing_state(cup)
+                App.prestart_track_cursor = new_idx
+                App.prestart_mode         = "LEFT_TRACKS"
+                UI.ensure_prestart_track_visible(App.prestart_track_cursor)
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            elseif opt == 5 then
                 -- Remove map (locked when last remaining track)
                 if #stages <= 1 then
                     ml.play_2d_sound(SFX.CANCEL, 100, 44100)
