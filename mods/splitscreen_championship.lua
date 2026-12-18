@@ -176,6 +176,7 @@ local KEY = {
     TAB       = 9,
     RETURN    = 13,
     ESCAPE    = 27,
+    SPACE     = 32,
     DELETE    = 127,
     F8        = 1073741889,
     KP_ENTER  = 1073741912,
@@ -709,8 +710,8 @@ local STRINGS = {
         prestart_hint_save_form_pad = "D-PAD U/D: Field | L/R: Change | A: Next / Save | B: Cancel",
         prestart_hint_save_over     = "LEFT/RIGHT: Choose | ENTER: Confirm | ESC: Back to Save Window",
         prestart_hint_save_over_pad = "D-PAD L/R: Choose | A: Confirm | B: Back to Save Window",
-        add_new_track      = "+ Add new track",
-        add_new_track_max  = "Max %d tracks reached",
+        add_new_track      = "+ Add new track / Randomize all tracks",
+        add_new_track_max  = "Max %d tracks / Randomize all tracks",
         track_action_title = "TRACK #%d OPTIONS",
         act_change_map     = "Change map",
         act_change_laps    = "Change laps",
@@ -728,6 +729,8 @@ local STRINGS = {
         edit_map_sprint             = "SPRINT",
         edit_map_search_placeholder = "Type to filter tracks...",
         edit_map_no_match           = "No matching tracks",
+        edit_map_random_hint        = "TAB to randomize map",
+        edit_map_random_hint_pad    = "Y to randomize map",
         edit_laps_title    = "CHANGE LAPS",
         edit_laps_step     = "LEFT/RIGHT: +/-1  |  UP/DOWN: +/-5",
         edit_laps_step_pad = "D-PAD L/R: +/-1  |  U/D: +/-5",
@@ -773,12 +776,14 @@ local STRINGS = {
         prestart_hint_start_scroll_pad = "D-PAD L/R: Scroll Tracks | A: Start Championship | UP: Buttons | B: Back",
         prestart_hint_left_tracks      = "UP/DOWN: Select Track | ENTER: Edit / Add | ESC: Back to Rules",
         prestart_hint_left_tracks_pad  = "D-PAD U/D: Select Track | A: Edit / Add | B/START: Back to Rules",
+        prestart_hint_left_add         = "UP/DOWN: Select Track | ENTER: Add Track | TAB: Randomize All | ESC: Back",
+        prestart_hint_left_add_pad     = "D-PAD U/D: Select Track | A: Add Track | Y: Randomize All | B: Back",
         prestart_hint_track_action     = "UP/DOWN: Option | ENTER: Confirm | ESC: Back to Tracks",
         prestart_hint_track_action_pad = "D-PAD U/D: Option | A: Confirm | B/START: Back to Tracks",
-        prestart_hint_edit_map           = "L/R: Map (LSHIFT +/-10) | UP: Mirror | DOWN: Reverse | TYPE: Filter | ENTER: OK | ESC: Back",
-        prestart_hint_edit_map_pad       = "D-PAD L/R: Map | UP: Mirror | DOWN: Reverse | A: Accept | B: Back",
-        prestart_hint_edit_map_clear     = "L/R: Map (LSHIFT +/-10) | UP: Mirror | DOWN: Reverse | BS/ESC: Clear Filter | ENTER: OK",
-        prestart_hint_edit_map_clear_pad = "D-PAD L/R: Map | UP: Mirror | DOWN: Reverse | B: Clear Filter | A: Accept",
+        prestart_hint_edit_map           = "L/R: Map | U/D: Mir/Rev | SPACE/TAB: Random | TYPE: Filter | ENTER: OK | ESC: Back",
+        prestart_hint_edit_map_pad       = "D-PAD L/R: Map | U/D: Mirror/Rev | Y: Random | A: Accept | B: Back",
+        prestart_hint_edit_map_clear     = "L/R: Map | U/D: Mir/Rev | TAB: Random | BS/ESC: Clear Filter | ENTER: OK",
+        prestart_hint_edit_map_clear_pad = "D-PAD L/R: Map | U/D: Mirror/Rev | Y: Random | B: Clear Filter | A: Accept",
         prestart_hint_edit_laps        = "LEFT/RIGHT: +/-1 | UP/DOWN: +/-5 | ENTER: Accept | ESC: Back",
         prestart_hint_edit_laps_pad    = "D-PAD L/R: +/-1 | U/D: +/-5 | A: Accept | B: Back",
         prestart_hint_move_map         = "UP/DOWN: Move Track Position | ENTER: Accept | ESC: Cancel",
@@ -976,8 +981,8 @@ local STRINGS = {
         prestart_hint_save_form_pad = "D-PAD G/D: Pole | L/P: Zmien | A: Dalej / Zapisz | B: Anuluj",
         prestart_hint_save_over     = "LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Powrot do okna zapisu",
         prestart_hint_save_over_pad = "D-PAD L/P: Wybor | A: Zatwierdz | B: Powrot do okna zapisu",
-        add_new_track      = "+ Dodaj nowy tor",
-        add_new_track_max  = "Osiagnieto limit %d torow",
+        add_new_track      = "+ Dodaj nowy tor / Losuj wszystkie tory",
+        add_new_track_max  = "Limit %d torow / Losuj wszystkie tory",
         track_action_title = "OPCJE TORU #%d",
         act_change_map     = "Zmien tor",
         act_change_laps    = "Zmien okrazenia",
@@ -995,6 +1000,8 @@ local STRINGS = {
         edit_map_sprint             = "SPRINT",
         edit_map_search_placeholder = "Wpisz nazwe toru...",
         edit_map_no_match           = "Brak pasujacych torow",
+        edit_map_random_hint        = "TAB aby wylosowac tor",
+        edit_map_random_hint_pad    = "Y aby wylosowac tor",
         edit_laps_title    = "ZMIEN OKRAZENIA",
         edit_laps_step     = "LEWO/PRAWO: +/-1  |  GORA/DOL: +/-5",
         edit_laps_step_pad = "D-PAD L/P: +/-1  |  G/D: +/-5",
@@ -1039,12 +1046,14 @@ local STRINGS = {
         prestart_hint_start_scroll_pad = "D-PAD L/P: Przewin tory | A: Start | GORA: Przyciski | B: Powrot",
         prestart_hint_left_tracks      = "GORA/DOL: Wybierz tor | ENTER: Edytuj / Dodaj | ESC: Powrot do zasad",
         prestart_hint_left_tracks_pad  = "D-PAD G/D: Wybierz tor | A: Edytuj / Dodaj | B/START: Powrot do zasad",
+        prestart_hint_left_add         = "GORA/DOL: Wybierz tor | ENTER: Dodaj tor | TAB: Losuj wszystkie | ESC: Powrot",
+        prestart_hint_left_add_pad     = "D-PAD G/D: Wybierz tor | A: Dodaj tor | Y: Losuj wszystkie | B: Powrot",
         prestart_hint_track_action     = "GORA/DOL: Opcja | ENTER: Zatwierdz | ESC: Powrot do torow",
         prestart_hint_track_action_pad = "D-PAD G/D: Opcja | A: Zatwierdz | B/START: Powrot do torow",
-        prestart_hint_edit_map           = "L/P: Tor (LSHIFT +/-10) | GORA: Lustro | DOL: Odwroc | PISZ: Filtr | ENTER: OK | ESC: Cofnij",
-        prestart_hint_edit_map_pad       = "D-PAD L/P: Tor | GORA: Lustro | DOL: Odwroc | A: OK | B: Cofnij",
-        prestart_hint_edit_map_clear     = "L/P: Tor (LSHIFT +/-10) | GORA: Lustro | DOL: Odwroc | BS/ESC: Wyczysc filtr | ENTER: OK",
-        prestart_hint_edit_map_clear_pad = "D-PAD L/P: Tor | GORA: Lustro | DOL: Odwroc | B: Wyczysc filtr | A: OK",
+        prestart_hint_edit_map           = "L/P: Tor | G/D: Lus/Odw | SPACJA/TAB: Losuj | PISZ: Filtr | ENTER: OK | ESC: Cofnij",
+        prestart_hint_edit_map_pad       = "D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | A: OK | B: Cofnij",
+        prestart_hint_edit_map_clear     = "L/P: Tor | G/D: Lus/Odw | TAB: Losuj | BS/ESC: Wyczysc filtr | ENTER: OK",
+        prestart_hint_edit_map_clear_pad = "D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | B: Wyczysc filtr | A: OK",
         prestart_hint_edit_laps        = "LEWO/PRAWO: +/-1 | GORA/DOL: +/-5 | ENTER: OK | ESC: Cofnij",
         prestart_hint_edit_laps_pad    = "D-PAD L/P: +/-1 | G/D: +/-5 | A: OK | B: Cofnij",
         prestart_hint_move_map         = "GORA/DOL: Przesun tor | ENTER: Zatwierdz | ESC: Anuluj",
@@ -7670,7 +7679,7 @@ function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
     local entry      = (not no_match) and (list[ed.cat_idx] or list[1]) or nil
     local can_rev    = entry and CupParser.can_level_reverse(entry) or false
 
-    local mw, mh = 660, 484
+    local mw, mh = 660, 516
     local mx = math.floor((sw - mw) / 2)
     local my = math.floor((sh - mh) / 2)
 
@@ -7767,7 +7776,7 @@ function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
     -- Mirrored (UP) & Reversed (DOWN) toggle cards
     local pill_w = 266
     local pill_h = 46
-    local pill_y = my + mh - 74
+    local pill_y = my + mh - 106
     local pill1_x = mx + 44
     local pill2_x = mx + mw - 44 - pill_w
 
@@ -7801,6 +7810,10 @@ function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
             draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 155, 160, 175, 255, 0.56)
         end
     end
+
+    -- Bottom randomize hint (auto-switches TAB / Y via Locale.t based on last input device)
+    local rh_r, rh_g, rh_b = (#list > 1) and 185 or 125, (#list > 1) and 210 or 135, (#list > 1) and 245 or 155
+    draw_centered_sprite_text(mx + mw / 2, my + mh - 42, Locale.t("edit_map_random_hint"), rh_r, rh_g, rh_b, 255, 0.52)
 end
 
 function UI.draw_prestart_edit_laps_modal(sw, sh, tr, tg, tb)
@@ -8510,10 +8523,16 @@ function UI.draw_prestart_settings()
                 ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 28, 34, 52, 145)
             end
             local add_lbl = at_cap and Locale.t("add_new_track_max", MAX_CUP_STAGES) or Locale.t("add_new_track")
-            local ar = at_cap and 165 or (add_sel and 255 or 160)
-            local ag = at_cap and 170 or (add_sel and 255 or 230)
-            local ab = at_cap and 185 or (add_sel and 255 or 255)
-            draw_centered_sprite_text(row_x + row_w / 2, ry + math.floor((row_h - add_th) / 2), add_lbl, ar, ag, ab, 255, add_sc)
+            local add_safe = sprite_safe(add_lbl)
+            local max_add_w = math.max(100, sel_w - 24)
+            local raw_add_w = measure_ui_text(add_safe, add_sc) or 0
+            local use_add_sc = (raw_add_w > max_add_w and raw_add_w > 0) and (add_sc * (max_add_w / raw_add_w)) or add_sc
+            local _, use_add_th = measure_ui_text("Ag", use_add_sc)
+            use_add_th = (use_add_th and use_add_th > 0) and use_add_th or add_th
+            local ar = at_cap and (add_sel and 235 or 175) or (add_sel and 255 or 160)
+            local ag = at_cap and (add_sel and 235 or 180) or (add_sel and 255 or 230)
+            local ab = at_cap and (add_sel and 245 or 195) or (add_sel and 255 or 255)
+            draw_centered_sprite_text(row_x + row_w / 2, ry + math.floor((row_h - use_add_th) / 2), add_lbl, ar, ag, ab, 255, use_add_sc)
         else
             local st = stages[row_idx]
             if st then
@@ -8835,7 +8854,8 @@ function UI.draw_prestart_settings()
     -- ====================================================================================================
     local hint_key = "prestart_hint"
     if App.prestart_mode == "LEFT_TRACKS" then
-        hint_key = "prestart_hint_left_tracks"
+        local on_add_row = (cup and cup.stages and App.prestart_track_cursor == (#cup.stages + 1))
+        hint_key = on_add_row and "prestart_hint_left_add" or "prestart_hint_left_tracks"
     elseif App.prestart_mode == "TRACK_ACTION_MENU" then
         hint_key = "prestart_hint_track_action"
     elseif App.prestart_mode == "EDIT_MAP" then
@@ -10802,6 +10822,28 @@ local function handle_prestart_key(key, action)
         local list  = ed.catalog or {}
         local total = #list
 
+        -- 2b. TAB / Gamepad Y (or Space when filter is empty) -> pick random track from matched list
+        if key == KEY.TAB or key == PAD.Y or (key == KEY.SPACE and (ed.search_text or "") == "") then
+            if total <= 1 then
+                MenuFlow.play_boxslide_sfx()
+            else
+                local pick = math.random(1, total - 1)
+                if pick >= ed.cat_idx then
+                    pick = pick + 1
+                end
+                ed.cat_idx = pick
+                local cur_entry = list[ed.cat_idx]
+                if cur_entry then
+                    ed.last_level_id = cur_entry.level_id
+                    if not CupParser.can_level_reverse(cur_entry) then
+                        ed.reversed = false
+                    end
+                end
+                UI.play_track_switch_sfx()
+            end
+            return
+        end
+
         -- 3. Left / Right -> browse matched tracks (LShift +/-10; plays boxslide.wav when 0 matches)
         local dir = 0
         if raw_left then dir = -1
@@ -11058,6 +11100,48 @@ local function handle_prestart_key(key, action)
             App.prestart_track_cursor = (App.prestart_track_cursor % total_rows) + 1
             UI.ensure_prestart_track_visible(App.prestart_track_cursor)
             ml.play_2d_sound(SFX.NAV, 100)
+            return
+        end
+        if (key == KEY.TAB or key == PAD.Y) and App.prestart_track_cursor == total_rows then
+            -- Randomize all Cup tracks (only when "+ Add new track / Randomize all tracks" row is focused)
+            local catalog = CupParser.get_selectable_tracks()
+            if not cup or #stages == 0 or #catalog == 0 then
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                return
+            end
+            -- Build a shuffled copy of the catalog so tracks stay unique unless #stages > #catalog
+            local pool = {}
+            local function refill_pool()
+                for i = 1, #catalog do
+                    pool[i] = catalog[i]
+                end
+                for i = #pool, 2, -1 do
+                    local j = math.random(1, i)
+                    pool[i], pool[j] = pool[j], pool[i]
+                end
+            end
+            refill_pool()
+            local pool_pos = 1
+            for i = 1, #stages do
+                if pool_pos > #pool then
+                    refill_pool()
+                    pool_pos = 1
+                end
+                local entry = pool[pool_pos]
+                pool_pos = pool_pos + 1
+                local st = stages[i]
+                local can_rev = CupParser.can_level_reverse(entry)
+                st.level_id = entry.level_id
+                st.name     = entry.name
+                st.folder   = entry.folder
+                st.laps     = (entry.level_type == 4) and 1 or (st.laps or 3)
+                st.mirrored = (math.random(0, 1) == 1)
+                st.reversed = can_rev and (math.random(0, 1) == 1) or false
+                st.missing  = false
+            end
+            CupParser.recompute_special_dir(cup)
+            CupParser.recompute_missing_state(cup)
+            UI.play_track_switch_sfx()
             return
         end
         if is_accept_input(key, action) then
