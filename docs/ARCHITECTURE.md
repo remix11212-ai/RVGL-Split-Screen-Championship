@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~11,425 lines, `159 / 200` top-level locals).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~12,029 lines, `162 / 200` top-level locals).
 
 ---
 
@@ -73,6 +73,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 - **User-Configurable Settings (top of file):**
   - `MAX_LAPS_OVERRIDE = 50` — maximum selectable fixed lap count in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
   - `MAX_CUP_STAGES = 50` — safety cap on tracks per cup in Pre-Start Track Management.
+  - `MENU_ANIM_CONFIG` — custom GUI transition timing (`slide_duration = 0.35` for linear slide-in from left and slide-out down across Cup Selection, Pre-Start, Post-Race Standings, and Podium Stage 12 exit; set to `0` to disable).
   - `PODIUM_CONFIG` — centralized static tuning block for the 13-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"` — base mod data folder under `<RVGL>/mods/`.
@@ -289,7 +290,10 @@ Handles all native RVGL menu integration, unified Split-Screen Cup Selection, fr
 
 ### Module 9 — `UI`
 
-100% `CustomGuiUtility`-based overlay rendering (with dark translucent backdrops behind frames for readability):
+100% `CustomGuiUtility`-based overlay rendering (with dark translucent backdrops behind frames for readability) plus a lightweight scoped transform/clip layer (`UI.xf`, `UI.anim`, `UI.rect`, `UI.image`, `UI.image_part`, `UI.set_clip`, `UI.clear_clip`, and offset/alpha-aware wrappers around `draw_frame`, `draw_panel`, `draw_carbox_by_model`, and `draw_ui_text`) driving configurable transitions (`MENU_ANIM_CONFIG`):
+- **Cup Selection (`SELECT_CUP`) & Pre-Start (`PRE_START_SETTINGS`):** Pure linear slide in from left off-screen on entry and slide down off-screen (input-locked while exiting) on leave/confirm (`slide_duration = 0.35s`). Pre-Start modals remain un-animated.
+- **Post-Race Standings (`POST_RACE_PRE_TALLY` / `POST_RACE_TALLYING` / `POST_RACE_FINAL`):** Pure linear slide in from left off-screen on entry and slide down off-screen after final Enter before `STAGE_TRANSITION_FADE` (with stationary dimmed backdrop).
+- **Podium Stage 12 (`FINAL_RACE_SUMMARY`):** Pure linear slide down off-screen on exit back to Main Menu (playing concurrently with the start of 3D `EXIT_CAM_GLIDE` or via `EXIT_SUMMARY_OUT` on 2D frontends). All other screens/stages remain un-animated.
 
 | Function | Active State(s) | Purpose |
 | :--- | :--- | :--- |

@@ -6,10 +6,7 @@
 --@require custom_gui_utility.lua
 --@priority 0
 
-local draw_frame           = ml.get_shared_function("custom_gui_utility::draw_frame")
-local draw_panel           = ml.get_shared_function("custom_gui_utility::draw_panel")
-local draw_frame_text_box  = ml.get_shared_function("custom_gui_utility::draw_frame_text_box")
-local draw_carbox_by_model = ml.get_shared_function("custom_gui_utility::draw_carbox_by_model")
+local draw_frame, draw_panel, draw_frame_text_box, draw_carbox_by_model
 
 -- ################################################################################################################################ --
 -- USER-CONFIGURABLE SETTINGS
@@ -17,6 +14,11 @@ local draw_carbox_by_model = ml.get_shared_function("custom_gui_utility::draw_ca
 
 local MAX_LAPS_OVERRIDE = 50   -- Maximum selectable lap override in Pre-Start UI (RVGL supports 1..2147483647)
 local MAX_CUP_STAGES    = 50   -- Safety cap on tracks per cup in Pre-Start Track Management
+
+-- Custom GUI menu transition timings (seconds; set to 0 to disable)
+local MENU_ANIM_CONFIG = {
+    slide_duration = 0.35, -- Linear slide-in (from left) & slide-out (down) duration for animated custom menus
+}
 
 -- ################################################################################################################################ --
 -- PODIUM CEREMONY STATIC TUNING CONFIGURATION (PODIUM_CONFIG)
@@ -445,12 +447,230 @@ local function is_right_input(key, action)
     return action == "RIGHT"
 end
 
+local UI = {}
+
+UI.xf = {
+    ox         = 0,
+    oy         = 0,
+    alpha      = 1.0,
+    raw_frame  = ml.get_shared_function("custom_gui_utility::draw_frame"),
+    raw_panel  = ml.get_shared_function("custom_gui_utility::draw_panel"),
+    raw_carbox = ml.get_shared_function("custom_gui_utility::draw_carbox_by_model"),
+}
+
+UI.anim = {
+    active      = false,
+    screen      = nil,   -- "SELECT_CUP" | "PRE_START_SETTINGS" | "POST_RACE_STANDINGS" | "PODIUM_SUMMARY"
+    kind        = nil,   -- "slide_in" | "slide_out" | "fade_in" | "fade_out"
+    elapsed     = 0,
+    duration    = 0.25,
+    first_frame = false,
+    on_done     = nil,
+}
+
+function UI.reset_anim()
+    UI.anim.active      = false
+    UI.anim.screen      = nil
+    UI.anim.kind        = nil
+    UI.anim.elapsed     = 0
+    UI.anim.duration    = 0.25
+    UI.anim.first_frame = false
+    UI.anim.on_done     = nil
+end
+
+function UI.is_anim_blocking(screen)
+    local a = UI.anim
+    return a.active and a.screen == screen and (a.kind == "slide_out" or a.kind == "fade_out")
+end
+
+function UI.start_slide_in(screen)
+    local dur = (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.slide_duration) or 0
+    if dur <= 0.001 then
+        UI.reset_anim()
+        return
+    end
+    UI.anim.active      = true
+    UI.anim.screen      = screen
+    UI.anim.kind        = "slide_in"
+    UI.anim.elapsed     = 0
+    UI.anim.duration    = dur
+    UI.anim.first_frame = true
+    UI.anim.on_done     = nil
+end
+
+function UI.start_slide_out(screen, on_done)
+    local dur = (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.slide_duration) or 0
+    if dur <= 0.001 then
+        UI.reset_anim()
+        if on_done then on_done() end
+        return
+    end
+    UI.anim.active      = true
+    UI.anim.screen      = screen
+    UI.anim.kind        = "slide_out"
+    UI.anim.elapsed     = 0
+    UI.anim.duration    = dur
+    UI.anim.first_frame = false
+    UI.anim.on_done     = on_done
+end
+
+function UI.start_fade_in(screen)
+    local dur = (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.fade_duration) or 0
+    if dur <= 0.001 then
+        UI.reset_anim()
+        return
+    end
+    UI.anim.active      = true
+    UI.anim.screen      = screen
+    UI.anim.kind        = "fade_in"
+    UI.anim.elapsed     = 0
+    UI.anim.duration    = dur
+    UI.anim.first_frame = true
+    UI.anim.on_done     = nil
+end
+
+function UI.start_fade_out(screen, on_done)
+    local dur = (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.fade_duration) or 0
+    if dur <= 0.001 then
+        UI.reset_anim()
+        if on_done then on_done() end
+        return
+    end
+    UI.anim.active      = true
+    UI.anim.screen      = screen
+    UI.anim.kind        = "fade_out"
+    UI.anim.elapsed     = 0
+    UI.anim.duration    = dur
+    UI.anim.first_frame = false
+    UI.anim.on_done     = on_done
+end
+
+function UI.step_anim(dt, screen, sw, sh)
+    local a = UI.anim
+    if not a.active or a.screen ~= screen then
+        return 0, 0, 1.0, true, 1.0
+    end
+    if a.first_frame then
+        a.first_frame = false
+    else
+        local step_dt = clamp(dt or 0.016, 0, 0.05)
+        a.elapsed = a.elapsed + step_dt
+    end
+    if a.elapsed >= a.duration then
+        local kind = a.kind
+        local cb   = a.on_done
+        UI.reset_anim()
+        if kind == "slide_out" or kind == "fade_out" then
+            if cb then cb() end
+            return 0, 0, 0.0, false, 0.0
+        end
+        return 0, 0, 1.0, true, 1.0
+    end
+
+    local t = clamp(a.elapsed / a.duration, 0, 1)
+    if a.kind == "slide_in" then
+        return -(sw or 1920) * (1.0 - t), 0, 1.0, true, t
+    elseif a.kind == "slide_out" then
+        return 0, (sh or 1080) * t, 1.0, true, (1.0 - t)
+    elseif a.kind == "fade_in" then
+        local inv = 1.0 - t
+        local alpha = 1.0 - (inv * inv)
+        return 0, 0, alpha, (alpha > 0.004), alpha
+    elseif a.kind == "fade_out" then
+        local inv = 1.0 - t
+        local alpha = inv * inv
+        return 0, 0, alpha, (alpha > 0.004), alpha
+    end
+    return 0, 0, 1.0, true, 1.0
+end
+
+function UI.begin_xf(ox, oy, alpha)
+    UI.xf.ox    = ox or 0
+    UI.xf.oy    = oy or 0
+    UI.xf.alpha = clamp(alpha or 1.0, 0.0, 1.0)
+end
+
+function UI.end_xf()
+    UI.xf.ox    = 0
+    UI.xf.oy    = 0
+    UI.xf.alpha = 1.0
+end
+
+function UI.rect(x, y, w, h, r, g, b, a)
+    local eff_a = math.floor((a or 255) * UI.xf.alpha)
+    if eff_a <= 0 then return end
+    ml.draw_rect(x + UI.xf.ox, y + UI.xf.oy, w, h, r or 255, g or 255, b or 255, eff_a)
+end
+
+function UI.image(path, x, y, w, h, r, g, b, a)
+    local eff_a = math.floor((a or 255) * UI.xf.alpha)
+    if eff_a <= 0 then return end
+    ml.draw_image(path, x + UI.xf.ox, y + UI.xf.oy, w, h, r or 255, g or 255, b or 255, eff_a)
+end
+
+function UI.image_part(path, dx, dy, dw, dh, sx, sy, sw_src, sh_src, r, g, b, a)
+    local eff_a = math.floor((a or 255) * UI.xf.alpha)
+    if eff_a <= 0 then return end
+    ml.draw_image_part(path, dx + UI.xf.ox, dy + UI.xf.oy, dw, dh, sx, sy, sw_src, sh_src, r or 255, g or 255, b or 255, eff_a)
+end
+
+function UI.set_clip(x, y, w, h)
+    if not ml.set_clip_rect then return true end
+    local sw, sh = ml.get_screen_size()
+    sw = sw or 1920
+    sh = sh or 1080
+    local cx1 = math.floor(x + UI.xf.ox)
+    local cy1 = math.floor(y + UI.xf.oy)
+    local cx2 = math.floor(x + w + UI.xf.ox)
+    local cy2 = math.floor(y + h + UI.xf.oy)
+    if cx1 < 0 then cx1 = 0 end
+    if cy1 < 0 then cy1 = 0 end
+    if cx2 > sw then cx2 = sw end
+    if cy2 > sh then cy2 = sh end
+    local cw = cx2 - cx1
+    local ch = cy2 - cy1
+    if cw <= 0 or ch <= 0 then
+        return false
+    end
+    ml.set_clip_rect(cx1, cy1, cw, ch)
+    return true
+end
+
+function UI.clear_clip()
+    if ml.clear_clip_rect then
+        ml.clear_clip_rect()
+    end
+end
+
+draw_frame_text_box = ml.get_shared_function("custom_gui_utility::draw_frame_text_box")
+
+draw_frame = function(x, y, w, h, r, g, b, a, thickness)
+    if not UI.xf.raw_frame then return end
+    local eff_a = math.floor((a or 255) * UI.xf.alpha)
+    if eff_a <= 0 then return end
+    UI.xf.raw_frame(x + UI.xf.ox, y + UI.xf.oy, w, h, r, g, b, eff_a, thickness)
+end
+
+draw_panel = function(x, y, w, h, r, g, b, a, thickness)
+    if not UI.xf.raw_panel then return end
+    local eff_a = math.floor((a or 255) * UI.xf.alpha)
+    if eff_a <= 0 then return end
+    UI.xf.raw_panel(x + UI.xf.ox, y + UI.xf.oy, w, h, r, g, b, eff_a, thickness)
+end
+
+draw_carbox_by_model = function(model_id, x, y, w, h, r, g, b, a)
+    if not UI.xf.raw_carbox then return end
+    local eff_a = math.floor((a or 255) * UI.xf.alpha)
+    if eff_a <= 0 then return end
+    UI.xf.raw_carbox(model_id, x + UI.xf.ox, y + UI.xf.oy, w, h, r, g, b, eff_a)
+end
+
 local function ensure_gui_utility()
-    if not draw_frame then draw_frame = ml.get_shared_function("custom_gui_utility::draw_frame") end
-    if not draw_panel then draw_panel = ml.get_shared_function("custom_gui_utility::draw_panel") end
+    if not UI.xf.raw_frame then UI.xf.raw_frame = ml.get_shared_function("custom_gui_utility::draw_frame") end
+    if not UI.xf.raw_panel then UI.xf.raw_panel = ml.get_shared_function("custom_gui_utility::draw_panel") end
     if not draw_frame_text_box then draw_frame_text_box = ml.get_shared_function("custom_gui_utility::draw_frame_text_box") end
-    if not draw_carbox_by_model then draw_carbox_by_model = ml.get_shared_function("custom_gui_utility::draw_carbox_by_model") end
-    return draw_frame ~= nil and draw_panel ~= nil and draw_carbox_by_model ~= nil
+    if not UI.xf.raw_carbox then UI.xf.raw_carbox = ml.get_shared_function("custom_gui_utility::draw_carbox_by_model") end
+    return UI.xf.raw_frame ~= nil and UI.xf.raw_panel ~= nil and UI.xf.raw_carbox ~= nil
 end
 
 local GAME_SPRITE_FONT_PATH       = "gfx/font.bmp"
@@ -535,12 +755,16 @@ local function draw_ui_text(x, y, text, r, g, b, a, scale)
     if text == nil then return end
     local s = tostring(text)
     if s == "" then return end
+    local eff_a = math.floor((a or 255) * UI.xf.alpha)
+    if eff_a <= 0 then return end
     local sc = scale or 0.9
+    local dx = x + UI.xf.ox
+    local dy = y + UI.xf.oy
     if check_game_sprite_font() then
-        ml.draw_game_sprite_text(x, y, s, r or 255, g or 255, b or 255, a or 255, sc)
+        ml.draw_game_sprite_text(dx, dy, s, r or 255, g or 255, b or 255, eff_a, sc)
     elseif ml.draw_text then
         local eff_sc = sc * get_fallback_text_scale_ratio()
-        ml.draw_text(x, y, s, r or 255, g or 255, b or 255, a or 255, eff_sc)
+        ml.draw_text(dx, dy, s, r or 255, g or 255, b or 255, eff_a, eff_sc)
     end
 end
 
@@ -710,8 +934,8 @@ local STRINGS = {
         prestart_hint_save_form_pad = "D-PAD U/D: Field | L/R: Change | A: Next / Save | B: Cancel",
         prestart_hint_save_over     = "LEFT/RIGHT: Choose | ENTER: Confirm | ESC: Back to Save Window",
         prestart_hint_save_over_pad = "D-PAD L/R: Choose | A: Confirm | B: Back to Save Window",
-        add_new_track      = "+ Add new track / Randomize all tracks",
-        add_new_track_max  = "Max %d tracks / Randomize all tracks",
+        add_new_track      = "+ Add new track / Randomize all",
+        add_new_track_max  = "Max %d tracks / Randomize all",
         track_action_title = "TRACK #%d OPTIONS",
         act_change_map     = "Change map",
         act_change_laps    = "Change laps",
@@ -4530,6 +4754,7 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
     else
         App.state = "POST_RACE_PRE_TALLY"
     end
+    UI.start_slide_in("POST_RACE_STANDINGS")
 end
 
 local function sort_standings_rows_live()
@@ -5684,6 +5909,7 @@ end
 
 local function podium_begin_exit_to_menu()
     local rt = Podium.rt
+    local from_summary = (rt and rt.phase == "FINAL_RACE_SUMMARY")
     local dur = PODIUM_CONFIG.timings.exit_glide_sec or 1.20
     if rt and rt.is_3d and rt.menu_eye and rt.menu_focus and dur > 0.01 then
         rt.phase       = "EXIT_CAM_GLIDE"
@@ -5697,6 +5923,15 @@ local function podium_begin_exit_to_menu()
             duration   = dur,
             done       = false,
         }
+        if from_summary then
+            UI.start_slide_out("PODIUM_SUMMARY")
+        end
+    elseif from_summary and (MENU_ANIM_CONFIG.slide_duration or 0) > 0.001 then
+        rt.phase       = "EXIT_SUMMARY_OUT"
+        rt.phase_timer = 0
+        UI.start_slide_out("PODIUM_SUMMARY", function()
+            Podium.exit_to_main_menu()
+        end)
     else
         Podium.exit_to_main_menu()
     end
@@ -5762,7 +5997,7 @@ function Podium.handle_accept()
         podium_enter_phase("FINAL_RACE_SUMMARY")
     elseif p == "FINAL_RACE_SUMMARY" then
         podium_begin_exit_to_menu()
-    elseif p == "EXIT_CAM_GLIDE" then
+    elseif p == "EXIT_CAM_GLIDE" or p == "EXIT_SUMMARY_OUT" then
         Podium.exit_to_main_menu()
     end
 end
@@ -5779,7 +6014,7 @@ function Podium.jump_to_final_standings()
     if rt.phase == "FINAL_STANDINGS" or rt.phase == "FINAL_RACE_SUMMARY" then
         podium_begin_exit_to_menu()
         return
-    elseif rt.phase == "EXIT_CAM_GLIDE" then
+    elseif rt.phase == "EXIT_CAM_GLIDE" or rt.phase == "EXIT_SUMMARY_OUT" then
         Podium.exit_to_main_menu()
         return
     end
@@ -5800,6 +6035,7 @@ end
 
 function Podium.exit_to_main_menu()
     local was_mock = Podium.rt and Podium.rt.is_mock
+    UI.reset_anim()
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
     SettingsBackup.restore_podium_scene()
     if not was_mock then
@@ -6081,6 +6317,7 @@ function MenuFlow.cancel_pending_transition()
     App.transition_started_at  = nil
     App.transition_target      = nil
     App.transition_fallback_fn = nil
+    UI.reset_anim()
 end
 
 function MenuFlow.cancel_prevmenu_repair()
@@ -6321,6 +6558,7 @@ function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
     schedule_menu_transition(15, function()
         App.state             = "SELECT_CUP"
         App.input_unlock_time = ml.time_now() + 0.16
+        UI.start_slide_in("SELECT_CUP")
         if not cam_started then
             MenuFlow.start_cup_summary_camera_pulse()
         end
@@ -6329,6 +6567,7 @@ function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
 end
 
 function MenuFlow.handle_unified_cup_key(key, action)
+    if UI.is_anim_blocking("SELECT_CUP") then return end
     if ml.time_now() < (App.input_unlock_time or 0) then return end
 
     -- Raw navigation / control keys so typing letters (W/A/S/D/Space) NEVER hijacks menu actions
@@ -6371,22 +6610,24 @@ function MenuFlow.handle_unified_cup_key(key, action)
         ml.play_2d_sound(SFX.CANCEL, 100, 44100)
         MenuFlow.stop_cup_summary_camera_pulse()
         MenuFlow.restore_cup_cam_saved_champ()
-        schedule_menu_transition(50, function()
-            SettingsBackup.restore_cup_unlocks()
-            SettingsBackup.restore_game_settings(false)
-            App.state                  = "IDLE"
-            App.idle_missing_gui_since = nil
-            local entry_gui = App.get_entry_gui_id()
-            if App.is_single_player then
-                App.gui2_remember = true
-                ml.set_game_mode(10)
-            else
-                App.gui20_remember = true
-                ml.set_game_mode(15)
-            end
-            ml.open_gui(entry_gui)
-            log_info("Returned from unified SELECT_CUP to GUI " .. tostring(entry_gui))
-        end, "IDLE")
+        UI.start_slide_out("SELECT_CUP", function()
+            schedule_menu_transition(15, function()
+                SettingsBackup.restore_cup_unlocks()
+                SettingsBackup.restore_game_settings(false)
+                App.state                  = "IDLE"
+                App.idle_missing_gui_since = nil
+                local entry_gui = App.get_entry_gui_id()
+                if App.is_single_player then
+                    App.gui2_remember = true
+                    ml.set_game_mode(10)
+                else
+                    App.gui20_remember = true
+                    ml.set_game_mode(15)
+                end
+                ml.open_gui(entry_gui)
+                log_info("Returned from unified SELECT_CUP to GUI " .. tostring(entry_gui))
+            end, "IDLE")
+        end)
         return
     end
 
@@ -6466,17 +6707,19 @@ function MenuFlow.handle_unified_cup_key(key, action)
         local miss_cnt = CupParser.recompute_missing_state(App.cup_data)
         MenuFlow.stop_cup_summary_camera_pulse()
         MenuFlow.restore_cup_cam_saved_champ()
-        schedule_menu_transition(50, function()
-            App.state                    = "SELECT_DIFFICULTY"
-            App.native_gui_seen_open     = false
-            App.native_gui_entered_at    = ml.time_now()
-            App.native_gui_missing_since = nil
-            App.difficulty_confirmed     = false
-            ml.set_game_mode(App.get_race_game_mode())
-            ml.open_gui(3)
-            log_info(string.format("Confirmed cup '%s' (catalog=%s, mode=%d, missing=%d) -> GUI 3",
-                tostring(App.cup_data.name), tostring(App.cup_data.catalog), App.get_race_game_mode(), miss_cnt))
-        end, "SELECT_DIFFICULTY")
+        UI.start_slide_out("SELECT_CUP", function()
+            schedule_menu_transition(15, function()
+                App.state                    = "SELECT_DIFFICULTY"
+                App.native_gui_seen_open     = false
+                App.native_gui_entered_at    = ml.time_now()
+                App.native_gui_missing_since = nil
+                App.difficulty_confirmed     = false
+                ml.set_game_mode(App.get_race_game_mode())
+                ml.open_gui(3)
+                log_info(string.format("Confirmed cup '%s' (catalog=%s, mode=%d, missing=%d) -> GUI 3",
+                    tostring(App.cup_data.name), tostring(App.cup_data.catalog), App.get_race_game_mode(), miss_cnt))
+            end, "SELECT_DIFFICULTY")
+        end)
         return
     end
 
@@ -6571,8 +6814,10 @@ function MenuFlow.open_prestart_from_gui6()
     App.native_gui_missing_since = nil
     App.difficulty_confirmed     = false
     ml.close_gui()
+    App.last_close_gui_time = ml.time_now() or 0
     App.state = "PRE_START_SETTINGS"
     App.input_unlock_time = ml.time_now() + 0.25
+    UI.start_slide_in("PRE_START_SETTINGS")
 end
 
 function MenuFlow.update_frontend()
@@ -6682,8 +6927,8 @@ function MenuFlow.update_frontend()
         return
     end
 
-    -- 1c. Unified SELECT_CUP: wait until cam_gui actually opens (or 0.6s safety cap) before closing,
-    -- preserve frame color throughout the pulse, and rate-limit closing any stray native GUI.
+    -- 1c. Unified SELECT_CUP: wait until cam_gui actually opens (or 0.35s safety cap) before closing,
+    -- preserve frame color throughout the pulse, and immediately suppress any stray native GUI.
     if App.state == "SELECT_CUP" then
         if App.cup_cam_pulse_active then
             if App.cup_cam_saved_color ~= nil and ml.set_gui_color then
@@ -6698,10 +6943,10 @@ function MenuFlow.update_frontend()
                 if App.cup_cam_pulse_hold < 0 then
                     MenuFlow.stop_cup_summary_camera_pulse()
                 end
-            elseif (now - (App.cup_cam_pulse_started_at or now)) >= 0.60 then
+            elseif (now - (App.cup_cam_pulse_started_at or now)) >= 0.35 then
                 MenuFlow.stop_cup_summary_camera_pulse()
             end
-        elseif gui ~= -1 and (now - (App.last_close_gui_time or 0)) >= 0.25 then
+        elseif gui ~= -1 then
             ml.close_gui()
             App.last_close_gui_time = now
             ml.set_game_mode(App.get_race_game_mode())
@@ -6709,9 +6954,9 @@ function MenuFlow.update_frontend()
         return
     end
 
-    -- 1d. Pre-Start Settings: rate-limited suppression of any stray native GUI
+    -- 1d. Pre-Start Settings: immediately suppress any stray native GUI
     if App.state == "PRE_START_SETTINGS" then
-        if gui ~= -1 and (now - (App.last_close_gui_time or 0)) >= 0.25 then
+        if gui ~= -1 then
             ml.close_gui()
             App.last_close_gui_time = now
         end
@@ -6754,14 +6999,14 @@ function MenuFlow.update_frontend()
                 if (App.native_gui_seen_open and (now - App.native_gui_missing_since) >= 0.12)
                     or ((not App.native_gui_seen_open) and (now - (App.native_gui_entered_at or now)) >= 1.2) then
                     log_info("Recovered GUI 3 dismissal (gui=-1) -> unified SELECT_CUP")
-                    MenuFlow.enter_cup_selection(true)
+                    MenuFlow.enter_cup_selection(true, true)
                 end
             end
         elseif gui == 0 or gui == 2 or gui == 18 or gui == 19 or gui == 20 then
             if App.native_gui_seen_open and not App.difficulty_confirmed then
                 -- Stale PrevMenu jumped GUI 3 back to GUI 20/0 on Esc: redirect cleanly to SELECT_CUP
                 log_info("Redirected GUI 3 Esc jump (gui=" .. tostring(gui) .. ") -> unified SELECT_CUP")
-                MenuFlow.enter_cup_selection(true)
+                MenuFlow.enter_cup_selection(true, true)
             elseif (now - (App.native_gui_entered_at or now)) >= 0.5 then
                 SettingsBackup.restore_cup_unlocks()
                 SettingsBackup.set_track_sfx_muted(false)
@@ -6938,7 +7183,7 @@ function MenuFlow.on_gui_response(gui_id, response)
                 -- New Cup selected
                 ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
                 Persistence.clear()
-                MenuFlow.enter_cup_selection()
+                MenuFlow.enter_cup_selection(false, true)
             else
                 -- Esc pressed: return to entry menu (GUI 2 in SP, GUI 20 in Split-Screen)
                 ml.play_2d_sound(SFX.CANCEL, 100, 44100)
@@ -7070,7 +7315,7 @@ function MenuFlow.on_gui_response(gui_id, response)
     if gui_id == 3 and (App.state == "SELECT_DIFFICULTY" or (App.state == "TRANSITIONING" and App.transition_target == "SELECT_DIFFICULTY")) then
         if response == -1 then
             log_info("Returned from GUI 3 to unified SELECT_CUP")
-            MenuFlow.enter_cup_selection(true)
+            MenuFlow.enter_cup_selection(true, true)
             return
         elseif response >= 0 then
             App.difficulty_confirmed     = true
@@ -7189,7 +7434,7 @@ end
 -- MODULE 9: UI RENDERER (100% CustomGuiUtility)
 -- ################################################################################################################################ --
 
-local UI = {}
+-- UI table is declared earlier so MenuFlow, Podium, and draw helpers share UI.xf & UI.anim
 
 local function draw_centered_sprite_text(cx, y, text, r, g, b, a, scale)
     local safe = sprite_safe(text)
@@ -7199,11 +7444,11 @@ end
 
 local function draw_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_ratio, tr, tg, tb)
     if max_scroll_px <= 0 then return end
-    ml.draw_rect(x, y, w, h, 24, 28, 42, 180)
+    UI.rect(x, y, w, h, 24, 28, 42, 180)
     local thumb_h = math.max(28, math.floor(h * clamp(visible_ratio, 0.1, 1.0)))
     local frac = clamp(scroll_px / max_scroll_px, 0, 1)
     local thumb_y = y + math.floor((h - thumb_h) * frac)
-    ml.draw_rect(x, thumb_y, w, thumb_h, tr, tg, tb, 230)
+    UI.rect(x, thumb_y, w, thumb_h, tr, tg, tb, 230)
 end
 
 function UI.play_track_switch_sfx()
@@ -7914,9 +8159,13 @@ end
 -- UNIFIED SPLIT-SCREEN CUP SELECTOR UI (Vanilla [STOCK] + Game [cups/] + Mod [mod cups/])
 -- ====================================================================================================
 
-function UI.draw_unified_cup_selector()
+function UI.draw_unified_cup_selector(dt)
     if not ensure_gui_utility() then return end
     local sw, sh = ml.get_screen_size()
+    local ox, oy, alpha, visible = UI.step_anim(dt, "SELECT_CUP", sw, sh)
+    if not visible then return end
+    UI.begin_xf(ox, oy, alpha)
+
     local tr, tg, tb = get_theme_rgb()
 
     local win_w   = math.min(1340, sw - 96)
@@ -7925,7 +8174,7 @@ function UI.draw_unified_cup_selector()
     local total_h = sh - 130
     local frame_h = total_h - 82
 
-    ml.draw_rect(win_x - 8, top_y - 8, win_w + 16, frame_h + 16, 14, 16, 26, 224)
+    UI.rect(win_x - 8, top_y - 8, win_w + 16, frame_h + 16, 14, 16, 26, 224)
     draw_frame(win_x, top_y, win_w, frame_h, tr, tg, tb, 255, 1.0)
 
     draw_centered_sprite_text(sw / 2, top_y + 18, Locale.t("cup_sel_title"), 255, 215, 70, 255, 0.90)
@@ -7955,11 +8204,11 @@ function UI.draw_unified_cup_selector()
         local tw = (measure_ui_text(sprite_safe(t.lbl), tab_sc) or 80) + 26
         local active = (cur_f == t.id)
         if active then
-            ml.draw_rect(tab_x, bar_y + 2, tw, bar_h - 4, t.rgb[1], t.rgb[2], t.rgb[3], 65)
+            UI.rect(tab_x, bar_y + 2, tw, bar_h - 4, t.rgb[1], t.rgb[2], t.rgb[3], 65)
             draw_frame(tab_x, bar_y + 2, tw, bar_h - 4, t.rgb[1], t.rgb[2], t.rgb[3], 240, 0.52)
             draw_centered_sprite_text(tab_x + tw / 2, bar_y + math.floor((bar_h - tab_th) / 2), t.lbl, 255, 255, 255, 255, tab_sc)
         else
-            ml.draw_rect(tab_x, bar_y + 2, tw, bar_h - 4, 24, 28, 42, 160)
+            UI.rect(tab_x, bar_y + 2, tw, bar_h - 4, 24, 28, 42, 160)
             draw_centered_sprite_text(tab_x + tw / 2, bar_y + math.floor((bar_h - tab_th) / 2), t.lbl, 150, 165, 192, 255, tab_sc)
         end
         tab_x = tab_x + tw + 12
@@ -7972,10 +8221,10 @@ function UI.draw_unified_cup_selector()
     local caret  = blink and "_" or ""
 
     if search_txt ~= "" and no_match then
-        ml.draw_rect(sbox_x, bar_y + 2, sbox_w, bar_h - 4, 24, 26, 34, 200)
+        UI.rect(sbox_x, bar_y + 2, sbox_w, bar_h - 4, 24, 26, 34, 200)
         draw_frame(sbox_x, bar_y + 2, sbox_w, bar_h - 4, 120, 125, 140, 200, 0.52)
     else
-        ml.draw_rect(sbox_x, bar_y + 2, sbox_w, bar_h - 4, 18, 22, 36, 210)
+        UI.rect(sbox_x, bar_y + 2, sbox_w, bar_h - 4, 18, 22, 36, 210)
         draw_frame(sbox_x, bar_y + 2, sbox_w, bar_h - 4, (search_txt ~= "") and 230 or tr, (search_txt ~= "") and 194 or tg, (search_txt ~= "") and 0 or tb, 210, 0.52)
     end
 
@@ -8091,61 +8340,56 @@ function UI.draw_unified_cup_selector()
         local _, name_th = measure_ui_text("Ag", name_sc)
         name_th = (name_th and name_th > 0) and name_th or 18
 
-        if ml.set_clip_rect then
-            ml.set_clip_rect(win_x + 24, list_top, win_w - 48, viewport_h)
-        end
+        if UI.set_clip(win_x + 24, list_top, win_w - 48, viewport_h) then
+            local first_row = App.cup_track_scroll + 1
+            local last_row  = math.min(#stages, App.cup_track_scroll + vis_rows)
+            for r = first_row, last_row do
+                local st = stages[r]
+                local ry = list_top + (r - first_row) * row_h
+                local is_missing = (st and st.missing == true)
 
-        local first_row = App.cup_track_scroll + 1
-        local last_row  = math.min(#stages, App.cup_track_scroll + vis_rows)
-        for r = first_row, last_row do
-            local st = stages[r]
-            local ry = list_top + (r - first_row) * row_h
-            local is_missing = (st and st.missing == true)
+                if is_missing then
+                    UI.rect(row_x, ry + 3, row_w, row_h - 6, 58, 22, 28, 178)
+                elseif r % 2 == 0 then
+                    UI.rect(row_x, ry + 3, row_w, row_h - 6, 24, 30, 46, 155)
+                else
+                    UI.rect(row_x, ry + 3, row_w, row_h - 6, 32, 38, 56, 155)
+                end
 
-            if is_missing then
-                ml.draw_rect(row_x, ry + 3, row_w, row_h - 6, 58, 22, 28, 178)
-            elseif r % 2 == 0 then
-                ml.draw_rect(row_x, ry + 3, row_w, row_h - 6, 24, 30, 46, 155)
-            else
-                ml.draw_rect(row_x, ry + 3, row_w, row_h - 6, 32, 38, 56, 155)
+                local ty = ry + math.floor((row_h - name_th) / 2)
+                draw_ui_text(row_x + 12, ty, string.format("%2d.", r), is_missing and 255 or 185, is_missing and 140 or 205, is_missing and 140 or 235, 255, name_sc)
+
+                local tx = row_x + 62
+                local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
+                if is_missing then
+                    UI.rect(tx - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, 195, 65, 65, 210)
+                    UI.rect(tx, thumb_y, thumb_w, thumb_h, 34, 14, 18, 255)
+                    draw_centered_sprite_text(tx + thumb_w / 2, thumb_y + math.floor((thumb_h - 18) / 2), "?", 255, 110, 110, 255, 0.72)
+
+                    local text_x = tx + thumb_w + 16
+                    local raw_name = st.folder or st.name or "?"
+                    local miss_tag = Locale.t("cup_stage_missing")
+                    local miss_sc  = 0.84
+                    local miss_w   = (measure_ui_text(sprite_safe("  " .. miss_tag), miss_sc) or 110)
+                    local fit_raw  = UI.truncate_ui_text(raw_name, math.max(80, (row_x + row_w - 16) - text_x - miss_w), name_sc)
+                    local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
+                    draw_ui_text(text_x, ty, fit_raw, 235, 195, 195, 255, name_sc)
+                    local _, m_th = measure_ui_text("Ag", miss_sc)
+                    m_th = (m_th and m_th > 0) and m_th or 20
+                    draw_ui_text(text_x + raw_w + 14, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), 255, 78, 78, 255, miss_sc)
+                else
+                    UI.draw_track_gfx_thumb(st, tx, thumb_y, thumb_w, thumb_h, 255)
+                    local dir_tag     = UI.get_stage_dir_tag(st)
+                    local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
+                    local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
+                    local laps_txt    = " (" .. Locale.t("laps_short", st.laps or 3) .. ")"
+                    local text_x      = tx + thumb_w + 16
+                    local suf_w       = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
+                    local fit_tn      = UI.truncate_ui_text(st.name or st.folder or "", math.max(80, (row_x + row_w - 14) - text_x - suf_w), name_sc)
+                    draw_ui_text(text_x, ty, sprite_safe(fit_tn .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"), 245, 245, 245, 255, name_sc)
+                end
             end
-
-            local ty = ry + math.floor((row_h - name_th) / 2)
-            draw_ui_text(row_x + 12, ty, string.format("%2d.", r), is_missing and 255 or 185, is_missing and 140 or 205, is_missing and 140 or 235, 255, name_sc)
-
-            local tx = row_x + 62
-            local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
-            if is_missing then
-                ml.draw_rect(tx - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, 195, 65, 65, 210)
-                ml.draw_rect(tx, thumb_y, thumb_w, thumb_h, 34, 14, 18, 255)
-                draw_centered_sprite_text(tx + thumb_w / 2, thumb_y + math.floor((thumb_h - 18) / 2), "?", 255, 110, 110, 255, 0.72)
-
-                local text_x = tx + thumb_w + 16
-                local raw_name = st.folder or st.name or "?"
-                local miss_tag = Locale.t("cup_stage_missing")
-                local miss_sc  = 0.84
-                local miss_w   = (measure_ui_text(sprite_safe("  " .. miss_tag), miss_sc) or 110)
-                local fit_raw  = UI.truncate_ui_text(raw_name, math.max(80, (row_x + row_w - 16) - text_x - miss_w), name_sc)
-                local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
-                draw_ui_text(text_x, ty, fit_raw, 235, 195, 195, 255, name_sc)
-                local _, m_th = measure_ui_text("Ag", miss_sc)
-                m_th = (m_th and m_th > 0) and m_th or 20
-                draw_ui_text(text_x + raw_w + 14, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), 255, 78, 78, 255, miss_sc)
-            else
-                UI.draw_track_gfx_thumb(st, tx, thumb_y, thumb_w, thumb_h, 255)
-                local dir_tag     = UI.get_stage_dir_tag(st)
-                local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
-                local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
-                local laps_txt    = " (" .. Locale.t("laps_short", st.laps or 3) .. ")"
-                local text_x      = tx + thumb_w + 16
-                local suf_w       = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
-                local fit_tn      = UI.truncate_ui_text(st.name or st.folder or "", math.max(80, (row_x + row_w - 14) - text_x - suf_w), name_sc)
-                draw_ui_text(text_x, ty, sprite_safe(fit_tn .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"), 245, 245, 245, 255, name_sc)
-            end
-        end
-
-        if ml.clear_clip_rect then
-            ml.clear_clip_rect()
+            UI.clear_clip()
         end
 
         if has_sb then
@@ -8157,11 +8401,12 @@ function UI.draw_unified_cup_selector()
     -- Bottom helper bar (cleanly separated below main frame)
     local bcfg   = UI.PRESTART_BTN_CFG
     local foot_y = top_y + total_h - (bcfg.footer_bottom_y or 44)
-    ml.draw_rect(win_x - 8, foot_y - 6, win_w + 16, 52, 14, 16, 26, 205)
+    UI.rect(win_x - 8, foot_y - 6, win_w + 16, 52, 14, 16, 26, 205)
     draw_frame(win_x, foot_y, win_w, 40, tr, tg, tb, 235, 0.7)
     local h_key = (search_txt ~= "") and "cup_sel_hint_clear" or "cup_sel_hint"
     local fit_hint = UI.truncate_ui_text(Locale.t(h_key), win_w - 32, 0.55)
     draw_centered_sprite_text(sw / 2, foot_y + 9, fit_hint, 200, 220, 255, 255, 0.55)
+    UI.end_xf()
 end
 
 -- ====================================================================================================
@@ -8421,9 +8666,13 @@ function UI.draw_prestart_save_overwrite_modal(sw, sh, tr, tg, tb)
     UI.draw_action_button(bx2, by, btn_w, btn_h, Locale.t("no"),  nil, (ov.choice == 2), false, tr, tg, tb, 0.72)
 end
 
-function UI.draw_prestart_settings()
+function UI.draw_prestart_settings(dt)
     if not ensure_gui_utility() then return end
     local sw, sh = ml.get_screen_size()
+    local ox, oy, alpha, visible = UI.step_anim(dt, "PRE_START_SETTINGS", sw, sh)
+    if not visible then return end
+    UI.begin_xf(ox, oy, alpha)
+
     local tr, tg, tb = get_theme_rgb()
     local lay = UI.get_prestart_layout(sw, sh)
 
@@ -8434,8 +8683,8 @@ function UI.draw_prestart_settings()
     local right_focused = (App.prestart_mode == "RIGHT_MENU")
 
     -- Subtle dark backdrop behind both frames
-    ml.draw_rect(left_x - 8,  top_y - 8, left_w + 16,  total_h - 62, 16, 18, 28, 195)
-    ml.draw_rect(right_x - 8, top_y - 8, right_w + 16, total_h - 62, 16, 18, 28, 195)
+    UI.rect(left_x - 8,  top_y - 8, left_w + 16,  total_h - 62, 16, 18, 28, 195)
+    UI.rect(right_x - 8, top_y - 8, right_w + 16, total_h - 62, 16, 18, 28, 195)
 
     draw_frame(left_x,  top_y, left_w,  frame_h, tr, tg, tb, 255, 1.0)
     draw_frame(right_x, top_y, right_w, frame_h, tr, tg, tb, 255, 1.0)
@@ -8500,120 +8749,115 @@ function UI.draw_prestart_settings()
         or App.prestart_mode == "MOVE_MAP")
     local adding_new_active = (App.prestart_mode == "EDIT_MAP" and App.prestart_editor and App.prestart_editor.add_new == true)
 
-    if ml.set_clip_rect then
-        ml.set_clip_rect(left_x + 12, lay.list_top, left_w - 24, lay.viewport_h)
-    end
+    if UI.set_clip(left_x + 12, lay.list_top, left_w - 24, lay.viewport_h) then
+        local first_row = App.prestart_track_scroll + 1
+        local last_row  = math.min(lay.total_rows, App.prestart_track_scroll + lay.visible_rows)
+        for row_idx = first_row, last_row do
+            local ry = lay.list_top + (row_idx - first_row) * row_h
+            local is_add_row = (lay.show_add_row and row_idx == #stages + 1)
 
-    local first_row = App.prestart_track_scroll + 1
-    local last_row  = math.min(lay.total_rows, App.prestart_track_scroll + lay.visible_rows)
-    for row_idx = first_row, last_row do
-        local ry = lay.list_top + (row_idx - first_row) * row_h
-        local is_add_row = (lay.show_add_row and row_idx == #stages + 1)
-
-        if is_add_row then
-            local add_sel = track_sel_active and ((App.prestart_track_cursor == row_idx) or adding_new_active)
-            local at_cap = (#stages >= MAX_CUP_STAGES)
-            if add_sel then
-                if at_cap then
-                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 130, 120, 75, 215, sel_thick)
-                else
-                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 220, sel_thick)
-                end
-            else
-                ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 28, 34, 52, 145)
-            end
-            local add_lbl = at_cap and Locale.t("add_new_track_max", MAX_CUP_STAGES) or Locale.t("add_new_track")
-            local add_safe = sprite_safe(add_lbl)
-            local max_add_w = math.max(100, sel_w - 24)
-            local raw_add_w = measure_ui_text(add_safe, add_sc) or 0
-            local use_add_sc = (raw_add_w > max_add_w and raw_add_w > 0) and (add_sc * (max_add_w / raw_add_w)) or add_sc
-            local _, use_add_th = measure_ui_text("Ag", use_add_sc)
-            use_add_th = (use_add_th and use_add_th > 0) and use_add_th or add_th
-            local ar = at_cap and (add_sel and 235 or 175) or (add_sel and 255 or 160)
-            local ag = at_cap and (add_sel and 235 or 180) or (add_sel and 255 or 230)
-            local ab = at_cap and (add_sel and 245 or 195) or (add_sel and 255 or 255)
-            draw_centered_sprite_text(row_x + row_w / 2, ry + math.floor((row_h - use_add_th) / 2), add_lbl, ar, ag, ab, 255, use_add_sc)
-        else
-            local st = stages[row_idx]
-            if st then
-                local is_missing = CupParser.is_stage_missing(st)
-                local is_moving = (App.prestart_mode == "MOVE_MAP" and App.prestart_track_cursor == row_idx)
-                local is_sel = track_sel_active and (not adding_new_active) and (App.prestart_track_cursor == row_idx)
-
-                if is_moving then
-                    draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 55, 145, 215, 235, sel_thick)
-                elseif is_sel then
-                    if is_missing then
-                        draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 195, 58, 58, 225, sel_thick)
+            if is_add_row then
+                local add_sel = track_sel_active and ((App.prestart_track_cursor == row_idx) or adding_new_active)
+                local at_cap = (#stages >= MAX_CUP_STAGES)
+                if add_sel then
+                    if at_cap then
+                        draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 130, 120, 75, 215, sel_thick)
                     else
-                        draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 215, sel_thick)
+                        draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 220, sel_thick)
                     end
-                elseif is_missing then
-                    ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 58, 22, 28, 178)
-                elseif row_idx % 2 == 0 then
-                    ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 24, 30, 46, 145)
                 else
-                    ml.draw_rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 32, 38, 56, 145)
+                    UI.rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 28, 34, 52, 145)
                 end
+                local add_lbl = at_cap and Locale.t("add_new_track_max", MAX_CUP_STAGES) or Locale.t("add_new_track")
+                local add_safe = sprite_safe(add_lbl)
+                local max_add_w = math.max(100, sel_w - 24)
+                local raw_add_w = measure_ui_text(add_safe, add_sc) or 0
+                local use_add_sc = (raw_add_w > max_add_w and raw_add_w > 0) and (add_sc * (max_add_w / raw_add_w)) or add_sc
+                local _, use_add_th = measure_ui_text("Ag", use_add_sc)
+                use_add_th = (use_add_th and use_add_th > 0) and use_add_th or add_th
+                local ar = at_cap and (add_sel and 235 or 175) or (add_sel and 255 or 160)
+                local ag = at_cap and (add_sel and 235 or 180) or (add_sel and 255 or 230)
+                local ab = at_cap and (add_sel and 245 or 195) or (add_sel and 255 or 255)
+                draw_centered_sprite_text(row_x + row_w / 2, ry + math.floor((row_h - use_add_th) / 2), add_lbl, ar, ag, ab, 255, use_add_sc)
+            else
+                local st = stages[row_idx]
+                if st then
+                    local is_missing = CupParser.is_stage_missing(st)
+                    local is_moving = (App.prestart_mode == "MOVE_MAP" and App.prestart_track_cursor == row_idx)
+                    local is_sel = track_sel_active and (not adding_new_active) and (App.prestart_track_cursor == row_idx)
 
-                local text_y = ry + math.floor((row_h - name_th) / 2)
-                local num_str = string.format("%2d.", row_idx)
-                local nr = (is_sel or is_moving) and 255 or (is_missing and 255 or 185)
-                local ng = (is_sel or is_moving) and 255 or (is_missing and 140 or 205)
-                local nb = (is_sel or is_moving) and 255 or (is_missing and 140 or 235)
-                draw_ui_text(row_x + 10, text_y, num_str, nr, ng, nb, 255, name_sc)
+                    if is_moving then
+                        draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 55, 145, 215, 235, sel_thick)
+                    elseif is_sel then
+                        if is_missing then
+                            draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 195, 58, 58, 225, sel_thick)
+                        else
+                            draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 230, 194, 0, 215, sel_thick)
+                        end
+                    elseif is_missing then
+                        UI.rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 58, 22, 28, 178)
+                    elseif row_idx % 2 == 0 then
+                        UI.rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 24, 30, 46, 145)
+                    else
+                        UI.rect(row_x + 2, ry + row_pad_y, row_w - 4, row_box_h, 32, 38, 56, 145)
+                    end
 
-                local thumb_x = row_x + num_col_w
-                local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
-                local move_badge_w = 0
-                if is_moving then
-                    local mb = sprite_safe("^ " .. Locale.t("move_map_badge") .. " v")
-                    move_badge_w = (measure_ui_text(mb, 0.56) or 92) + 12
-                    draw_ui_text(row_x + row_w - move_badge_w, ry + math.floor((row_h - 14) / 2), mb, 255, 240, 130, 255, 0.56)
-                end
+                    local text_y = ry + math.floor((row_h - name_th) / 2)
+                    local num_str = string.format("%2d.", row_idx)
+                    local nr = (is_sel or is_moving) and 255 or (is_missing and 255 or 185)
+                    local ng = (is_sel or is_moving) and 255 or (is_missing and 140 or 205)
+                    local nb = (is_sel or is_moving) and 255 or (is_missing and 140 or 235)
+                    draw_ui_text(row_x + 10, text_y, num_str, nr, ng, nb, 255, name_sc)
 
-                local text_x = thumb_x + thumb_w + 14
-                if is_missing then
-                    ml.draw_rect(thumb_x - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, 195, 65, 65, 210)
-                    ml.draw_rect(thumb_x, thumb_y, thumb_w, thumb_h, 34, 14, 18, 255)
-                    draw_centered_sprite_text(thumb_x + thumb_w / 2, thumb_y + math.floor((thumb_h - 18) / 2), "?", 255, 110, 110, 255, 0.72)
+                    local thumb_x = row_x + num_col_w
+                    local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
+                    local move_badge_w = 0
+                    if is_moving then
+                        local mb = sprite_safe("^ " .. Locale.t("move_map_badge") .. " v")
+                        move_badge_w = (measure_ui_text(mb, 0.56) or 92) + 12
+                        draw_ui_text(row_x + row_w - move_badge_w, ry + math.floor((row_h - 14) / 2), mb, 255, 240, 130, 255, 0.56)
+                    end
 
-                    local raw_name = st.folder or st.name or "?"
-                    local miss_tag = Locale.t("cup_stage_missing")
-                    local miss_sc  = math.min(0.84, name_sc + 0.06)
-                    local miss_w   = (measure_ui_text(sprite_safe("  " .. miss_tag), miss_sc) or 100)
-                    local max_raw_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - miss_w)
-                    local fit_raw  = UI.truncate_ui_text(raw_name, max_raw_w, name_sc)
-                    local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
-                    draw_ui_text(text_x, text_y, fit_raw, is_sel and 255 or 235, is_sel and 245 or 195, is_sel and 245 or 195, 255, name_sc)
-                    local _, m_th = measure_ui_text("Ag", miss_sc)
-                    m_th = (m_th and m_th > 0) and m_th or 20
-                    local mr, mg, mb_c = is_sel and 255 or 255, is_sel and 230 or 78, is_sel and 160 or 78
-                    draw_ui_text(text_x + raw_w + 12, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), mr, mg, mb_c, 255, miss_sc)
-                else
-                    UI.draw_track_gfx_thumb(st, thumb_x, thumb_y, thumb_w, thumb_h, 255)
+                    local text_x = thumb_x + thumb_w + 14
+                    if is_missing then
+                        UI.rect(thumb_x - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, 195, 65, 65, 210)
+                        UI.rect(thumb_x, thumb_y, thumb_w, thumb_h, 34, 14, 18, 255)
+                        draw_centered_sprite_text(thumb_x + thumb_w / 2, thumb_y + math.floor((thumb_h - 18) / 2), "?", 255, 110, 110, 255, 0.72)
 
-                    local eff_laps = ((App.opt_laps_override or 0) > 0) and App.opt_laps_override or st.laps
-                    local dir_tag  = UI.get_stage_dir_tag(st)
-                    local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
-                    local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
-                    local laps_txt    = sprite_safe("(" .. Locale.t("laps_short", eff_laps) .. ")")
-                    local laps_w      = measure_ui_text(laps_txt, name_sc) or 48
-                    local right_edge  = row_x + row_w - 14 - move_badge_w
-                    local laps_x      = right_edge - laps_w
-                    local dir_w       = measure_ui_text(sprite_safe(dir_plain), name_sc) or 0
-                    local max_name_w  = math.max(60, (laps_x - 14) - text_x - dir_w)
-                    local fit_tname   = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
-                    local line_str    = fit_tname .. dir_colored
-                    draw_ui_text(text_x, text_y, sprite_safe(line_str), 245, 245, 245, 255, name_sc)
-                    draw_ui_text(laps_x, text_y, laps_txt, 150, 200, 255, 255, name_sc)
+                        local raw_name = st.folder or st.name or "?"
+                        local miss_tag = Locale.t("cup_stage_missing")
+                        local miss_sc  = math.min(0.84, name_sc + 0.06)
+                        local miss_w   = (measure_ui_text(sprite_safe("  " .. miss_tag), miss_sc) or 100)
+                        local max_raw_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - miss_w)
+                        local fit_raw  = UI.truncate_ui_text(raw_name, max_raw_w, name_sc)
+                        local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
+                        draw_ui_text(text_x, text_y, fit_raw, is_sel and 255 or 235, is_sel and 245 or 195, is_sel and 245 or 195, 255, name_sc)
+                        local _, m_th = measure_ui_text("Ag", miss_sc)
+                        m_th = (m_th and m_th > 0) and m_th or 20
+                        local mr, mg, mb_c = is_sel and 255 or 255, is_sel and 230 or 78, is_sel and 160 or 78
+                        draw_ui_text(text_x + raw_w + 12, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), mr, mg, mb_c, 255, miss_sc)
+                    else
+                        UI.draw_track_gfx_thumb(st, thumb_x, thumb_y, thumb_w, thumb_h, 255)
+
+                        local eff_laps = ((App.opt_laps_override or 0) > 0) and App.opt_laps_override or st.laps
+                        local dir_tag  = UI.get_stage_dir_tag(st)
+                        local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
+                        local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
+                        local laps_txt    = sprite_safe("(" .. Locale.t("laps_short", eff_laps) .. ")")
+                        local laps_w      = measure_ui_text(laps_txt, name_sc) or 48
+                        local right_edge  = row_x + row_w - 14 - move_badge_w
+                        local laps_x      = right_edge - laps_w
+                        local dir_w       = measure_ui_text(sprite_safe(dir_plain), name_sc) or 0
+                        local max_name_w  = math.max(60, (laps_x - 14) - text_x - dir_w)
+                        local fit_tname   = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
+                        local line_str    = fit_tname .. dir_colored
+                        draw_ui_text(text_x, text_y, sprite_safe(line_str), 245, 245, 245, 255, name_sc)
+                        draw_ui_text(laps_x, text_y, laps_txt, 150, 200, 255, 255, name_sc)
+                    end
                 end
             end
         end
-    end
-
-    if ml.clear_clip_rect then
-        ml.clear_clip_rect()
+        UI.clear_clip()
     end
 
     if has_scrollbar then
@@ -8730,7 +8974,7 @@ function UI.draw_prestart_settings()
         if selected then
             draw_panel(right_x + 20, row_y - 4, right_w - 40, sel_h, 230, 194, 0, 210, 0.8)
         else
-            ml.draw_rect(right_x + 24, row_y - 1, right_w - 48, box_h, 28, 34, 52, 140)
+            UI.rect(right_x + 24, row_y - 1, right_w - 48, box_h, 28, 34, 52, 140)
         end
         local text_y = row_y - 1 + math.floor((box_h - row_th) / 2)
         local lr, lg, lb = selected and 255 or 190, selected and 255 or 210, selected and 255 or 235
@@ -8762,7 +9006,7 @@ function UI.draw_prestart_settings()
             draw_ui_text(tag_x - tag_gap - vw, text_y, val_safe, vr, vg, vb, 255, row_scale)
 
             if selected then
-                ml.draw_rect(tag_x - 5, tag_y - 2, tag_w + 10, tag_th + 4, 48, 12, 16, 200)
+                UI.rect(tag_x - 5, tag_y - 2, tag_w + 10, tag_th + 4, 48, 12, 16, 200)
             end
             draw_ui_text(tag_x, tag_y, tag_safe, 255, 78, 78, 255, tag_scale)
         elseif item.wrap_arrows then
@@ -8882,10 +9126,11 @@ function UI.draw_prestart_settings()
     end
 
     local foot_y = top_y + total_h - (bcfg.footer_bottom_y or 44)
-    ml.draw_rect(left_x - 8, foot_y - 6, lay.total_w + 16, 52, 14, 16, 26, 200)
+    UI.rect(left_x - 8, foot_y - 6, lay.total_w + 16, 52, 14, 16, 26, 200)
     draw_frame(left_x, foot_y, lay.total_w, 40, tr, tg, tb, 230, 0.7)
     local fit_hint = UI.truncate_ui_text(Locale.t(hint_key), lay.total_w - 32, 0.58)
     draw_centered_sprite_text(sw / 2, foot_y + 9, fit_hint, 200, 220, 255, 255, 0.58)
+    UI.end_xf()
 end
 
 function UI.draw_waiting_for_confirm_prompt()
@@ -8988,11 +9233,11 @@ end
 
 function UI.draw_h_scrollbar(x, y, w, h, scroll_px, max_scroll_px, visible_ratio, tr, tg, tb)
     if max_scroll_px <= 0 then return end
-    ml.draw_rect(x, y, w, h, 24, 28, 42, 180)
+    UI.rect(x, y, w, h, 24, 28, 42, 180)
     local thumb_w = math.max(36, math.floor(w * clamp(visible_ratio, 0.1, 1.0)))
     local frac = clamp(scroll_px / max_scroll_px, 0, 1)
     local thumb_x = x + math.floor((w - thumb_w) * frac)
-    ml.draw_rect(thumb_x, y, thumb_w, h, tr, tg, tb, 230)
+    UI.rect(thumb_x, y, thumb_w, h, tr, tg, tb, 230)
 end
 
 -- Track preview image resolver (gfx/<folder>.png/.jpg/.bmp/.tga, levels/<folder>/, then Re-Volt default gfx/acclaim.bmp)
@@ -9199,8 +9444,8 @@ end
 
 function UI.draw_track_gfx_thumb(stage, x, y, w, h, alpha)
     local a = alpha or 255
-    ml.draw_rect(x - 2, y - 2, w + 4, h + 4, 80, 95, 130, math.floor(a * 0.7))
-    ml.draw_rect(x, y, w, h, 18, 22, 34, a)
+    UI.rect(x - 2, y - 2, w + 4, h + 4, 80, 95, 130, math.floor(a * 0.7))
+    UI.rect(x, y, w, h, 18, 22, 34, a)
     local path = UI.resolve_track_gfx_path(stage) or UI.resolve_default_track_gfx_path()
     local mirrored = (stage and stage.mirrored == true) or false
     local reversed = (stage and stage.reversed == true) or false
@@ -9223,12 +9468,12 @@ function UI.draw_track_gfx_thumb(stage, x, y, w, h, alpha)
                 local sw_src = mirrored and -iw or iw
                 local sy = reversed and ih or 0
                 local sh_src = reversed and -ih or ih
-                ml.draw_image_part(path, x, y, w, h, sx, sy, sw_src, sh_src, 255, 255, 255, a)
+                UI.image_part(path, x, y, w, h, sx, sy, sw_src, sh_src, 255, 255, 255, a)
                 drew_flipped = true
             end
         end
         if not drew_flipped then
-            ml.draw_image(path, x, y, w, h, 255, 255, 255, a)
+            UI.image(path, x, y, w, h, 255, 255, 255, a)
         end
     else
         local lbl = (stage and stage.folder and stage.folder ~= "") and string.upper(stage.folder) or "TRACK"
@@ -9248,7 +9493,7 @@ function UI.draw_track_gfx_thumb(stage, x, y, w, h, alpha)
         local bh = math.min(h - 2, th + pad_y * 2)
         local bx = x + w - bw - 1
         local by = y + h - bh - 1
-        ml.draw_rect(bx, by, bw, bh, 12, 16, 26, math.floor(a * 0.86))
+        UI.rect(bx, by, bw, bh, 12, 16, 26, math.floor(a * 0.86))
         draw_centered_sprite_text(bx + bw / 2, by + math.floor((bh - th) / 2), dir_tag, 255, 195, 70, a, b_scale)
     end
 end
@@ -9355,6 +9600,16 @@ end
 function UI.draw_post_race_standings(dt)
     if not ensure_gui_utility() then return end
     local sw, sh = ml.get_screen_size()
+    local ox, oy, alpha, visible, dim_factor = UI.step_anim(dt, "POST_RACE_STANDINGS", sw, sh)
+    if not visible then return end
+
+    -- Keep full-screen dim backdrop stationary while the framed standings window slides in/out
+    local bg_dim_a = math.floor(175 * (dim_factor or 1.0))
+    if bg_dim_a > 0 then
+        ml.draw_rect(0, 0, sw, sh, 6, 8, 14, bg_dim_a)
+    end
+    UI.begin_xf(ox, oy, alpha)
+
     local tr, tg, tb = get_theme_rgb()
 
     local lay     = get_standings_layout(sh)
@@ -9376,9 +9631,7 @@ function UI.draw_post_race_standings(dt)
         App.standings_scroll_visual = target_scroll_px
     end
 
-    -- Full-screen dim backdrop so background cars never distract while results are locked
-    ml.draw_rect(0, 0, sw, sh, 6, 8, 14, 175)
-    ml.draw_rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 225)
+    UI.rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 225)
     draw_frame(wx, wy, win_w, win_h, tr, tg, tb, 255, 1.0)
 
     -- Header
@@ -9417,72 +9670,75 @@ function UI.draw_post_race_standings(dt)
     local viewport_h = lay.viewport_h
     local row_bg_w   = scrollable and (win_w - 54) or (win_w - 40)
 
-    if scrollable and ml.set_clip_rect then
-        ml.set_clip_rect(wx + 16, list_top, win_w - 36, viewport_h)
+    local clip_ok = true
+    if scrollable then
+        clip_ok = UI.set_clip(wx + 16, list_top, win_w - 36, viewport_h)
     end
 
-    for _, row in ipairs(App.standings_rows) do
-        row.visual_slot = row.visual_slot + (row.cur_rank - row.visual_slot) * lerp_rate
-        local ry = list_top + (row.visual_slot - 1) * row_h - (scrollable and App.standings_scroll_visual or 0)
+    if clip_ok then
+        for _, row in ipairs(App.standings_rows) do
+            row.visual_slot = row.visual_slot + (row.cur_rank - row.visual_slot) * lerp_rate
+            local ry = list_top + (row.visual_slot - 1) * row_h - (scrollable and App.standings_scroll_visual or 0)
 
-        if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4) then
-            local entry = row.entry
+            if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4) then
+                local entry = row.entry
 
-            -- Row background highlight for humans
-            if entry.is_human then
-                local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
-                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 55)
-            else
-                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, 30, 36, 52, 95)
-            end
-
-            local text_y = ry + (row_h - 24) / 2
-            local rc = get_standing_rank_color(row.cur_rank)
-            local delta = row.prev_rank - row.cur_rank
-            local pos_str = rc.hex .. tostring(row.cur_rank)
-            if delta > 0 then
-                pos_str = pos_str .. " {55FF77}+" .. tostring(delta) .. "{FFFFFF}"
-            elseif delta < 0 then
-                pos_str = pos_str .. " {FF6666}" .. tostring(delta) .. "{FFFFFF}"
-            end
-
-            draw_ui_text(col_pos, text_y, pos_str, 255, 255, 255, 255, font_sc)
-            draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
-
-            local name_str
-            if entry.is_human then
-                local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
-                if (App.player_count or 1) >= 2 then
-                    name_str = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+                -- Row background highlight for humans
+                if entry.is_human then
+                    local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
+                    UI.rect(wx + 20, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 55)
                 else
-                    name_str = pcol .. entry.name
+                    UI.rect(wx + 20, ry + 2, row_bg_w, row_h - 4, 30, 36, 52, 95)
                 end
-            else
-                name_str = rc.hex .. entry.name
-            end
-            draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
 
-            local rrank_str = row.race_rank and ("#" .. tostring(row.race_rank)) or "--"
-            draw_ui_text(col_race, text_y, rrank_str, 220, 220, 220, 255, font_sc)
+                local text_y = ry + (row_h - 24) / 2
+                local rc = get_standing_rank_color(row.cur_rank)
+                local delta = row.prev_rank - row.cur_rank
+                local pos_str = rc.hex .. tostring(row.cur_rank)
+                if delta > 0 then
+                    pos_str = pos_str .. " {55FF77}+" .. tostring(delta) .. "{FFFFFF}"
+                elseif delta < 0 then
+                    pos_str = pos_str .. " {FF6666}" .. tostring(delta) .. "{FFFFFF}"
+                end
 
-            local time_str = row.finish_time and format_time(row.finish_time, row.is_estimated) or "--:--.---"
-            local tc_r, tc_g, tc_b = row.is_estimated and 210 or 235, row.is_estimated and 195 or 235, row.is_estimated and 140 or 235
-            draw_ui_text(col_time, text_y, time_str, tc_r, tc_g, tc_b, 255, font_sc * 0.92)
+                draw_ui_text(col_pos, text_y, pos_str, 255, 255, 255, 255, font_sc)
+                draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
 
-            draw_ui_text(col_pts, text_y, tostring(row.display_points), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+                local name_str
+                if entry.is_human then
+                    local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
+                    if (App.player_count or 1) >= 2 then
+                        name_str = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+                    else
+                        name_str = pcol .. entry.name
+                    end
+                else
+                    name_str = rc.hex .. entry.name
+                end
+                draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
 
-            if row.pending_points > 0 then
-                draw_ui_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
-            elseif (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE") and row.awarded_points > 0 then
-                draw_ui_text(col_add, text_y, "(+" .. tostring(row.awarded_points) .. ")", 150, 210, 160, 255, font_sc * 0.88)
-            else
-                draw_ui_text(col_add, text_y, "+0", 140, 140, 150, 255, font_sc * 0.88)
+                local rrank_str = row.race_rank and ("#" .. tostring(row.race_rank)) or "--"
+                draw_ui_text(col_race, text_y, rrank_str, 220, 220, 220, 255, font_sc)
+
+                local time_str = row.finish_time and format_time(row.finish_time, row.is_estimated) or "--:--.---"
+                local tc_r, tc_g, tc_b = row.is_estimated and 210 or 235, row.is_estimated and 195 or 235, row.is_estimated and 140 or 235
+                draw_ui_text(col_time, text_y, time_str, tc_r, tc_g, tc_b, 255, font_sc * 0.92)
+
+                draw_ui_text(col_pts, text_y, tostring(row.display_points), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+
+                if row.pending_points > 0 then
+                    draw_ui_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
+                elseif (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE") and row.awarded_points > 0 then
+                    draw_ui_text(col_add, text_y, "(+" .. tostring(row.awarded_points) .. ")", 150, 210, 160, 255, font_sc * 0.88)
+                else
+                    draw_ui_text(col_add, text_y, "+0", 140, 140, 150, 255, font_sc * 0.88)
+                end
             end
         end
-    end
 
-    if scrollable and ml.clear_clip_rect then
-        ml.clear_clip_rect()
+        if scrollable then
+            UI.clear_clip()
+        end
     end
 
     if scrollable then
@@ -9513,6 +9769,7 @@ function UI.draw_post_race_standings(dt)
         end
     end
     draw_centered_sprite_text(sw / 2, foot_y, prompt, 255, 225, 85, 255, 0.74)
+    UI.end_xf()
 end
 
 local function draw_bold_centered_text(cx, y, text, r, g, b, a, scale)
@@ -9724,6 +9981,16 @@ local function draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
 end
 
 function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+    local ox, oy, alpha, visible, dim_factor = UI.step_anim(dt, "PODIUM_SUMMARY", sw, sh)
+    if not visible then return end
+
+    -- Keep full-screen translucent backdrop stationary while the Stage 12 window slides down off-screen
+    local bg_dim_a = math.floor(155 * (dim_factor or 1.0))
+    if bg_dim_a > 0 then
+        ml.draw_rect(0, 0, sw, sh, 6, 8, 14, bg_dim_a)
+    end
+    UI.begin_xf(ox, oy, alpha)
+
     local sorted = App.podium_sorted or {}
     local stages = App.stages or {}
     local lay    = UI.get_podium_summary_layout(sw, sh)
@@ -9759,9 +10026,7 @@ function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
     local scroll_y_vis = v_scrollable and App.podium_summary_scroll_row_vis or 0
     local scroll_x_vis = h_scrollable and App.podium_summary_scroll_col_vis or 0
 
-    -- Translucent backdrop matching Stage 11 so the live 3D podium stays visible behind the table
-    ml.draw_rect(0, 0, sw, sh, 6, 8, 14, 155)
-    ml.draw_rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 218)
+    UI.rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 218)
     draw_frame(wx, wy, win_w, win_h, 230, 194, 0, 255, 1.0)
 
     draw_centered_sprite_text(sw / 2, wy + 16, App.cup_name .. " - " .. Locale.t("podium_race_summary"), 255, 215, 70, 255, 0.84)
@@ -9798,28 +10063,25 @@ function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
 
     -- Horizontally clipped Track Headers (#s + gfx thumbnail + short track name)
     if m > 0 then
-        if ml.set_clip_rect then
-            ml.set_clip_rect(tracks_clip_x, hdr_top, tracks_clip_w, hdr_h)
-        end
-        local thumb_w = math.min(92, lay.track_col_w - 22)
-        local thumb_h = 52
-        for s = 1, m do
-            local st = stages[s]
-            local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
-            if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
-                local col_mid = col_x + lay.track_col_w / 2
-                if s % 2 == 0 then
-                    ml.draw_rect(col_x, hdr_top, lay.track_col_w, hdr_h, 255, 255, 255, 10)
+        if UI.set_clip(tracks_clip_x, hdr_top, tracks_clip_w, hdr_h) then
+            local thumb_w = math.min(92, lay.track_col_w - 22)
+            local thumb_h = 52
+            for s = 1, m do
+                local st = stages[s]
+                local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
+                if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
+                    local col_mid = col_x + lay.track_col_w / 2
+                    if s % 2 == 0 then
+                        UI.rect(col_x, hdr_top, lay.track_col_w, hdr_h, 255, 255, 255, 10)
+                    end
+                    draw_centered_sprite_text(col_mid, hdr_top + 2, "#" .. tostring(s), 255, 215, 70, 255, 0.54)
+                    UI.draw_track_gfx_thumb(st, math.floor(col_mid - thumb_w / 2), hdr_top + 24, thumb_w, thumb_h, 255)
+                    local raw_tname = (st and st.name and st.name ~= "") and st.name or ((st and st.folder) or ("Track " .. tostring(s)))
+                    local short_tname = UI.truncate_ui_text(raw_tname, lay.track_col_w - 10, 0.42)
+                    draw_centered_sprite_text(col_mid, hdr_top + 82, short_tname, 185, 215, 255, 255, 0.42)
                 end
-                draw_centered_sprite_text(col_mid, hdr_top + 2, "#" .. tostring(s), 255, 215, 70, 255, 0.54)
-                UI.draw_track_gfx_thumb(st, math.floor(col_mid - thumb_w / 2), hdr_top + 24, thumb_w, thumb_h, 255)
-                local raw_tname = (st and st.name and st.name ~= "") and st.name or ((st and st.folder) or ("Track " .. tostring(s)))
-                local short_tname = UI.truncate_ui_text(raw_tname, lay.track_col_w - 10, 0.42)
-                draw_centered_sprite_text(col_mid, hdr_top + 82, short_tname, 185, 215, 255, 255, 0.42)
             end
-        end
-        if ml.clear_clip_rect then
-            ml.clear_clip_rect()
+            UI.clear_clip()
         end
 
         -- Edge arrows when more tracks exist off-screen to the left or right
@@ -9835,146 +10097,136 @@ function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
     end
 
     -- PASS 1: Vertically clipped row strips & Frozen Left Pane (#, Carbox, Racer Name)
-    if ml.set_clip_rect then
-        ml.set_clip_rect(row_bg_x - 2, list_top, row_bg_w + 4, viewport_h)
-    end
-    for idx, entry in ipairs(sorted) do
-        local ry = list_top + (idx - 1) * row_h - scroll_y_vis
-        if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
-            if entry.is_human then
-                local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
-                ml.draw_rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 58)
-            elseif idx % 2 == 0 then
-                ml.draw_rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, 22, 27, 40, 100)
-            else
-                ml.draw_rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, 32, 38, 56, 100)
+    if UI.set_clip(row_bg_x - 2, list_top, row_bg_w + 4, viewport_h) then
+        for idx, entry in ipairs(sorted) do
+            local ry = list_top + (idx - 1) * row_h - scroll_y_vis
+            if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
+                if entry.is_human then
+                    local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
+                    UI.rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 58)
+                elseif idx % 2 == 0 then
+                    UI.rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, 22, 27, 40, 100)
+                else
+                    UI.rect(row_bg_x, ry + 2, row_bg_w, row_h - 4, 32, 38, 56, 100)
+                end
+
+                local _, th = measure_ui_text("Ag", font_sc)
+                local text_y = ry + (row_h - (th or 20)) / 2
+                local rc = get_standing_rank_color(idx)
+                draw_ui_text(col_pos, text_y, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+                draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
+
+                local name_str = format_podium_racer_name(entry, rt.human_count, rc.hex)
+                local fit_name = UI.truncate_colored_text(name_str, lay.name_w, font_sc)
+                draw_ui_text(col_name, text_y, fit_name, 255, 255, 255, 255, font_sc)
             end
-
-            local _, th = measure_ui_text("Ag", font_sc)
-            local text_y = ry + (row_h - (th or 20)) / 2
-            local rc = get_standing_rank_color(idx)
-            draw_ui_text(col_pos, text_y, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
-            draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
-
-            local name_str = format_podium_racer_name(entry, rt.human_count, rc.hex)
-            local fit_name = UI.truncate_colored_text(name_str, lay.name_w, font_sc)
-            draw_ui_text(col_name, text_y, fit_name, 255, 255, 255, 255, font_sc)
         end
-    end
-    if ml.clear_clip_rect then
-        ml.clear_clip_rect()
+        UI.clear_clip()
     end
 
     -- PASS 2: 2D Clipped Track Cells (Place + colored "(+pts)")
     if m > 0 then
-        if ml.set_clip_rect then
-            ml.set_clip_rect(tracks_clip_x, list_top, tracks_clip_w, viewport_h)
-        end
-
-        -- Subtle alternating column strips & vertical column gridlines
-        for s = 1, m do
-            local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
-            if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
-                if s % 2 == 0 then
-                    ml.draw_rect(col_x, list_top, lay.track_col_w, viewport_h, 255, 255, 255, 9)
-                end
-                if s > 1 then
-                    ml.draw_rect(col_x, list_top, 1, viewport_h, 140, 165, 210, 36)
+        if UI.set_clip(tracks_clip_x, list_top, tracks_clip_w, viewport_h) then
+            -- Subtle alternating column strips & vertical column gridlines
+            for s = 1, m do
+                local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
+                if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
+                    if s % 2 == 0 then
+                        UI.rect(col_x, list_top, lay.track_col_w, viewport_h, 255, 255, 255, 9)
+                    end
+                    if s > 1 then
+                        UI.rect(col_x, list_top, 1, viewport_h, 140, 165, 210, 36)
+                    end
                 end
             end
-        end
 
-        local base_cell_sc = math.min(font_sc, 0.56)
-        local max_cell_w   = lay.track_col_w - 10
-        local results_2d   = App.stage_results or {}
+            local base_cell_sc = math.min(font_sc, 0.56)
+            local max_cell_w   = lay.track_col_w - 10
+            local results_2d   = App.stage_results or {}
 
-        for idx, entry in ipairs(sorted) do
-            local ry = list_top + (idx - 1) * row_h - scroll_y_vis
-            if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
-                for s = 1, m do
-                    local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
-                    if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
-                        local col_mid = col_x + lay.track_col_w / 2
-                        local st_map  = results_2d[s]
-                        local rec     = st_map and st_map[entry.slot] or nil
+            for idx, entry in ipairs(sorted) do
+                local ry = list_top + (idx - 1) * row_h - scroll_y_vis
+                if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
+                    for s = 1, m do
+                        local col_x = tracks_start_x + (s - 1) * lay.track_col_w - scroll_x_vis
+                        if col_x + lay.track_col_w >= tracks_clip_x - 4 and col_x <= tracks_clip_x + tracks_clip_w + 4 then
+                            local col_mid = col_x + lay.track_col_w / 2
+                            local st_map  = results_2d[s]
+                            local rec     = st_map and st_map[entry.slot] or nil
 
-                        if not rec then
-                            local _, th = measure_ui_text("--", base_cell_sc)
-                            draw_centered_sprite_text(col_mid, ry + (row_h - (th or 18)) / 2, "--", 125, 135, 155, 220, base_cell_sc)
-                        elseif rec.skipped or not rec.place then
-                            local sk_lbl = Locale.ts("summary_skip_cell")
-                            local _, th = measure_ui_text(sk_lbl, base_cell_sc)
-                            draw_centered_sprite_text(col_mid, ry + (row_h - (th or 18)) / 2, sk_lbl, 145, 152, 168, 225, base_cell_sc)
-                        else
-                            local place_str = UI.format_place_ordinal(rec.place)
-                            local pts_val   = rec.points or 0
-                            local pts_str   = string.format("(+%d)", pts_val)
+                            if not rec then
+                                local _, th = measure_ui_text("--", base_cell_sc)
+                                draw_centered_sprite_text(col_mid, ry + (row_h - (th or 18)) / 2, "--", 125, 135, 155, 220, base_cell_sc)
+                            elseif rec.skipped or not rec.place then
+                                local sk_lbl = Locale.ts("summary_skip_cell")
+                                local _, th = measure_ui_text(sk_lbl, base_cell_sc)
+                                draw_centered_sprite_text(col_mid, ry + (row_h - (th or 18)) / 2, sk_lbl, 145, 152, 168, 225, base_cell_sc)
+                            else
+                                local place_str = UI.format_place_ordinal(rec.place)
+                                local pts_val   = rec.points or 0
+                                local pts_str   = string.format("(+%d)", pts_val)
 
-                            local cell_sc = base_cell_sc
-                            local gap_px  = 5
-                            local w1, h1  = measure_ui_text(place_str, cell_sc)
-                            local w2      = measure_ui_text(pts_str, cell_sc)
-                            local tot_w   = (w1 or 0) + gap_px + (w2 or 0)
-                            if tot_w > max_cell_w and tot_w > 0 then
-                                cell_sc = math.max(0.36, cell_sc * (max_cell_w / tot_w))
-                                gap_px  = 4
-                                w1, h1  = measure_ui_text(place_str, cell_sc)
-                                w2      = measure_ui_text(pts_str, cell_sc)
-                                tot_w   = (w1 or 0) + gap_px + (w2 or 0)
+                                local cell_sc = base_cell_sc
+                                local gap_px  = 5
+                                local w1, h1  = measure_ui_text(place_str, cell_sc)
+                                local w2      = measure_ui_text(pts_str, cell_sc)
+                                local tot_w   = (w1 or 0) + gap_px + (w2 or 0)
+                                if tot_w > max_cell_w and tot_w > 0 then
+                                    cell_sc = math.max(0.36, cell_sc * (max_cell_w / tot_w))
+                                    gap_px  = 4
+                                    w1, h1  = measure_ui_text(place_str, cell_sc)
+                                    w2      = measure_ui_text(pts_str, cell_sc)
+                                    tot_w   = (w1 or 0) + gap_px + (w2 or 0)
+                                end
+
+                                local start_x = col_mid - tot_w / 2
+                                local cell_y  = ry + (row_h - (h1 or 18)) / 2
+
+                                local pr, pg, pb = 220, 228, 240
+                                if rec.place == 1 then
+                                    pr, pg, pb = 255, 220, 70
+                                elseif rec.place == 2 then
+                                    pr, pg, pb = 215, 228, 245
+                                elseif rec.place == 3 then
+                                    pr, pg, pb = 235, 165, 95
+                                end
+
+                                local gr, gg, gb = 135, 145, 160
+                                if pts_val > 0 then
+                                    gr, gg, gb = 90, 255, 120
+                                end
+
+                                draw_ui_text(start_x, cell_y, place_str, pr, pg, pb, 255, cell_sc)
+                                draw_ui_text(start_x + (w1 or 0) + gap_px, cell_y, pts_str, gr, gg, gb, 255, cell_sc)
                             end
-
-                            local start_x = col_mid - tot_w / 2
-                            local cell_y  = ry + (row_h - (h1 or 18)) / 2
-
-                            local pr, pg, pb = 220, 228, 240
-                            if rec.place == 1 then
-                                pr, pg, pb = 255, 220, 70
-                            elseif rec.place == 2 then
-                                pr, pg, pb = 215, 228, 245
-                            elseif rec.place == 3 then
-                                pr, pg, pb = 235, 165, 95
-                            end
-
-                            local gr, gg, gb = 135, 145, 160
-                            if pts_val > 0 then
-                                gr, gg, gb = 90, 255, 120
-                            end
-
-                            draw_ui_text(start_x, cell_y, place_str, pr, pg, pb, 255, cell_sc)
-                            draw_ui_text(start_x + (w1 or 0) + gap_px, cell_y, pts_str, gr, gg, gb, 255, cell_sc)
                         end
                     end
                 end
             end
-        end
 
-        if ml.clear_clip_rect then
-            ml.clear_clip_rect()
+            UI.clear_clip()
         end
     end
 
     -- PASS 3: Vertically clipped Frozen Right Pane (Total Points)
-    if ml.set_clip_rect then
-        ml.set_clip_rect(right_x - 2, list_top, lay.right_w + 4, viewport_h)
-    end
-    ml.draw_rect(right_x, list_top, lay.right_w, viewport_h, 230, 194, 0, 14)
-    for idx, entry in ipairs(sorted) do
-        local ry = list_top + (idx - 1) * row_h - scroll_y_vis
-        if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
-            local _, th = measure_ui_text("0", font_sc)
-            local text_y = ry + (row_h - (th or 20)) / 2
-            local rc = get_standing_rank_color(idx)
-            draw_centered_sprite_text(right_cx, text_y, tostring(entry.points or 0), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+    if UI.set_clip(right_x - 2, list_top, lay.right_w + 4, viewport_h) then
+        UI.rect(right_x, list_top, lay.right_w, viewport_h, 230, 194, 0, 14)
+        for idx, entry in ipairs(sorted) do
+            local ry = list_top + (idx - 1) * row_h - scroll_y_vis
+            if ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4 then
+                local _, th = measure_ui_text("0", font_sc)
+                local text_y = ry + (row_h - (th or 20)) / 2
+                local rc = get_standing_rank_color(idx)
+                draw_centered_sprite_text(right_cx, text_y, tostring(entry.points or 0), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+            end
         end
-    end
-    if ml.clear_clip_rect then
-        ml.clear_clip_rect()
+        UI.clear_clip()
     end
 
     -- Crisp divider rules on top of row strips separating header, frozen panes, and track scroll area
-    ml.draw_rect(row_bg_x, list_top - 3, row_bg_w, 2, 230, 194, 0, 145)
-    ml.draw_rect(sep_l_x, hdr_top + 2, 1, (list_top + viewport_h) - (hdr_top + 2), 160, 190, 235, 115)
-    ml.draw_rect(sep_r_x, hdr_top + 2, 1, (list_top + viewport_h) - (hdr_top + 2), 230, 194, 0, 135)
+    UI.rect(row_bg_x, list_top - 3, row_bg_w, 2, 230, 194, 0, 145)
+    UI.rect(sep_l_x, hdr_top + 2, 1, (list_top + viewport_h) - (hdr_top + 2), 160, 190, 235, 115)
+    UI.rect(sep_r_x, hdr_top + 2, 1, (list_top + viewport_h) - (hdr_top + 2), 230, 194, 0, 135)
 
     -- Vertical scrollbar (right edge)
     if v_scrollable then
@@ -10014,6 +10266,7 @@ function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
     else
         draw_centered_sprite_text(sw / 2, wy + win_h - 50, Locale.t("podium_hint"), 255, 225, 85, 255, 0.72)
     end
+    UI.end_xf()
 end
 
 function UI.draw_podium_overlay(dt)
@@ -10025,8 +10278,20 @@ function UI.draw_podium_overlay(dt)
     local sorted = App.podium_sorted or {}
     local p = rt.phase
 
-    -- Stage 1, 2, 7, 12-glide: clean camera glides (no blocking UI)
-    if p == "INIT_POSE" or p == "CAM_TO_START" or p == "CAM_TO_PODIUM" or p == "EXIT_CAM_GLIDE" then
+    -- Stage 1, 2, 7: clean camera glides (no blocking UI)
+    if p == "INIT_POSE" or p == "CAM_TO_START" or p == "CAM_TO_PODIUM" then
+        return
+    end
+
+    -- Stage 12 exit slide-out down (plays concurrently over start of 3D EXIT_CAM_GLIDE, or standalone on 2D frontends)
+    if p == "EXIT_CAM_GLIDE" then
+        if UI.anim.active and UI.anim.screen == "PODIUM_SUMMARY" and UI.anim.kind == "slide_out" then
+            UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+        end
+        return
+    end
+    if p == "EXIT_SUMMARY_OUT" then
+        UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
         return
     end
 
@@ -10252,7 +10517,7 @@ end
 
 function UI.draw_stage_transition_fade(dt)
     if App.fade_source == "prestart" then
-        UI.draw_prestart_settings()
+        UI.draw_prestart_settings(dt)
     elseif App.fade_source == "standings" then
         UI.draw_post_race_standings(dt)
     end
@@ -10623,6 +10888,7 @@ function MenuFlow.handle_save_cup_key(key, action)
 end
 
 local function handle_prestart_key(key, action)
+    if UI.is_anim_blocking("PRE_START_SETTINGS") then return end
     if ml.time_now() < App.input_unlock_time then return end
 
     local cup = App.cup_data
@@ -11197,28 +11463,32 @@ local function handle_prestart_key(key, action)
         if App.is_single_player then
             -- Single Player: return directly to GUI 5 (Car Selection) so Player 1 can swap cars immediately
             SettingsBackup.set_track_sfx_muted(true)
-            schedule_menu_transition(50, function()
-                ml.set_game_mode(2)
-                App.state                    = "SELECT_CARS"
-                App.native_gui_seen_open     = false
-                App.native_gui_entered_at    = ml.time_now()
-                App.native_gui_missing_since = nil
-                ml.open_gui(5)
-                log_info("Returned from PRE_START_SETTINGS to GUI 5 (Single Player)")
-            end, "SELECT_CARS")
+            UI.start_slide_out("PRE_START_SETTINGS", function()
+                schedule_menu_transition(15, function()
+                    ml.set_game_mode(2)
+                    App.state                    = "SELECT_CARS"
+                    App.native_gui_seen_open     = false
+                    App.native_gui_entered_at    = ml.time_now()
+                    App.native_gui_missing_since = nil
+                    ml.open_gui(5)
+                    log_info("Returned from PRE_START_SETTINGS to GUI 5 (Single Player)")
+                end, "SELECT_CARS")
+            end)
         else
             -- Split-Screen: return cleanly to GUI 3 (Difficulty) so RVGL resets its split-screen player counter
             SettingsBackup.set_track_sfx_muted(false)
-            schedule_menu_transition(50, function()
-                ml.set_game_mode(15)
-                App.state                    = "SELECT_DIFFICULTY"
-                App.native_gui_seen_open     = false
-                App.native_gui_entered_at    = ml.time_now()
-                App.native_gui_missing_since = nil
-                App.difficulty_confirmed     = false
-                ml.open_gui(3)
-                log_info("Returned from PRE_START_SETTINGS to GUI 3")
-            end, "SELECT_DIFFICULTY")
+            UI.start_slide_out("PRE_START_SETTINGS", function()
+                schedule_menu_transition(15, function()
+                    ml.set_game_mode(15)
+                    App.state                    = "SELECT_DIFFICULTY"
+                    App.native_gui_seen_open     = false
+                    App.native_gui_entered_at    = ml.time_now()
+                    App.native_gui_missing_since = nil
+                    App.difficulty_confirmed     = false
+                    ml.open_gui(3)
+                    log_info("Returned from PRE_START_SETTINGS to GUI 3")
+                end, "SELECT_DIFFICULTY")
+            end)
         end
         return
     end
@@ -11355,9 +11625,11 @@ local function handle_prestart_key(key, action)
             App.active_points     = scheme and scheme.points or { 10, 6, 4, 3, 2, 1 }
             App.point_scheme_name = scheme and scheme.name or ""
             RosterManager.build()
-            App.fade_timer  = 0
-            App.fade_source = "prestart"
-            App.state       = "STAGE_TRANSITION_FADE"
+            UI.start_slide_out("PRE_START_SETTINGS", function()
+                App.fade_timer  = 0
+                App.fade_source = nil
+                App.state       = "STAGE_TRANSITION_FADE"
+            end)
         else
             -- Convenience: pressing Enter on a setting advances cursor toward Start
             App.prestart_cursor = math.min(PRESTART_ITEM_COUNT, App.prestart_cursor + 1)
@@ -11488,6 +11760,7 @@ function on_key_pressed(key, action, player_id)
     end
 
     if App.state == "POST_RACE_PRE_TALLY" or App.state == "POST_RACE_TALLYING" or App.state == "POST_RACE_FINAL" then
+        if UI.is_anim_blocking("POST_RACE_STANDINGS") then return end
         local scroll_delta = 0
         if is_up_input(key, action) then scroll_delta = -1
         elseif is_down_input(key, action) then scroll_delta = 1
@@ -11516,9 +11789,11 @@ function on_key_pressed(key, action, player_id)
             elseif App.state == "POST_RACE_TALLYING" then
                 finalize_tally()
             else
-                App.fade_timer  = 0
-                App.fade_source = "standings"
-                App.state       = "STAGE_TRANSITION_FADE"
+                UI.start_slide_out("POST_RACE_STANDINGS", function()
+                    App.fade_timer  = 0
+                    App.fade_source = nil
+                    App.state       = "STAGE_TRANSITION_FADE"
+                end)
             end
         end
         return
@@ -11617,9 +11892,9 @@ function update(dt)
         MenuFlow.update_frontend()
 
         if App.state == "SELECT_CUP" then
-            UI.draw_unified_cup_selector()
+            UI.draw_unified_cup_selector(dt)
         elseif App.state == "PRE_START_SETTINGS" then
-            UI.draw_prestart_settings()
+            UI.draw_prestart_settings(dt)
         end
         return
     end
@@ -11724,6 +11999,7 @@ function on_profile_change(previous_profile, current_profile)
         tostring(previous_profile), tostring(current_profile)))
     MenuFlow.cancel_pending_transition()
     MenuFlow.cancel_prevmenu_repair()
+    UI.reset_anim()
     SettingsBackup.restore_all()
     Podium.rt                  = nil
     App.state                    = "IDLE"
