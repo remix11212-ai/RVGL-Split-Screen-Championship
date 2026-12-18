@@ -667,7 +667,7 @@ local STRINGS = {
         start_blocked_missing       = "Resolve all missing tracks before starting (%d missing). Use 'Edit Cup Tracks' to replace or remove them.",
         blocked_missing_list        = "Missing track(s): %s",
         prestart_missing_count      = "(%d missing)",
-        prestart_missing_note       = "Missing tracks! Use 'Edit Cup Tracks' to replace or remove them.",
+        prestart_missing_note       = "Missing tracks! Use 'Edit Cup Tracks' to replace/remove them.",
         save_blocked_hint           = "ENTER / ESC: Back to Pre-Start",
         save_blocked_hint_pad       = "A / B: Back to Pre-Start",
         save_form_title             = "SAVE CUP TO FILE",
@@ -723,9 +723,11 @@ local STRINGS = {
         act_locked_missing = "(Locked: Missing Track)",
         edit_map_title     = "CHANGE MAP",
         add_map_title      = "ADD NEW TRACK",
-        edit_map_mirror    = "Mirrored",
-        edit_map_reverse   = "Reversed",
-        edit_map_sprint    = "SPRINT",
+        edit_map_mirror             = "Mirrored",
+        edit_map_reverse            = "Reversed",
+        edit_map_sprint             = "SPRINT",
+        edit_map_search_placeholder = "Type to filter tracks...",
+        edit_map_no_match           = "No matching tracks",
         edit_laps_title    = "CHANGE LAPS",
         edit_laps_step     = "LEFT/RIGHT: +/-1  |  UP/DOWN: +/-5",
         edit_laps_step_pad = "D-PAD L/R: +/-1  |  U/D: +/-5",
@@ -773,8 +775,10 @@ local STRINGS = {
         prestart_hint_left_tracks_pad  = "D-PAD U/D: Select Track | A: Edit / Add | B/START: Back to Rules",
         prestart_hint_track_action     = "UP/DOWN: Option | ENTER: Confirm | ESC: Back to Tracks",
         prestart_hint_track_action_pad = "D-PAD U/D: Option | A: Confirm | B/START: Back to Tracks",
-        prestart_hint_edit_map         = "L/R: Map (LSHIFT +/-10) | UP: Mirror | DOWN: Reverse | ENTER: Accept | ESC: Back",
-        prestart_hint_edit_map_pad     = "D-PAD L/R: Map | UP: Mirror | DOWN: Reverse | A: Accept | B: Back",
+        prestart_hint_edit_map           = "L/R: Map (LSHIFT +/-10) | UP: Mirror | DOWN: Reverse | TYPE: Filter | ENTER: OK | ESC: Back",
+        prestart_hint_edit_map_pad       = "D-PAD L/R: Map | UP: Mirror | DOWN: Reverse | A: Accept | B: Back",
+        prestart_hint_edit_map_clear     = "L/R: Map (LSHIFT +/-10) | UP: Mirror | DOWN: Reverse | BS/ESC: Clear Filter | ENTER: OK",
+        prestart_hint_edit_map_clear_pad = "D-PAD L/R: Map | UP: Mirror | DOWN: Reverse | B: Clear Filter | A: Accept",
         prestart_hint_edit_laps        = "LEFT/RIGHT: +/-1 | UP/DOWN: +/-5 | ENTER: Accept | ESC: Back",
         prestart_hint_edit_laps_pad    = "D-PAD L/R: +/-1 | U/D: +/-5 | A: Accept | B: Back",
         prestart_hint_move_map         = "UP/DOWN: Move Track Position | ENTER: Accept | ESC: Cancel",
@@ -986,9 +990,11 @@ local STRINGS = {
         act_locked_missing = "(Zablok.: brak toru)",
         edit_map_title     = "ZMIEN TOR",
         add_map_title      = "DODAJ NOWY TOR",
-        edit_map_mirror    = "Lustrzany",
-        edit_map_reverse   = "Odwrocony",
-        edit_map_sprint    = "SPRINT",
+        edit_map_mirror             = "Lustrzany",
+        edit_map_reverse            = "Odwrocony",
+        edit_map_sprint             = "SPRINT",
+        edit_map_search_placeholder = "Wpisz nazwe toru...",
+        edit_map_no_match           = "Brak pasujacych torow",
         edit_laps_title    = "ZMIEN OKRAZENIA",
         edit_laps_step     = "LEWO/PRAWO: +/-1  |  GORA/DOL: +/-5",
         edit_laps_step_pad = "D-PAD L/P: +/-1  |  G/D: +/-5",
@@ -1035,8 +1041,10 @@ local STRINGS = {
         prestart_hint_left_tracks_pad  = "D-PAD G/D: Wybierz tor | A: Edytuj / Dodaj | B/START: Powrot do zasad",
         prestart_hint_track_action     = "GORA/DOL: Opcja | ENTER: Zatwierdz | ESC: Powrot do torow",
         prestart_hint_track_action_pad = "D-PAD G/D: Opcja | A: Zatwierdz | B/START: Powrot do torow",
-        prestart_hint_edit_map         = "L/P: Tor (LSHIFT +/-10) | GORA: Lustro | DOL: Odwroc | ENTER: OK | ESC: Cofnij",
-        prestart_hint_edit_map_pad     = "D-PAD L/P: Tor | GORA: Lustro | DOL: Odwroc | A: OK | B: Cofnij",
+        prestart_hint_edit_map           = "L/P: Tor (LSHIFT +/-10) | GORA: Lustro | DOL: Odwroc | PISZ: Filtr | ENTER: OK | ESC: Cofnij",
+        prestart_hint_edit_map_pad       = "D-PAD L/P: Tor | GORA: Lustro | DOL: Odwroc | A: OK | B: Cofnij",
+        prestart_hint_edit_map_clear     = "L/P: Tor (LSHIFT +/-10) | GORA: Lustro | DOL: Odwroc | BS/ESC: Wyczysc filtr | ENTER: OK",
+        prestart_hint_edit_map_clear_pad = "D-PAD L/P: Tor | GORA: Lustro | DOL: Odwroc | B: Wyczysc filtr | A: OK",
         prestart_hint_edit_laps        = "LEWO/PRAWO: +/-1 | GORA/DOL: +/-5 | ENTER: OK | ESC: Cofnij",
         prestart_hint_edit_laps_pad    = "D-PAD L/P: +/-1 | G/D: +/-5 | A: OK | B: Cofnij",
         prestart_hint_move_map         = "GORA/DOL: Przesun tor | ENTER: Zatwierdz | ESC: Anuluj",
@@ -1319,6 +1327,37 @@ function CupParser.get_selectable_tracks()
     CupParser.track_catalog_count = total
     CupParser.track_catalog       = list
     return list
+end
+
+-- Filters selectable tracks by space-separated words anywhere in Track Name (same rules as Cup Selector)
+function CupParser.filter_selectable_tracks(all_tracks, search_text)
+    local out = {}
+    local words = {}
+    for w in string.lower(trim(search_text or "")):gmatch("%S+") do
+        words[#words + 1] = w
+    end
+
+    if #words == 0 then
+        for i = 1, #(all_tracks or {}) do
+            out[i] = all_tracks[i]
+        end
+        return out
+    end
+
+    for _, entry in ipairs(all_tracks or {}) do
+        local lname = string.lower(entry.name or "")
+        local ok = true
+        for _, w in ipairs(words) do
+            if not lname:find(w, 1, true) then
+                ok = false
+                break
+            end
+        end
+        if ok then
+            out[#out + 1] = entry
+        end
+    end
+    return out
 end
 
 local function build_level_folder_map()
@@ -6198,6 +6237,40 @@ function MenuFlow.rebuild_filtered_cups(preferred_key)
     return #filtered
 end
 
+function MenuFlow.rebuild_edit_map_filtered(ed, preferred_level_id)
+    if not ed then return 0 end
+    local prev_entry = (ed.catalog and ed.catalog[ed.cat_idx]) or nil
+    local want_lid   = preferred_level_id or (prev_entry and prev_entry.level_id) or ed.last_level_id
+
+    local filtered = CupParser.filter_selectable_tracks(ed.all_catalog, ed.search_text or "")
+    ed.catalog = filtered
+
+    if #filtered == 0 then
+        ed.cat_idx = 1
+        return 0
+    end
+
+    local matched_idx = nil
+    if want_lid ~= nil then
+        for i = 1, #filtered do
+            if filtered[i].level_id == want_lid then
+                matched_idx = i
+                break
+            end
+        end
+    end
+
+    ed.cat_idx = matched_idx or 1
+    local cur = filtered[ed.cat_idx]
+    if cur then
+        ed.last_level_id = cur.level_id
+        if not CupParser.can_level_reverse(cur) then
+            ed.reversed = false
+        end
+    end
+    return #filtered
+end
+
 function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
     -- Idempotent guard: ignore duplicate re-entry while already inside or transitioning to SELECT_CUP
     if App.state == "SELECT_CUP" or (App.state == "TRANSITIONING" and App.transition_target == "SELECT_CUP") then
@@ -7590,18 +7663,14 @@ end
 
 function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
     local ed = App.prestart_editor
-    if not ed or not ed.catalog or #ed.catalog == 0 then return end
-    local entry = ed.catalog[ed.cat_idx] or ed.catalog[1]
-    local can_rev = CupParser.can_level_reverse(entry)
-    local preview_stage = {
-        level_id = entry.level_id,
-        name     = entry.name,
-        folder   = entry.folder,
-        mirrored = (ed.mirrored == true),
-        reversed = can_rev and (ed.reversed == true),
-    }
+    if not ed or not ed.all_catalog or #ed.all_catalog == 0 then return end
+    local list       = ed.catalog or {}
+    local search_txt = ed.search_text or ""
+    local no_match   = (#list == 0)
+    local entry      = (not no_match) and (list[ed.cat_idx] or list[1]) or nil
+    local can_rev    = entry and CupParser.can_level_reverse(entry) or false
 
-    local mw, mh = 660, 430
+    local mw, mh = 660, 484
     local mx = math.floor((sw - mw) / 2)
     local my = math.floor((sh - mh) / 2)
 
@@ -7610,38 +7679,90 @@ function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
     draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
 
     local title = ed.add_new and Locale.t("add_map_title") or Locale.t("edit_map_title")
-    draw_centered_sprite_text(mx + mw / 2, my + 22, title, 255, 215, 70, 255, 0.82)
+    draw_centered_sprite_text(mx + mw / 2, my + 20, title, 255, 215, 70, 255, 0.82)
 
-    -- Large live track preview (affected by Mirrored/Reversed)
+    -- Live track search bar (same styling & rules as Unified Cup Selector)
+    local sbox_x = mx + 44
+    local sbox_y = my + 58
+    local sbox_w = mw - 88
+    local sbox_h = 36
+    local blink  = (math.floor((ml.time_now() or 0) * 2.4) % 2 == 0)
+    local caret  = blink and "_" or ""
+
+    if search_txt ~= "" and no_match then
+        ml.draw_rect(sbox_x, sbox_y, sbox_w, sbox_h, 24, 26, 34, 200)
+        draw_frame(sbox_x, sbox_y, sbox_w, sbox_h, 120, 125, 140, 200, 0.52)
+    else
+        ml.draw_rect(sbox_x, sbox_y, sbox_w, sbox_h, 18, 22, 36, 210)
+        draw_frame(sbox_x, sbox_y, sbox_w, sbox_h, (search_txt ~= "") and 230 or tr, (search_txt ~= "") and 194 or tg, (search_txt ~= "") and 0 or tb, 210, 0.52)
+    end
+
+    local s_lbl = Locale.t("cup_search_label") .. ": "
+    local s_sc  = 0.54
+    local _, s_th = measure_ui_text("Ag", s_sc)
+    s_th = (s_th and s_th > 0) and s_th or 14
+    local s_ty  = sbox_y + math.floor((sbox_h - s_th) / 2)
+    local lbl_w = measure_ui_text(sprite_safe(s_lbl), s_sc) or 56
+    draw_ui_text(sbox_x + 12, s_ty, sprite_safe(s_lbl), 160, 195, 240, 255, s_sc)
+
+    local max_val_w = math.max(60, sbox_w - 24 - lbl_w)
+    if search_txt == "" then
+        local ph = UI.truncate_ui_text(Locale.t("edit_map_search_placeholder"), max_val_w, s_sc)
+        draw_ui_text(sbox_x + 12 + lbl_w, s_ty, ph, 120, 132, 158, 255, s_sc)
+    elseif no_match then
+        local fit_s = UI.truncate_ui_text(search_txt .. caret, max_val_w, s_sc)
+        draw_ui_text(sbox_x + 12 + lbl_w, s_ty, fit_s, 142, 148, 165, 255, s_sc)
+    else
+        local fit_s = UI.truncate_ui_text(search_txt .. caret, max_val_w, s_sc)
+        draw_ui_text(sbox_x + 12 + lbl_w, s_ty, fit_s, 255, 240, 145, 255, s_sc)
+    end
+
     local thumb_w, thumb_h = 280, 186
     local thumb_x = mx + math.floor((mw - thumb_w) / 2)
-    local thumb_y = my + 66
-    UI.draw_track_gfx_thumb(preview_stage, thumb_x, thumb_y, thumb_w, thumb_h, 255)
+    local thumb_y = my + 114
 
-    -- Left / Right browsing arrows around preview
-    draw_centered_sprite_text(thumb_x - 36, thumb_y + math.floor(thumb_h / 2) - 14, "<", 255, 225, 95, 255, 1.05)
-    draw_centered_sprite_text(thumb_x + thumb_w + 36, thumb_y + math.floor(thumb_h / 2) - 14, ">", 255, 225, 95, 255, 1.05)
+    if no_match then
+        -- Unmatched filter state (same feedback as Cup Selector)
+        draw_centered_sprite_text(mx + mw / 2, thumb_y + 72, Locale.t("edit_map_no_match"), 165, 172, 190, 255, 0.78)
+        draw_centered_sprite_text(mx + mw / 2, thumb_y + 114, Locale.t("cup_search_no_match_sub"), 135, 155, 185, 255, 0.54)
+    else
+        local preview_stage = {
+            level_id = entry.level_id,
+            name     = entry.name,
+            folder   = entry.folder,
+            mirrored = (ed.mirrored == true),
+            reversed = can_rev and (ed.reversed == true),
+        }
 
-    -- Track name + [M]/[R]/[MR] suffix + Sprint badge
-    local dir_tag = UI.get_stage_dir_tag(preview_stage)
-    local suffix_plain = dir_tag and (" [" .. dir_tag .. "]") or ""
-    local sprint_plain = (entry.level_type == 4) and (" [" .. Locale.t("edit_map_sprint") .. "]") or ""
-    local name_scale = 0.72
-    local extra_w = measure_ui_text(sprite_safe(suffix_plain .. sprint_plain), name_scale) or 0
-    local fit_name = UI.truncate_ui_text(entry.name, math.max(120, mw - 64 - extra_w), name_scale)
-    local name_colored = fit_name
-    if dir_tag then
-        name_colored = name_colored .. " {FFBB55}[" .. dir_tag .. "]{FFFFFF}"
+        -- Large live track preview (affected by Mirrored/Reversed)
+        UI.draw_track_gfx_thumb(preview_stage, thumb_x, thumb_y, thumb_w, thumb_h, 255)
+
+        -- Left / Right browsing arrows around preview
+        local ar, ag, ab = (#list > 1) and 255 or 115, (#list > 1) and 225 or 125, (#list > 1) and 95 or 145
+        draw_centered_sprite_text(thumb_x - 36, thumb_y + math.floor(thumb_h / 2) - 14, "<", ar, ag, ab, 255, 1.05)
+        draw_centered_sprite_text(thumb_x + thumb_w + 36, thumb_y + math.floor(thumb_h / 2) - 14, ">", ar, ag, ab, 255, 1.05)
+
+        -- Track name + [M]/[R]/[MR] suffix + Sprint badge
+        local dir_tag = UI.get_stage_dir_tag(preview_stage)
+        local suffix_plain = dir_tag and (" [" .. dir_tag .. "]") or ""
+        local sprint_plain = (entry.level_type == 4) and (" [" .. Locale.t("edit_map_sprint") .. "]") or ""
+        local name_scale = 0.72
+        local extra_w = measure_ui_text(sprite_safe(suffix_plain .. sprint_plain), name_scale) or 0
+        local fit_name = UI.truncate_ui_text(entry.name, math.max(120, mw - 64 - extra_w), name_scale)
+        local name_colored = fit_name
+        if dir_tag then
+            name_colored = name_colored .. " {FFBB55}[" .. dir_tag .. "]{FFFFFF}"
+        end
+        if entry.level_type == 4 then
+            name_colored = name_colored .. " {66CCFF}[" .. Locale.t("edit_map_sprint") .. "]{FFFFFF}"
+        end
+        local full_plain_w = measure_ui_text(sprite_safe(fit_name .. suffix_plain .. sprint_plain), name_scale) or 0
+        draw_ui_text(mx + math.floor((mw - full_plain_w) / 2), thumb_y + thumb_h + 18, sprite_safe(name_colored), 255, 255, 255, 255, name_scale)
+
+        -- Catalog position counter
+        local idx_str = string.format("<  %d / %d  >", ed.cat_idx, #list)
+        draw_centered_sprite_text(mx + mw / 2, thumb_y + thumb_h + 52, idx_str, 165, 200, 245, 255, 0.56)
     end
-    if entry.level_type == 4 then
-        name_colored = name_colored .. " {66CCFF}[" .. Locale.t("edit_map_sprint") .. "]{FFFFFF}"
-    end
-    local full_plain_w = measure_ui_text(sprite_safe(fit_name .. suffix_plain .. sprint_plain), name_scale) or 0
-    draw_ui_text(mx + math.floor((mw - full_plain_w) / 2), thumb_y + thumb_h + 18, sprite_safe(name_colored), 255, 255, 255, 255, name_scale)
-
-    -- Catalog position counter
-    local idx_str = string.format("<  %d / %d  >", ed.cat_idx, #ed.catalog)
-    draw_centered_sprite_text(mx + mw / 2, thumb_y + thumb_h + 52, idx_str, 165, 200, 245, 255, 0.56)
 
     -- Mirrored (UP) & Reversed (DOWN) toggle cards
     local pill_w = 266
@@ -7652,21 +7773,33 @@ function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
 
     local m_on = (ed.mirrored == true)
     local r_on = can_rev and (ed.reversed == true)
-    ml.draw_rect(pill1_x, pill_y, pill_w, pill_h, m_on and 70 or 26, m_on and 58 or 32, m_on and 24 or 48, 205)
-    draw_frame(pill1_x, pill_y, pill_w, pill_h, m_on and 230 or tr, m_on and 194 or tg, m_on and 0 or tb, 235, 0.72)
-    local m_txt = Locale.t("edit_map_mirror") .. ": " .. (m_on and ("{FFCC44}" .. Locale.t("val_on") .. "{FFFFFF}") or ("{99A8C2}" .. Locale.t("val_off") .. "{FFFFFF}"))
-    draw_centered_sprite_text(pill1_x + pill_w / 2, pill_y + 13, m_txt, 255, 255, 255, 255, 0.56)
+    if no_match then
+        ml.draw_rect(pill1_x, pill_y, pill_w, pill_h, 22, 24, 34, 185)
+        draw_frame(pill1_x, pill_y, pill_w, pill_h, 110, 115, 130, 165, 0.72)
+        local m_txt = Locale.t("edit_map_mirror") .. ": " .. (m_on and Locale.t("val_on") or Locale.t("val_off"))
+        draw_centered_sprite_text(pill1_x + pill_w / 2, pill_y + 13, m_txt, 140, 146, 162, 255, 0.56)
 
-    if can_rev then
-        ml.draw_rect(pill2_x, pill_y, pill_w, pill_h, r_on and 70 or 26, r_on and 58 or 32, r_on and 24 or 48, 205)
-        draw_frame(pill2_x, pill_y, pill_w, pill_h, r_on and 230 or tr, r_on and 194 or tg, r_on and 0 or tb, 235, 0.72)
-        local r_txt = Locale.t("edit_map_reverse") .. ": " .. (r_on and ("{FFCC44}" .. Locale.t("val_on") .. "{FFFFFF}") or ("{99A8C2}" .. Locale.t("val_off") .. "{FFFFFF}"))
-        draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 255, 255, 255, 255, 0.56)
-    else
         ml.draw_rect(pill2_x, pill_y, pill_w, pill_h, 22, 24, 34, 185)
         draw_frame(pill2_x, pill_y, pill_w, pill_h, 110, 115, 130, 165, 0.72)
-        local r_txt = Locale.t("edit_map_reverse") .. ": {CC7766}" .. Locale.t("val_na") .. "{FFFFFF}"
-        draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 155, 160, 175, 255, 0.56)
+        local r_txt = Locale.t("edit_map_reverse") .. ": " .. (r_on and Locale.t("val_on") or Locale.t("val_off"))
+        draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 140, 146, 162, 255, 0.56)
+    else
+        ml.draw_rect(pill1_x, pill_y, pill_w, pill_h, m_on and 70 or 26, m_on and 58 or 32, m_on and 24 or 48, 205)
+        draw_frame(pill1_x, pill_y, pill_w, pill_h, m_on and 230 or tr, m_on and 194 or tg, m_on and 0 or tb, 235, 0.72)
+        local m_txt = Locale.t("edit_map_mirror") .. ": " .. (m_on and ("{FFCC44}" .. Locale.t("val_on") .. "{FFFFFF}") or ("{99A8C2}" .. Locale.t("val_off") .. "{FFFFFF}"))
+        draw_centered_sprite_text(pill1_x + pill_w / 2, pill_y + 13, m_txt, 255, 255, 255, 255, 0.56)
+
+        if can_rev then
+            ml.draw_rect(pill2_x, pill_y, pill_w, pill_h, r_on and 70 or 26, r_on and 58 or 32, r_on and 24 or 48, 205)
+            draw_frame(pill2_x, pill_y, pill_w, pill_h, r_on and 230 or tr, r_on and 194 or tg, r_on and 0 or tb, 235, 0.72)
+            local r_txt = Locale.t("edit_map_reverse") .. ": " .. (r_on and ("{FFCC44}" .. Locale.t("val_on") .. "{FFFFFF}") or ("{99A8C2}" .. Locale.t("val_off") .. "{FFFFFF}"))
+            draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 255, 255, 255, 255, 0.56)
+        else
+            ml.draw_rect(pill2_x, pill_y, pill_w, pill_h, 22, 24, 34, 185)
+            draw_frame(pill2_x, pill_y, pill_w, pill_h, 110, 115, 130, 165, 0.72)
+            local r_txt = Locale.t("edit_map_reverse") .. ": {CC7766}" .. Locale.t("val_na") .. "{FFFFFF}"
+            draw_centered_sprite_text(pill2_x + pill_w / 2, pill_y + 13, r_txt, 155, 160, 175, 255, 0.56)
+        end
     end
 end
 
@@ -8706,7 +8839,8 @@ function UI.draw_prestart_settings()
     elseif App.prestart_mode == "TRACK_ACTION_MENU" then
         hint_key = "prestart_hint_track_action"
     elseif App.prestart_mode == "EDIT_MAP" then
-        hint_key = "prestart_hint_edit_map"
+        local has_map_filter = (App.prestart_editor and (App.prestart_editor.search_text or "") ~= "")
+        hint_key = has_map_filter and "prestart_hint_edit_map_clear" or "prestart_hint_edit_map"
     elseif App.prestart_mode == "EDIT_LAPS" then
         hint_key = "prestart_hint_edit_laps"
     elseif App.prestart_mode == "MOVE_MAP" then
@@ -10617,42 +10751,95 @@ local function handle_prestart_key(key, action)
     end
 
     -- ----------------------------------------------------------------------------------------------------
-    -- 4. EDIT MAP / ADD NEW TRACK MODAL
+    -- 4. EDIT MAP / ADD NEW TRACK MODAL (with live multi-word track filter matching Cup Selector rules)
     -- ----------------------------------------------------------------------------------------------------
     if mode == "EDIT_MAP" then
         local ed = App.prestart_editor
-        if not ed or not ed.catalog or #ed.catalog == 0 or not cup then
+        if not ed or not ed.all_catalog or #ed.all_catalog == 0 or not cup then
             App.prestart_editor = nil
             App.prestart_mode   = "LEFT_TRACKS"
             return
         end
-        if is_back_input(key, action) then
+
+        -- Raw navigation / control keys so typing letters (W/A/S/D/Space) NEVER hijacks menu actions
+        local raw_back   = (key == KEY.ESCAPE or key == PAD.B or key == PAD.BACK or key == PAD.START)
+        local raw_left   = (key == KEY.LEFT or key == PAD.DPAD_LEFT)
+        local raw_right  = (key == KEY.RIGHT or key == PAD.DPAD_RIGHT)
+        local raw_up     = (key == KEY.UP or key == PAD.DPAD_UP)
+        local raw_down   = (key == KEY.DOWN or key == PAD.DPAD_DOWN)
+        local raw_accept = (key == KEY.RETURN or key == KEY.KP_ENTER or key == PAD.A)
+
+        -- 1. Esc / B -> first clears active search filter; second (when empty) closes modal
+        if raw_back then
+            if (ed.search_text or "") ~= "" then
+                ed.search_text = ""
+                MenuFlow.rebuild_edit_map_filtered(ed, ed.last_level_id)
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                return
+            end
             local was_add = (ed.add_new == true)
             App.prestart_editor = nil
             App.prestart_mode   = was_add and "LEFT_TRACKS" or "TRACK_ACTION_MENU"
             ml.play_2d_sound(SFX.CANCEL, 100, 44100)
             return
         end
-        local dir = 0
-        if is_left_input(key, action) then dir = -1
-        elseif is_right_input(key, action) then dir = 1 end
-        if dir ~= 0 then
-            local step = (last_input_mode == "keyboard" and ml.is_key_down and ml.is_key_down(KEY.LSHIFT)) and 10 or 1
-            local total = #ed.catalog
-            ed.cat_idx = ((ed.cat_idx - 1 + dir * step) % total) + 1
-            if not CupParser.can_level_reverse(ed.catalog[ed.cat_idx]) then
-                ed.reversed = false
+
+        -- 2. Backspace / Delete -> remove last character from track filter
+        if key == KEY.BACKSPACE or key == KEY.DELETE then
+            local cur = ed.search_text or ""
+            if #cur > 0 then
+                ed.search_text = cur:sub(1, #cur - 1)
+                local cnt = MenuFlow.rebuild_edit_map_filtered(ed, nil)
+                if cnt == 0 then
+                    MenuFlow.play_boxslide_sfx()
+                else
+                    ml.play_2d_sound(SFX.NAV, 75)
+                end
             end
-            UI.play_track_switch_sfx()
             return
         end
-        if is_up_input(key, action) then
+
+        local list  = ed.catalog or {}
+        local total = #list
+
+        -- 3. Left / Right -> browse matched tracks (LShift +/-10; plays boxslide.wav when 0 matches)
+        local dir = 0
+        if raw_left then dir = -1
+        elseif raw_right then dir = 1 end
+        if dir ~= 0 then
+            if total == 0 then
+                MenuFlow.play_boxslide_sfx()
+            elseif total > 1 then
+                local step = (last_input_mode == "keyboard" and ml.is_key_down and ml.is_key_down(KEY.LSHIFT)) and 10 or 1
+                ed.cat_idx = ((ed.cat_idx - 1 + dir * step) % total) + 1
+                local cur_entry = list[ed.cat_idx]
+                if cur_entry then
+                    ed.last_level_id = cur_entry.level_id
+                    if not CupParser.can_level_reverse(cur_entry) then
+                        ed.reversed = false
+                    end
+                end
+                UI.play_track_switch_sfx()
+            end
+            return
+        end
+
+        -- 4. Up / Down -> toggle Mirrored / Reversed (plays boxslide.wav when 0 matches)
+        if raw_up then
+            if total == 0 then
+                MenuFlow.play_boxslide_sfx()
+                return
+            end
             ed.mirrored = not ed.mirrored
             ml.play_2d_sound(SFX.NAV, 100)
             return
         end
-        if is_down_input(key, action) then
-            if CupParser.can_level_reverse(ed.catalog[ed.cat_idx]) then
+        if raw_down then
+            if total == 0 then
+                MenuFlow.play_boxslide_sfx()
+                return
+            end
+            if CupParser.can_level_reverse(list[ed.cat_idx]) then
                 ed.reversed = not ed.reversed
                 ml.play_2d_sound(SFX.NAV, 100)
             else
@@ -10661,43 +10848,66 @@ local function handle_prestart_key(key, action)
             end
             return
         end
-        if is_accept_input(key, action) then
-            local entry = ed.catalog[ed.cat_idx]
-            if entry then
-                local allow_rev = CupParser.can_level_reverse(entry) and (ed.reversed == true)
-                if ed.add_new then
-                    if #stages < MAX_CUP_STAGES then
-                        local def_laps = (entry.level_type == 4) and 1 or 3
-                        stages[#stages + 1] = {
-                            level_id = entry.level_id,
-                            name     = entry.name,
-                            folder   = entry.folder,
-                            laps     = def_laps,
-                            mirrored = (ed.mirrored == true),
-                            reversed = allow_rev,
-                            missing  = false,
-                        }
-                        App.prestart_track_cursor = #stages
-                    end
-                else
-                    local st = stages[ed.stage_idx]
-                    if st then
-                        st.level_id = entry.level_id
-                        st.name     = entry.name
-                        st.folder   = entry.folder
-                        st.mirrored = (ed.mirrored == true)
-                        st.reversed = allow_rev
-                        st.missing  = false
-                        App.prestart_track_cursor = ed.stage_idx
-                    end
-                end
-                CupParser.recompute_special_dir(cup)
-                CupParser.recompute_missing_state(cup)
+
+        -- 5. Enter / A -> accept highlighted track (plays boxslide.wav when 0 matches)
+        if raw_accept then
+            local entry = list[ed.cat_idx]
+            if not entry then
+                MenuFlow.play_boxslide_sfx()
+                return
             end
+            local allow_rev = CupParser.can_level_reverse(entry) and (ed.reversed == true)
+            if ed.add_new then
+                if #stages < MAX_CUP_STAGES then
+                    local def_laps = (entry.level_type == 4) and 1 or 3
+                    stages[#stages + 1] = {
+                        level_id = entry.level_id,
+                        name     = entry.name,
+                        folder   = entry.folder,
+                        laps     = def_laps,
+                        mirrored = (ed.mirrored == true),
+                        reversed = allow_rev,
+                        missing  = false,
+                    }
+                    App.prestart_track_cursor = #stages
+                end
+            else
+                local st = stages[ed.stage_idx]
+                if st then
+                    st.level_id = entry.level_id
+                    st.name     = entry.name
+                    st.folder   = entry.folder
+                    st.mirrored = (ed.mirrored == true)
+                    st.reversed = allow_rev
+                    st.missing  = false
+                    App.prestart_track_cursor = ed.stage_idx
+                end
+            end
+            CupParser.recompute_special_dir(cup)
+            CupParser.recompute_missing_state(cup)
             App.prestart_editor = nil
             App.prestart_mode   = "LEFT_TRACKS"
             UI.ensure_prestart_track_visible(App.prestart_track_cursor)
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            return
+        end
+
+        -- 6. Keyboard typing -> live multi-word filter on Track Name
+        local ch = MenuFlow.sdl_key_to_char(key, false)
+        if ch then
+            local cur = ed.search_text or ""
+            if #cur < 36 then
+                if cur == "" and ch == " " then return end
+                ed.search_text = cur .. ch
+                local cnt = MenuFlow.rebuild_edit_map_filtered(ed, nil)
+                if cnt == 0 then
+                    MenuFlow.play_boxslide_sfx()
+                else
+                    ml.play_2d_sound(SFX.NAV, 65)
+                end
+            else
+                MenuFlow.play_boxslide_sfx()
+            end
         end
         return
     end
@@ -10747,12 +10957,15 @@ local function handle_prestart_key(key, action)
                 end
                 local init_rev = (st.reversed == true) and CupParser.can_level_reverse(catalog[cat_idx])
                 App.prestart_editor = {
-                    add_new   = false,
-                    stage_idx = idx,
-                    catalog   = catalog,
-                    cat_idx   = cat_idx,
-                    mirrored  = (st.mirrored == true),
-                    reversed  = init_rev,
+                    add_new       = false,
+                    stage_idx     = idx,
+                    all_catalog   = catalog,
+                    catalog       = catalog,
+                    cat_idx       = cat_idx,
+                    last_level_id = catalog[cat_idx] and catalog[cat_idx].level_id or nil,
+                    search_text   = "",
+                    mirrored      = (st.mirrored == true),
+                    reversed      = init_rev,
                 }
                 App.prestart_mode = "EDIT_MAP"
                 ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
@@ -10874,12 +11087,15 @@ local function handle_prestart_key(key, action)
                     end
                 end
                 App.prestart_editor = {
-                    add_new   = true,
-                    stage_idx = nil,
-                    catalog   = catalog,
-                    cat_idx   = cat_idx,
-                    mirrored  = false,
-                    reversed  = false,
+                    add_new       = true,
+                    stage_idx     = nil,
+                    all_catalog   = catalog,
+                    catalog       = catalog,
+                    cat_idx       = cat_idx,
+                    last_level_id = catalog[cat_idx] and catalog[cat_idx].level_id or nil,
+                    search_text   = "",
+                    mirrored      = false,
+                    reversed      = false,
                 }
                 App.prestart_mode = "EDIT_MAP"
                 ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
