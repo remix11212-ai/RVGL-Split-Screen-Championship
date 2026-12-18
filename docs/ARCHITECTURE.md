@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~10,556 lines, `160 / 200` top-level locals).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~10,950 lines, `159 / 200` top-level locals).
 
 ---
 
@@ -78,6 +78,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
     > **Note on Mod Directory Renames:** `CupParser.MOD_CUPS_REL` (`"mods/" .. DATA_DIR .. "/cups"`) derives from `DATA_DIR` (while the Cup Selector details row displays the shortened `mods/mod_data/cups/<file>.txt` prefix for compactness). If the mod data directory is ever changed or relocated, update `DATA_DIR` along with any hardcoded path references in `STRINGS` (`save_desc_*`, `save_success_msg`, `mod_cups_subtitle`), `scripts/deploy.ps1`, and the documentation.
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
   - `PODIUM_MESSAGES_REL = "mods/splitscreen_championship_data/podium_messages.txt"`
+  - `CUSTOM_CPU_CLASSES_REL = "mods/splitscreen_championship_data/custom_cpu_classes.txt"`
   - `SAVE_VERSION = 2`, `PRESTART_SETTINGS_VERSION = 1`
 - **Input & Audio Constants:**
   - SDL keycodes grouped in `KEY`: `KEY.RETURN (13)`, `KEY.ESCAPE (27)`, `KEY.F8`, `KEY.KP_ENTER (1073741912)`, `KEY.RIGHT`, `KEY.LEFT`, `KEY.DOWN`, `KEY.UP`, `KEY.LSHIFT`.
@@ -91,7 +92,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 - **Car Classification & Pacing:**
   - `CLOCKWORK_CARNAGE_RATING = -221`, `DEFAULT_CLOCKWORK_FOLDERS = { wincar, wincar2, wincar3, wincar4 }`.
   - `RATING_NAMES`: Maps `-221` (`Clockwork Carnage`) and `0..5` (`Rookie` through `Super Pro`).
-  - `CPU_CLASS_MODES` (12 ordered mode identifiers) & `FORCED_CLASS_RATING` (maps `RATING_ROOKIE`..`RATING_SUPERPRO` to `0..5`).
+  - `CPU_CLASS_MODES` (10 built-in ordered mode identifiers; custom classes from `custom_cpu_classes.txt` occupy indices `11+`) & `FORCED_CLASS_RATING` (maps `RATING_ROOKIE`..`RATING_SUPERPRO` to `0..5`).
   - `STOCK_MAX_MODEL_ID = 27`, `MAX_NATIVE_CARS = 16`, `MAX_TOTAL_CARS = 30`, `DEBOUNCE_SECONDS = 0.60`, `TALLY_TICK_SECONDS = 0.30`, `FADE_SECONDS = 2.00`, `FADE_TEXT_IN_SECONDS = 0.50`, `FADE_TEXT_OUT_SECONDS = 0.50`.
 - **Compatibility Helpers:**
   - `get_gui_button_str_id(gui_id, button_id)`: Wraps `ml.get_gui_button_string_id` with fallback to `ml.get_gui_button_text`.
@@ -162,16 +163,17 @@ Centralized state-guard ensuring RVGL's user settings, profile unlocks, GUI stri
 
 Manages car catalog scanning, CPU roster construction, standings sorting, in-race enforcement, and reverse starting grids.
 
-- **`CarCatalogCache` & `ensure_car_catalog_scanned()`:**
+- **`CarCatalogCache`, `ensure_car_catalog_scanned()`, & `CustomCpuClasses`:**
   - Cached by `ml.get_total_car_models_count()` so scanning runs once per car catalog state.
   - Scans all car models (`0 .. total_models - 1`) to detect:
     - `has_superpro_cpu`: At least one `rating == 5` model with `ml.is_car_model_cpu_selectable(mid) == true`.
     - `clockwork_default`: Models whose normalized folder name is in `DEFAULT_CLOCKWORK_FOLDERS` (`wincar`..`wincar4`).
     - `clockwork_custom` / `has_clockwork_rating`: Models with `api_rating == -221` (with fallback parsing of `Rating` in `cars/<folder>/parameters.txt` in case RVGL clamps negative ratings in memory).
-    - `ufo_model_id` / `trolley_model_id`: Model IDs matching folder names `"ufo"` and `"trolley"`.
+    - `folder_to_model`: Lowercase `cars/<folder>` lookup map to RVGL `model_id` for validating custom CPU classes.
+  - **`CustomCpuClasses.load_once()` & `CarCatalogCache.get_car_name()`:** Parses `mods/splitscreen_championship_data/custom_cpu_classes.txt` (`[Class Name]` INI sections with one or comma-separated car folders per line) **strictly once** on the first frontend load (`on_level_start()` / first frontend `update(dt)` frame when `game_mode == 10` and `ml.get_total_car_models_count() > 0` — avoiding early `init()` car-API calls). Validates every car folder against `CarCatalogCache.folder_to_model`, hides classes where all cars are missing (logging them to `modloader.log`), flags partially missing classes with `has_missing = true` (logging exact missing folders and ignoring them during selection), and computes `stock_models` (`mid <= STOCK_MAX_MODEL_ID`), `valid_models`, and `all_custom = (#stock_models == 0)`. Car display names are resolved and cached via `CarCatalogCache.get_car_name(model_id)` (reading `Name` from `cars/<folder>/parameters.txt` with a validated `ml.get_car_name_from_model()` fallback) so Pre-Start player rows, `CPU Pool` previews, and CPU roster names never read volatile memory from `ml.get_car_name_from_model()` per frame.
 - **Availability Predicates & `get_available_cpu_class_indices()`:**
   - Always exposes indices `1..8` (`Cup Classes`, `Match Players`, `Wildcard`, `Rookie`–`Pro`).
-  - Conditionally appends `9` (`Super Pro`, requires `allow_custom == true` and `has_superpro_cpu_cars == true`), `10` (`Clockwork Carnage`, requires `has_clockwork_carnage_cars == true`), `11` (`Ufo`), and `12` (`Trolley`).
+  - Conditionally appends `9` (`Super Pro`, requires `allow_custom == true` and `has_superpro_cpu_cars == true`) and `10` (`Clockwork Carnage`, requires `has_clockwork_carnage_cars == true`), followed by all loaded custom CPU classes (`11 .. 10 + #CustomCpuClasses.classes`) in file order.
 - **`compute_target_ratings(...)`:**
   - Forced ratings (`0..5`): Assigns the exact rating to all CPU slots with `strict_rating = true` (falls back `Super Pro -> Pro` if unavailable).
   - `WILDCARD`: Assigns `-1` (any rating).
@@ -181,7 +183,7 @@ Manages car catalog scanning, CPU roster construction, standings sorting, in-rac
   - Populates human slots `1..player_count` (`car_id = 0 .. player_count - 1`).
   - Populates CPU slots `player_count + 1 .. total_cars` (`car_id = slot - 1`).
   - Assigns CPU `skin_id`: `0` when `opt_cpu_custom_skins == false` (`Stock Only`), or randomized across `0 .. ml.get_car_model_total_skins(mid)` (avoiding duplicate skins per model when possible) when `opt_cpu_custom_skins == true` (`Use Custom Skins`). Missing/deleted skins are validated via `sanitize_car_skin_id()` on save load, race start/spawn, and podium reveal, falling back cleanly to `0`.
-  - Special forced pools (`RATING_CLOCKWORK`, `RATING_UFO`, `RATING_TROLLEY`) bypass `CPUSelectable`, preferring unique models first before allowing duplicates.
+  - Special forced pools (`RATING_CLOCKWORK` and `CUSTOM_CLASS:<name>` via `CustomCpuClasses.get_active_pool(custom_cls, allow_custom)`) bypass `CPUSelectable`, preferring unique models first before allowing duplicates. Mixed custom classes respect `Stock Only` vs `Stock + Custom`, while all-custom classes force `Stock + Custom`.
   - Standard pools respect `Stock Only` (`mid <= 27`) / `Stock + Custom` and `is_car_model_cpu_selectable(mid)`, falling back in priority order:
     1. Exact target rating, unique model
     2. If `strict_rating`: exact target rating, allow duplicates (never leaks into other ratings)
@@ -226,7 +228,7 @@ Per-profile plain-text key-value storage under `mods/splitscreen_championship_da
   - Clamps `cpu_count` to `0 .. MAX_TOTAL_CARS - player_count` (handling player-count changes such as 1P/2P ↔ 4P).
   - Clamps `laps_override` to `0 .. MAX_LAPS_OVERRIDE`.
   - Resolves built-in point schemes by stable language-independent `id` (surviving English ↔ Polish switches) and custom `point_schemes.txt` schemes by name (surviving reordering, falling back to `CUP_DEFAULT` if deleted).
-  - Applies `allow_custom` before validating `cpu_class_mode` via `sanitize_cpu_class_idx()` (`RATING_SUPERPRO` falls back to `RATING_PRO` when unavailable; `RATING_CLOCKWORK` / `RATING_UFO` / `RATING_TROLLEY` fall back to `CUP_CLASSES` if uninstalled).
+  - Applies `allow_custom` before validating `cpu_class_mode` via `CustomCpuClasses.find_idx_by_mode()` + `sanitize_cpu_class_idx()` (`RATING_SUPERPRO` falls back to `RATING_PRO` when unavailable; `RATING_CLOCKWORK` or removed/broken `CUSTOM_CLASS:<name>` falls back to `CUP_CLASSES`; legacy `RATING_UFO` / `RATING_TROLLEY` map cleanly onto custom classes named `Ufo` / `Trolley`; all-custom classes force `opt_allow_custom = true`).
 
 ### Race Launch & Scoring Engine
 

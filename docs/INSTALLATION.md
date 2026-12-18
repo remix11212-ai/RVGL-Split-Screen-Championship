@@ -68,6 +68,44 @@ Endurance 16=20,17,15,13,11,10,9,8,7,6,5,4,3,2,1,0
 
 ---
 
+## Optional: Custom CPU Car Classes
+
+You can define additional custom **CPU Car Class** options that appear at the end of the Pre-Start **CPU Car Class** selector (in the order listed).
+
+An example file is included in this repository at `mods/splitscreen_championship_data/custom_cpu_classes.txt` (deployed automatically by `scripts/deploy.ps1` if not already present, without overwriting your edits), including `[Ufo]`, `[Trolley]`, and `[Adeon vs Zipper]`. Edit it at:
+
+```text
+<RVGL>/mods/splitscreen_championship_data/custom_cpu_classes.txt
+```
+
+### File Format
+
+- INI-style sections: start each class with `[Class Name]`, followed by car folder names from `<RVGL>/cars/` (case-insensitive), one per line or comma-separated.
+- Empty lines and comments starting with `#`, `;`, or `--` (including inline comments on car lines) are ignored.
+- All listed cars are validated **once at startup** against RVGL's loaded car catalog:
+  - **All cars found:** Class appears normally at the end of the **CPU Car Class** list.
+  - **Some cars missing:** Class appears with a red **`(MISSING CARS)`** tag next to it, missing cars are ignored during selection, and missing car names are logged to `modloader.log`.
+  - **All cars missing:** Class is omitted from the selection screen and logged to `modloader.log`.
+- `CPUSelectable` is bypassed for listed cars (so special cars like `ufo` and `trolley` work cleanly).
+- **CPU Car Pool** (`Stock Only` vs `Stock + Custom`) is respected for mixed classes; if all valid cars in a custom class are custom cars, **CPU Car Pool** is automatically forced to `Stock + Custom`.
+- Selecting any custom CPU class disables **Save Cup settings to the file** (custom CPU classes are not supported in vanilla RVGL cup files).
+
+### Example
+
+```ini
+[Ufo]
+ufo
+
+[Trolley]
+trolley
+
+[Adeon vs Zipper]
+adeon
+tc1
+```
+
+---
+
 ## Optional: Custom Podium Messages (Stage 9)
 
 You can customize and randomize the 4 end-of-cup message categories shown during Podium Stage 9 (`FINAL_MESSAGES`) via a single language-independent file:
@@ -118,6 +156,7 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved on **START CHAMPIONSHIP**, **Reset to Cup defaults**, or backing out with `Esc` / `B`; persists across completed/new cups). |
 | `cups/<file>.txt` | User-saved custom cups exported via Pre-Start **Save the Cup** in 100% standard RVGL format (loaded immediately in the unified Split-Screen Cup Selector; copy into `<RVGL>/cups/` to also use in vanilla RVGL). |
 | `point_schemes.txt` | Optional user-defined point systems. |
+| `custom_cpu_classes.txt` | Optional user-defined **CPU Car Class** car pools (`[Class Name]` sections; ships with `[Ufo]`, `[Trolley]`, and `[Adeon vs Zipper]`). |
 | `podium_messages.txt` | Optional language-independent randomized Stage 9 podium messages (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`). |
 
 ---

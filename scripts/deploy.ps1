@@ -69,7 +69,7 @@ Write-Host "[DEPLOYED] $SourceLua -> $DestLua" -ForegroundColor Cyan
 
 # 5. Copy example data files if not already present (never overwrite user edits)
 $DestDataDir = Join-Path $ModsDir "splitscreen_championship_data"
-foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt")) {
+foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt", "custom_cpu_classes.txt")) {
     $SourceDataFile = Join-Path $RepoRoot "mods\splitscreen_championship_data\$DataFile"
     if (Test-Path $SourceDataFile) {
         $DestDataFile = Join-Path $DestDataDir $DataFile

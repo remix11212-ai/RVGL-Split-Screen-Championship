@@ -1,0 +1,57 @@
+# ============================================================================
+# RVGL Split-Screen Championship - Custom CPU Car Classes
+# ============================================================================
+# Place this file at:
+#   <RVGL>/mods/splitscreen_championship_data/custom_cpu_classes.txt
+#
+# Purpose:
+#   Defines custom "CPU Car Class" options that appear at the end of the
+#   CPU Car Class selector in the Pre-Start Championship Setup screen.
+#
+# Format (INI-style sections):
+#   [Class Name]
+#   car_folder_1
+#   car_folder_2
+#   # Or comma-separated on one or multiple lines:
+#   # car_folder_1, car_folder_2
+#
+# Rules:
+# - Each [Class Name] starts a new custom CPU class, shown in the order listed
+#   here after the built-in CPU Car Class options.
+# - Car entries are folder names directly under <RVGL>/cars/ (case-insensitive,
+#   e.g. "adeon", "tc1", "ufo", "trolley").
+# - Empty lines and comments starting with #, ;, or -- are ignored (inline
+#   comments on car lines are also supported).
+# - All listed cars are validated once at startup against installed RVGL cars:
+#   * All cars found: class appears normally.
+#   * Some cars missing: class appears with a red "(MISSING CARS)" tag, missing
+#     cars are ignored during selection, and details are logged to modloader.log.
+#   * All cars missing: class is hidden and logged to modloader.log.
+# - CPUSelectable is bypassed for listed cars (so special cars like ufo/trolley
+#   work cleanly).
+# - CPU Car Pool ("Stock Only" vs "Stock + Custom") is respected for mixed
+#   classes; if all valid cars in a custom class are custom cars, CPU Car Pool
+#   is automatically forced to "Stock + Custom".
+# - Selecting any custom CPU class disables "Save Cup settings to the file",
+#   since custom classes are a mod-only feature unsupported by vanilla RVGL cups.
+# ============================================================================
+
+# Single-model special classes (moved here from built-in presets)
+[Ufo]
+ufo
+
+[Trolley]
+trolley
+
+# Example multi-car custom class (Adeon vs Zipper)
+[Adeon vs Zipper]
+adeon
+tc1
+
+
+[Toyeca Cup]
+toyeca
+
+# Uncomment to add more custom classes:
+# [Stock Legends]
+# rc, adeon, tc1, humma, toyeca

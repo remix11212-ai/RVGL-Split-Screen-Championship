@@ -167,6 +167,7 @@ local PODIUM_CONFIG = {
 local DATA_DIR                  = "splitscreen_championship_data"
 local POINT_SCHEMES_REL         = "mods/" .. DATA_DIR .. "/point_schemes.txt"
 local PODIUM_MESSAGES_REL       = "mods/" .. DATA_DIR .. "/podium_messages.txt"
+local CUSTOM_CPU_CLASSES_REL    = "mods/" .. DATA_DIR .. "/custom_cpu_classes.txt"
 local SAVE_VERSION              = 2
 local PRESTART_SETTINGS_VERSION = 1
 
@@ -277,8 +278,6 @@ local CPU_CLASS_MODES = {
     "RATING_PRO",
     "RATING_SUPERPRO",
     "RATING_CLOCKWORK",
-    "RATING_UFO",
-    "RATING_TROLLEY",
 }
 
 local FORCED_CLASS_RATING = {
@@ -745,11 +744,15 @@ local STRINGS = {
         cls_pro            = "Pro",
         cls_superpro       = "Super Pro",
         cls_clockwork      = "Clockwork Carnage",
-        cls_ufo            = "Ufo",
-        cls_trolley        = "Trolley",
+        cls_missing_cars   = "(MISSING CARS)",
         pool_stock         = "Stock Only",
         pool_custom        = "Stock + Custom",
-        skins_stock        = "Stock Only",
+        pool_custom_forced   = "Stock + Custom (Forced)",
+        cpu_pool_preview     = "CPU Pool (%d): ",
+        cpu_pool_class_one   = "%s class",
+        cpu_pool_class_many  = "%s classes",
+        cpu_pool_all_classes = "All classes",
+        skins_stock          = "Stock Only",
         skins_custom       = "Use Custom Skins",
         badge_normal_dir   = "[NORMAL DIR]",
         note_normal_dir    = "Note: Mirrored/Reversed tracks run in Normal due to LUA limits.",
@@ -1000,11 +1003,15 @@ local STRINGS = {
         cls_pro            = "Pro",
         cls_superpro       = "Super Pro",
         cls_clockwork      = "Clockwork Carnage",
-        cls_ufo            = "Ufo",
-        cls_trolley        = "Trolley",
+        cls_missing_cars   = "(BRAK AUT)",
         pool_stock         = "Tylko oryginalne",
         pool_custom        = "Oryginalne + Custom",
-        skins_stock        = "Tylko domyslne",
+        pool_custom_forced   = "Oryginalne + Custom (Wym.)",
+        cpu_pool_preview     = "Pula CPU (%d): ",
+        cpu_pool_class_one   = "klasa %s",
+        cpu_pool_class_many  = "klasy %s",
+        cpu_pool_all_classes = "Wszystkie klasy",
+        skins_stock          = "Tylko domyslne",
         skins_custom       = "Uzyj wlasnych skorek",
         badge_normal_dir   = "[NORMALNY KIER.]",
         note_normal_dir    = "Uwaga: Tory lustrzane/odwrocone jada w normalnym kierunku.",
@@ -2073,7 +2080,7 @@ function CupParser.export_cup_to_mod_dir(form, app)
 
     local pcount     = math.max(1, tonumber(app.player_count) or 1)
     local total_cars = clamp(pcount + (app.opt_cpu_count or 0), 4, MAX_NATIVE_CARS)
-    local class_mode = CPU_CLASS_MODES[app.opt_cpu_class_idx] or "CUP_CLASSES"
+    local class_mode = CustomCpuClasses.get_mode_id(app.opt_cpu_class_idx)
     local classes    = CupParser.build_export_classes(
         total_cars, class_mode, cup.classes, app.human_players, app.opt_allow_custom == true
     )
@@ -2490,13 +2497,11 @@ local App = {
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..MAX_LAPS_OVERRIDE = forced
     opt_scheme_idx      = 1,
     opt_pickups         = true,
-    opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage, 11=Ufo, 12=Trolley
+    opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage, 11+=Custom Classes
     opt_allow_custom           = false,
     opt_cpu_custom_skins       = true, -- false = Stock Only (skin 0), true = Use Custom Skins (randomized 0..max_skin)
     has_superpro_cpu_cars      = false,
     has_clockwork_carnage_cars = false,
-    ufo_model_id               = nil,
-    trolley_model_id           = nil,
 
     -- Active Championship Runtime
     cup_name            = "",
@@ -2576,8 +2581,12 @@ local CarCatalogCache = {
     clockwork_custom     = {},
     clockwork_default    = {},
     clockwork_set        = {},
-    ufo_model_id         = nil,
-    trolley_model_id     = nil,
+    folder_to_model      = {},
+    model_to_name        = {},
+    rating_counts_stock  = {},
+    rating_counts_all    = {},
+    total_cpu_stock      = 0,
+    total_cpu_all        = 0,
 }
 
 local function normalize_car_folder(folder)
@@ -2620,6 +2629,83 @@ local function read_car_param_rating(raw_folder)
     return nil
 end
 
+function CarCatalogCache.read_param_name(raw_folder)
+    local path = get_car_parameters_path(raw_folder)
+    if not path then return nil end
+    local content = ml.read_file(path)
+    if not content or content == "" then return nil end
+    content = content:gsub("\r\n", "\n"):gsub("\r", "\n")
+    for raw_line in content:gmatch("[^\n]+") do
+        local line = trim(raw_line)
+        if line ~= "" and line:sub(1, 1) ~= ";" then
+            local key, rest = line:match("^(%S+)%s+(.+)$")
+            if key and string.lower(key) == "name" then
+                rest = trim(rest)
+                local quoted = rest:match('^"([^"]*)"') or rest:match("^'([^']*)'")
+                local val = quoted or trim(rest:gsub(";.*$", ""))
+                if val and val ~= "" then
+                    return val
+                end
+            end
+        end
+    end
+    return nil
+end
+
+function CarCatalogCache.is_valid_api_name(name)
+    if type(name) ~= "string" or name == "" or #name > 64 then
+        return false
+    end
+    -- Reject control bytes or raw memory garbage (>126 bytes that are not valid UTF-8 Polish/Latin text)
+    if name:find("[%z\1-\31\127]") then
+        return false
+    end
+    local i, n = 1, #name
+    while i <= n do
+        local b = name:byte(i)
+        if b < 128 then
+            i = i + 1
+        elseif b >= 194 and b <= 223 and i + 1 <= n then
+            local b2 = name:byte(i + 1)
+            if b2 < 128 or b2 > 191 then return false end
+            i = i + 2
+        elseif b >= 224 and b <= 239 and i + 2 <= n then
+            local b2, b3 = name:byte(i + 1), name:byte(i + 2)
+            if b2 < 128 or b2 > 191 or b3 < 128 or b3 > 191 then return false end
+            i = i + 3
+        else
+            return false
+        end
+    end
+    return name:find("[%w]") ~= nil
+end
+
+function CarCatalogCache.get_car_name(model_id, fallback)
+    if model_id == nil then return fallback or "Car" end
+    local cached = CarCatalogCache.model_to_name[model_id]
+    if cached ~= nil then
+        return cached
+    end
+
+    local resolved = nil
+    local raw_folder = ml.get_car_folder_from_model and ml.get_car_folder_from_model(model_id) or nil
+    if raw_folder and raw_folder ~= "" then
+        resolved = CarCatalogCache.read_param_name(raw_folder)
+    end
+    if not resolved and ml.get_car_name_from_model then
+        local api_name = ml.get_car_name_from_model(model_id)
+        if CarCatalogCache.is_valid_api_name(api_name) then
+            resolved = trim(api_name)
+        end
+    end
+    if not resolved or resolved == "" then
+        resolved = normalize_car_folder(raw_folder) or fallback or ("Car " .. tostring(model_id))
+    end
+
+    CarCatalogCache.model_to_name[model_id] = resolved
+    return resolved
+end
+
 local function ensure_car_catalog_scanned()
     local total_models = ml.get_total_car_models_count() or 0
     if CarCatalogCache.total_models == total_models then
@@ -2631,12 +2717,28 @@ local function ensure_car_catalog_scanned()
     local cw_custom            = {}
     local cw_default           = {}
     local cw_set               = {}
-    local ufo_mid              = nil
-    local trolley_mid          = nil
+    local folder_to_model      = {}
+    local rating_counts_stock  = {}
+    local rating_counts_all    = {}
+    local total_cpu_stock      = 0
+    local total_cpu_all        = 0
 
     for mid = 0, total_models - 1 do
         local api_rating = ml.get_car_model_rating(mid)
-        if api_rating == 5 and ml.is_car_model_cpu_selectable(mid) == true then
+        local is_cpu_sel = (ml.is_car_model_cpu_selectable(mid) == true)
+        if is_cpu_sel then
+            total_cpu_all = total_cpu_all + 1
+            if api_rating ~= nil then
+                rating_counts_all[api_rating] = (rating_counts_all[api_rating] or 0) + 1
+            end
+            if mid <= STOCK_MAX_MODEL_ID then
+                total_cpu_stock = total_cpu_stock + 1
+                if api_rating ~= nil then
+                    rating_counts_stock[api_rating] = (rating_counts_stock[api_rating] or 0) + 1
+                end
+            end
+        end
+        if api_rating == 5 and is_cpu_sel then
             has_superpro = true
         end
 
@@ -2644,10 +2746,8 @@ local function ensure_car_catalog_scanned()
         local norm_folder = normalize_car_folder(raw_folder)
         local is_def_cw   = (norm_folder ~= nil and DEFAULT_CLOCKWORK_FOLDERS[norm_folder] == true)
 
-        if norm_folder == "ufo" and ufo_mid == nil then
-            ufo_mid = mid
-        elseif norm_folder == "trolley" and trolley_mid == nil then
-            trolley_mid = mid
+        if norm_folder and folder_to_model[norm_folder] == nil then
+            folder_to_model[norm_folder] = mid
         end
 
         local is_cw_rating = (api_rating == CLOCKWORK_CARNAGE_RATING)
@@ -2678,13 +2778,251 @@ local function ensure_car_catalog_scanned()
     CarCatalogCache.clockwork_custom     = cw_custom
     CarCatalogCache.clockwork_default    = cw_default
     CarCatalogCache.clockwork_set        = cw_set
-    CarCatalogCache.ufo_model_id         = ufo_mid
-    CarCatalogCache.trolley_model_id     = trolley_mid
+    CarCatalogCache.folder_to_model      = folder_to_model
+    CarCatalogCache.model_to_name        = {}
+    CarCatalogCache.rating_counts_stock  = rating_counts_stock
+    CarCatalogCache.rating_counts_all    = rating_counts_all
+    CarCatalogCache.total_cpu_stock      = total_cpu_stock
+    CarCatalogCache.total_cpu_all        = total_cpu_all
 
     log_info(string.format(
-        "Car catalog scan: total=%d, has_superpro_cpu=%s, clockwork_rating(-221)=%d, default_wincars=%d, ufo=%s, trolley=%s",
-        total_models, tostring(has_superpro), #cw_custom, #cw_default, tostring(ufo_mid), tostring(trolley_mid)))
+        "Car catalog scan: total=%d, has_superpro_cpu=%s, clockwork_rating(-221)=%d, default_wincars=%d",
+        total_models, tostring(has_superpro), #cw_custom, #cw_default))
     return CarCatalogCache
+end
+
+local CustomCpuClasses = {
+    loaded  = false,
+    classes = {}, -- ordered list of valid custom class records (at least 1 existing car)
+}
+
+function CustomCpuClasses.parse_entries_from_line(raw_line)
+    -- Strip inline comments (#, ;, --)
+    local line = tostring(raw_line or "")
+    line = line:gsub("#.*$", ""):gsub(";.*$", ""):gsub("%-%-.*$", "")
+    line = trim(line)
+    if line == "" then return {} end
+
+    local tokens = {}
+    if line:find(",", 1, true) then
+        for part in line:gmatch("[^,]+") do
+            tokens[#tokens + 1] = trim(part)
+        end
+    else
+        tokens[1] = line
+    end
+
+    local out = {}
+    for _, tok in ipairs(tokens) do
+        local unquoted = tok:match('^"(.*)"$') or tok:match("^'(.*)'$") or tok
+        unquoted = trim(unquoted)
+        if unquoted ~= "" then
+            local norm = normalize_car_folder(unquoted)
+            if norm and norm ~= "" then
+                out[#out + 1] = norm
+            end
+        end
+    end
+    return out
+end
+
+function CustomCpuClasses.load_once()
+    if CustomCpuClasses.loaded then
+        return CustomCpuClasses.classes
+    end
+
+    local total_models = (ml.get_total_car_models_count and ml.get_total_car_models_count()) or 0
+    if total_models <= 0 then
+        -- RVGL has not loaded the car catalog yet; wait until cars are available
+        return CustomCpuClasses.classes
+    end
+
+    local catalog = ensure_car_catalog_scanned()
+    local folder_map = catalog.folder_to_model or {}
+
+    CustomCpuClasses.classes = {}
+    CustomCpuClasses.loaded  = true
+
+    if not ml.file_exists(CUSTOM_CPU_CLASSES_REL) then
+        return CustomCpuClasses.classes
+    end
+
+    local text = ml.read_file(CUSTOM_CPU_CLASSES_REL)
+    if not text or trim(text) == "" then
+        return CustomCpuClasses.classes
+    end
+
+    -- Strip optional UTF-8 BOM
+    if text:sub(1, 3) == "\239\187\191" then
+        text = text:sub(4)
+    end
+    text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
+
+    local raw_sections = {}
+    local current = nil
+    for raw in text:gmatch("[^\n]+") do
+        local line = trim(raw)
+        if line ~= "" and line:sub(1, 1) ~= "#" and line:sub(1, 1) ~= ";" and line:sub(1, 2) ~= "--" then
+            local sec_name, sec_tail = line:match("^%[%s*([^%]]-)%s*%](.*)$")
+            local tail_trim = sec_tail and trim(sec_tail) or ""
+            local valid_sec = (sec_name ~= nil)
+                and (tail_trim == "" or tail_trim:sub(1, 1) == "#" or tail_trim:sub(1, 1) == ";" or tail_trim:sub(1, 2) == "--")
+            if valid_sec then
+                local cname = trim(sec_name)
+                if cname ~= "" then
+                    current = { name = cname, folders = {}, seen = {} }
+                    raw_sections[#raw_sections + 1] = current
+                else
+                    current = nil
+                end
+            elseif current then
+                local entries = CustomCpuClasses.parse_entries_from_line(line)
+                for _, folder in ipairs(entries) do
+                    if not current.seen[folder] then
+                        current.seen[folder] = true
+                        current.folders[#current.folders + 1] = folder
+                    end
+                end
+            end
+        end
+    end
+
+    local partial_count = 0
+    local skipped_count = 0
+    for _, sec in ipairs(raw_sections) do
+        if #sec.folders == 0 then
+            skipped_count = skipped_count + 1
+            log_info(string.format("Custom CPU Class '%s' skipped (no car entries listed in %s).", sec.name, CUSTOM_CPU_CLASSES_REL))
+        else
+            local valid_models    = {}
+            local stock_models    = {}
+            local all_names       = {}
+            local stock_names     = {}
+            local missing_folders = {}
+
+            for _, folder in ipairs(sec.folders) do
+                local mid = folder_map[folder]
+                if mid ~= nil then
+                    local cname = CarCatalogCache.get_car_name(mid, folder)
+                    valid_models[#valid_models + 1] = mid
+                    all_names[#all_names + 1]       = cname
+                    if mid <= STOCK_MAX_MODEL_ID then
+                        stock_models[#stock_models + 1] = mid
+                        stock_names[#stock_names + 1]   = cname
+                    end
+                else
+                    missing_folders[#missing_folders + 1] = folder
+                end
+            end
+
+            if #valid_models == 0 then
+                skipped_count = skipped_count + 1
+                log_info(string.format(
+                    "Custom CPU Class '%s' skipped (all %d listed cars missing: %s).",
+                    sec.name, #missing_folders, table.concat(missing_folders, ", ")))
+            else
+                local has_missing = (#missing_folders > 0)
+                if has_missing then
+                    partial_count = partial_count + 1
+                    log_info(string.format(
+                        "Custom CPU Class '%s' has missing cars (%d/%d missing: %s); missing entries will be ignored.",
+                        sec.name, #missing_folders, #sec.folders, table.concat(missing_folders, ", ")))
+                end
+
+                CustomCpuClasses.classes[#CustomCpuClasses.classes + 1] = {
+                    name            = sec.name,
+                    mode_id         = "CUSTOM_CLASS:" .. sec.name,
+                    valid_models    = valid_models,
+                    stock_models    = stock_models,
+                    all_names       = all_names,
+                    stock_names     = stock_names,
+                    missing_folders = missing_folders,
+                    has_missing     = has_missing,
+                    all_custom      = (#stock_models == 0),
+                }
+            end
+        end
+    end
+
+    log_info(string.format(
+        "Loaded %s: %d active custom CPU class(es) (%d with missing cars, %d skipped).",
+        CUSTOM_CPU_CLASSES_REL, #CustomCpuClasses.classes, partial_count, skipped_count))
+    return CustomCpuClasses.classes
+end
+
+function CustomCpuClasses.get_by_idx(idx)
+    local v = tonumber(idx)
+    if not v then return nil end
+    local ci = math.floor(v) - #CPU_CLASS_MODES
+    if ci >= 1 and ci <= #CustomCpuClasses.classes then
+        return CustomCpuClasses.classes[ci]
+    end
+    return nil
+end
+
+function CustomCpuClasses.get_mode_id(idx)
+    local custom = CustomCpuClasses.get_by_idx(idx)
+    if custom then return custom.mode_id end
+    return CPU_CLASS_MODES[idx] or "CUP_CLASSES"
+end
+
+function CustomCpuClasses.get_active_pool(custom_cls, allow_custom)
+    if not custom_cls then return {}, {} end
+    if custom_cls.all_custom or allow_custom == true then
+        return custom_cls.valid_models, custom_cls.all_names
+    end
+    return custom_cls.stock_models, custom_cls.stock_names
+end
+
+function CustomCpuClasses.find_idx_by_mode(mode_name)
+    if not mode_name or mode_name == "" then return nil end
+    for i = 1, #CPU_CLASS_MODES do
+        if CPU_CLASS_MODES[i] == mode_name then
+            return i
+        end
+    end
+    -- Backward-compatibility mapping for legacy saved built-in modes moved to custom_cpu_classes.txt
+    local target_name = nil
+    if mode_name:sub(1, 13) == "CUSTOM_CLASS:" then
+        target_name = mode_name:sub(14)
+    elseif mode_name == "RATING_UFO" then
+        target_name = "Ufo"
+    elseif mode_name == "RATING_TROLLEY" then
+        target_name = "Trolley"
+    end
+    if target_name and target_name ~= "" then
+        for ci = 1, #CustomCpuClasses.classes do
+            if CustomCpuClasses.classes[ci].name == target_name then
+                return #CPU_CLASS_MODES + ci
+            end
+        end
+        local lower_target = string.lower(target_name)
+        for ci = 1, #CustomCpuClasses.classes do
+            if string.lower(CustomCpuClasses.classes[ci].name or "") == lower_target then
+                return #CPU_CLASS_MODES + ci
+            end
+        end
+    end
+    return nil
+end
+
+function CustomCpuClasses.get_display_name(idx)
+    local custom = CustomCpuClasses.get_by_idx(idx)
+    if custom then return custom.name end
+    local builtin_keys = {
+        "cls_cup",
+        "cls_players",
+        "cls_wildcard",
+        "cls_rookie",
+        "cls_amateur",
+        "cls_advanced",
+        "cls_semipro",
+        "cls_pro",
+        "cls_superpro",
+        "cls_clockwork",
+    }
+    local key = builtin_keys[idx] or builtin_keys[1]
+    return Locale.t(key)
 end
 
 local function is_superpro_class_available()
@@ -2695,14 +3033,6 @@ local function is_clockwork_class_available()
     return App.has_clockwork_carnage_cars == true
 end
 
-local function is_ufo_class_available()
-    return App.ufo_model_id ~= nil
-end
-
-local function is_trolley_class_available()
-    return App.trolley_model_id ~= nil
-end
-
 local function get_available_cpu_class_indices()
     local list = { 1, 2, 3, 4, 5, 6, 7, 8 }
     if is_superpro_class_available() then
@@ -2711,11 +3041,9 @@ local function get_available_cpu_class_indices()
     if is_clockwork_class_available() then
         list[#list + 1] = 10
     end
-    if is_ufo_class_available() then
-        list[#list + 1] = 11
-    end
-    if is_trolley_class_available() then
-        list[#list + 1] = 12
+    local base_count = #CPU_CLASS_MODES
+    for ci = 1, #CustomCpuClasses.classes do
+        list[#list + 1] = base_count + ci
     end
     return list
 end
@@ -2724,13 +3052,12 @@ local function sanitize_cpu_class_idx(idx)
     local v = tonumber(idx)
     if not v then return 1 end
     v = math.floor(v)
-    if v < 1 or v > #CPU_CLASS_MODES then return 1 end
+    local max_idx = #CPU_CLASS_MODES + #CustomCpuClasses.classes
+    if v < 1 or v > max_idx then return 1 end
     if v == 9 and not is_superpro_class_available() then
         return 8 -- Fall back Super Pro -> Pro when Stock Only or no Super Pro CPU cars
-    elseif (v == 10 and not is_clockwork_class_available())
-        or (v == 11 and not is_ufo_class_available())
-        or (v == 12 and not is_trolley_class_available()) then
-        return 1 -- Fall back to Cup Classes when special car pool is unavailable
+    elseif v == 10 and not is_clockwork_class_available() then
+        return 1 -- Fall back to Cup Classes when Clockwork Carnage pool is unavailable
     end
     return v
 end
@@ -2857,8 +3184,10 @@ function RosterManager.build()
     local cpu_count = clamp(App.opt_cpu_count or 0, 0, MAX_TOTAL_CARS - App.player_count)
     if cpu_count > 0 and total_models > 0 then
         local catalog      = ensure_car_catalog_scanned()
+        CustomCpuClasses.load_once()
         local allow_custom = App.opt_allow_custom == true
-        local class_mode   = CPU_CLASS_MODES[App.opt_cpu_class_idx] or "CUP_CLASSES"
+        local custom_cls   = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+        local class_mode   = CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)
         local cup_classes  = App.cup_data and App.cup_data.classes or nil
         local has_superpro = catalog.has_superpro_cpu
         local targets, strict_rating = compute_target_ratings(
@@ -2884,14 +3213,16 @@ function RosterManager.build()
             end
             forced_pool_label = "Clockwork Carnage"
             strict_rating = true
-        elseif class_mode == "RATING_UFO" and catalog.ufo_model_id ~= nil then
-            forced_pool = { catalog.ufo_model_id }
-            forced_pool_label = "Ufo"
-            strict_rating = true
-        elseif class_mode == "RATING_TROLLEY" and catalog.trolley_model_id ~= nil then
-            forced_pool = { catalog.trolley_model_id }
-            forced_pool_label = "Trolley"
-            strict_rating = true
+        elseif custom_cls ~= nil then
+            local pool_models = CustomCpuClasses.get_active_pool(custom_cls, allow_custom)
+            if #pool_models > 0 then
+                forced_pool = {}
+                for _, mid in ipairs(pool_models) do
+                    forced_pool[#forced_pool + 1] = mid
+                end
+                forced_pool_label = custom_cls.name
+                strict_rating = true
+            end
         end
 
         local function is_allowed(mid)
@@ -2914,7 +3245,7 @@ function RosterManager.build()
 
         local function pick_cpu_model(target_rating)
             if forced_pool ~= nil then
-                -- Forced special pool (Clockwork Carnage / Ufo / Trolley), ignoring CPUSelectable
+                -- Forced special pool (Clockwork Carnage / Custom CPU Class), ignoring CPUSelectable
                 local uniq = {}
                 for _, mid in ipairs(forced_pool) do
                     if not used_models[mid] then
@@ -3002,7 +3333,7 @@ function RosterManager.build()
             local slot = App.player_count + i
             local mid  = pick_cpu_model(targets[i] or -1)
             local sid  = pick_cpu_skin(mid)
-            local base_name = ml.get_car_name_from_model(mid) or ("CPU " .. tostring(i))
+            local base_name = CarCatalogCache.get_car_name(mid, "CPU " .. tostring(i))
             name_counts[base_name] = (name_counts[base_name] or 0) + 1
             local display_name = base_name
             if name_counts[base_name] > 1 then
@@ -3384,6 +3715,7 @@ function Persistence.save()
         "laps_override=" .. tostring(App.opt_laps_override or 0),
         "point_scheme_name=" .. esc_field(App.point_scheme_name),
         "cpu_class_idx=" .. tostring(App.opt_cpu_class_idx or 1),
+        "cpu_class_mode=" .. esc_field(CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx or 1)),
         "allow_custom=" .. tostring(App.opt_allow_custom == true),
     }
 
@@ -3525,6 +3857,13 @@ function Persistence.load()
     local pts = parse_int_list(kv.active_points)
     if #pts == 0 then pts = { 10, 6, 4, 3, 2, 1 } end
 
+    CustomCpuClasses.load_once()
+    local loaded_cls_idx = kv.cpu_class_mode and CustomCpuClasses.find_idx_by_mode(kv.cpu_class_mode) or nil
+    if not loaded_cls_idx then
+        local max_cls = #CPU_CLASS_MODES + #CustomCpuClasses.classes
+        loaded_cls_idx = clamp(tonumber(kv.cpu_class_idx) or 1, 1, max_cls)
+    end
+
     return {
         cup_id            = tonumber(kv.cup_id) or 0,
         cup_folder        = kv.cup_folder or "",
@@ -3536,7 +3875,7 @@ function Persistence.load()
         laps_override     = tonumber(kv.laps_override) or 0,
         point_scheme_name = kv.point_scheme_name or "",
         active_points     = pts,
-        cpu_class_idx     = clamp(tonumber(kv.cpu_class_idx) or 1, 1, #CPU_CLASS_MODES),
+        cpu_class_idx     = loaded_cls_idx,
         allow_custom      = (kv.allow_custom == "true"),
         stages            = stages,
         roster            = roster,
@@ -3618,16 +3957,6 @@ local function resolve_saved_point_scheme_idx(schemes, saved_id, saved_name)
     return 1
 end
 
-local function find_cpu_class_idx_by_mode(mode_name)
-    if not mode_name or mode_name == "" then return nil end
-    for i = 1, #CPU_CLASS_MODES do
-        if CPU_CLASS_MODES[i] == mode_name then
-            return i
-        end
-    end
-    return nil
-end
-
 function Persistence.save_prestart_settings()
     ml.create_dir(DATA_DIR)
     local pcount = math.max(1, tonumber(App.player_count) or 2)
@@ -3638,7 +3967,7 @@ function Persistence.save_prestart_settings()
     local scheme_id = (scheme and scheme.id) or "CUP_DEFAULT"
     local scheme_name = (scheme and scheme.name) or ""
     local cls_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
-    local cls_mode = CPU_CLASS_MODES[cls_idx] or "CUP_CLASSES"
+    local cls_mode = CustomCpuClasses.get_mode_id(cls_idx)
 
     local lines = {
         "version=" .. tostring(PRESTART_SETTINGS_VERSION),
@@ -3755,12 +4084,16 @@ function Persistence.apply_prestart_settings(saved)
         App.opt_allow_custom = (saved.allow_custom == true)
     end
 
-    -- 6. CPU Car Class (validated against current car catalog and allow_custom pool)
+    -- 6. CPU Car Class (validated against current car catalog, custom classes, and allow_custom pool)
     if saved.cpu_class_mode ~= nil then
-        local idx = find_cpu_class_idx_by_mode(saved.cpu_class_mode)
+        local idx = CustomCpuClasses.find_idx_by_mode(saved.cpu_class_mode)
         App.opt_cpu_class_idx = idx and sanitize_cpu_class_idx(idx) or 1
     else
         App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
+    end
+    local resolved_custom = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+    if resolved_custom and resolved_custom.all_custom then
+        App.opt_allow_custom = true
     end
 
     -- 7. CPU Custom Skins
@@ -5971,13 +6304,12 @@ function MenuFlow.open_prestart_from_gui6()
     App.opt_laps_override = 0
     App.opt_pickups       = (cup and cup.pickups ~= false)
     local catalog = ensure_car_catalog_scanned()
+    CustomCpuClasses.load_once()
     App.opt_cpu_class_idx          = 1
     App.opt_allow_custom           = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
     App.opt_cpu_custom_skins       = true
     App.has_superpro_cpu_cars      = catalog.has_superpro_cpu
     App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
-    App.ufo_model_id               = catalog.ufo_model_id
-    App.trolley_model_id           = catalog.trolley_model_id
     local miss_cnt = CupParser.recompute_missing_state(cup)
     local has_unresolved = (miss_cnt > 0) or (#(cup and cup.stages or {}) == 0)
     App.point_schemes     = PointSchemes.build_list(cup and cup.points or nil)
@@ -6002,7 +6334,7 @@ function MenuFlow.open_prestart_from_gui6()
             "Loaded Pre-Start settings for profile '%s' (players=%d, cpus=%d, laps=%d, scheme_idx=%d, pickups=%s, class=%s, custom=%s, cpu_skins=%s)",
             tostring(ml.get_current_profile_name() or "default"),
             App.player_count, App.opt_cpu_count, App.opt_laps_override, App.opt_scheme_idx,
-            tostring(App.opt_pickups), tostring(CPU_CLASS_MODES[App.opt_cpu_class_idx]),
+            tostring(App.opt_pickups), tostring(CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)),
             tostring(App.opt_allow_custom), tostring(App.opt_cpu_custom_skins)))
     end
 
@@ -6739,9 +7071,144 @@ UI.PRESTART_BTN_CFG = {
     act_thickness    = 0.62, -- Action buttons border thickness (smaller = thinner border & less outward bleed)
     act_text_scale   = 0.50, -- Action buttons 2-line label font scale
     act_h_gap        = 28,   -- Horizontal gap between the 3 action buttons (needs >= 32 * act_thickness to avoid touching)
-    act_v_gap        = 34,   -- Vertical gap between action buttons and START button (needs >= 16*(act+start thickness))
-    footer_bottom_y  = 46,   -- Distance up from (top_y + total_h) to Footer bar top (smaller = lower down, more gap below main frames)
+    act_v_gap             = 34,   -- Vertical gap between action buttons and START button (needs >= 16*(act+start thickness))
+    footer_bottom_y       = 46,   -- Distance up from (top_y + total_h) to Footer bar top (smaller = lower down, more gap below main frames)
+    show_cpu_pool_preview = true, -- Show compact "CPU Pool (N): ..." preview line above Points for all CPU Car Classes
 }
+
+function UI.format_car_pool_preview(names, prefix, max_w, scale)
+    local pfx = sprite_safe(prefix or "")
+    if not names or #names == 0 then return pfx .. "-" end
+    local safe_names = {}
+    for i = 1, #names do
+        safe_names[i] = sprite_safe(tostring(names[i] or ""))
+    end
+    local full = pfx .. table.concat(safe_names, ", ")
+    if not max_w or max_w <= 0 then
+        return full
+    end
+
+    local sc = scale or 0.60
+    local full_w = measure_ui_text(full, sc) or 0
+    if full_w <= max_w then
+        return full
+    end
+
+    local acc = pfx .. safe_names[1]
+    local best = acc .. ", ..."
+    if (measure_ui_text(best, sc) or 0) > max_w then
+        return UI.truncate_ui_text(full, max_w, sc)
+    end
+    for i = 2, #safe_names - 1 do
+        local next_acc = acc .. ", " .. safe_names[i]
+        local candidate = next_acc .. ", ..."
+        if (measure_ui_text(candidate, sc) or 0) <= max_w then
+            acc = next_acc
+            best = candidate
+        else
+            break
+        end
+    end
+    return best
+end
+
+function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
+    local allow_custom = (App.opt_allow_custom == true)
+    if custom_cls then
+        local _, active_names = CustomCpuClasses.get_active_pool(custom_cls, allow_custom)
+        local pfx = Locale.t("cpu_pool_preview", #active_names)
+        local text = UI.format_car_pool_preview(active_names, pfx, max_w, scale)
+        if custom_cls.has_missing then
+            return text, 255, 200, 130
+        end
+        return text, 165, 235, 195
+    end
+
+    local catalog = ensure_car_catalog_scanned()
+    local counts = allow_custom and catalog.rating_counts_all or catalog.rating_counts_stock
+    local class_mode = CPU_CLASS_MODES[App.opt_cpu_class_idx] or "CUP_CLASSES"
+
+    local function summarize_ratings(raw_ratings)
+        local seen = {}
+        local uniq = {}
+        for _, r in ipairs(raw_ratings) do
+            if r ~= nil and not seen[r] then
+                seen[r] = true
+                uniq[#uniq + 1] = r
+            end
+        end
+        table.sort(uniq)
+        local total = 0
+        local rnames = {}
+        for _, r in ipairs(uniq) do
+            total = total + (counts[r] or 0)
+            rnames[#rnames + 1] = RATING_NAMES[r] or tostring(r)
+        end
+        local desc
+        if #rnames == 0 then
+            desc = "-"
+        elseif #rnames == 1 then
+            desc = Locale.t("cpu_pool_class_one", rnames[1])
+        else
+            desc = Locale.t("cpu_pool_class_many", table.concat(rnames, ", "))
+        end
+        return total, desc
+    end
+
+    local count = 0
+    local desc = ""
+    local forced_r = FORCED_CLASS_RATING[class_mode]
+    if forced_r ~= nil then
+        local eff_r = forced_r
+        if eff_r == 5 and ((not allow_custom) or (not catalog.has_superpro_cpu)) then
+            eff_r = 4
+        end
+        count, desc = summarize_ratings({ eff_r })
+    elseif class_mode == "WILDCARD" then
+        count = allow_custom and (catalog.total_cpu_all or 0) or (catalog.total_cpu_stock or 0)
+        desc = Locale.t("cpu_pool_all_classes")
+    elseif class_mode == "RATING_CLOCKWORK" then
+        count = #catalog.clockwork_default + (allow_custom and #catalog.clockwork_custom or 0)
+        if count == 0 then
+            count = #catalog.clockwork_custom
+        end
+        desc = Locale.t("cpu_pool_class_one", Locale.t("cls_clockwork"))
+    else
+        local ratings = nil
+        if class_mode == "CUP_CLASSES" and cup and cup.classes then
+            local cup_r = {}
+            for r = 1, 6 do
+                if (cup.classes[r] or 0) > 0 then
+                    cup_r[#cup_r + 1] = r - 1
+                end
+            end
+            if #cup_r > 0 then
+                ratings = cup_r
+            end
+        end
+        if not ratings then
+            -- MATCH_PLAYERS (or Cup Classes fallback when cup has no Classes)
+            ratings = {}
+            local pcount = math.max(1, tonumber(App.player_count) or 1)
+            for p = 1, pcount do
+                local hp = App.human_players and App.human_players[p]
+                if hp and hp.model_id ~= nil then
+                    local r = ml.get_car_model_rating(hp.model_id)
+                    if r ~= nil then
+                        ratings[#ratings + 1] = r
+                    end
+                end
+            end
+            if #ratings == 0 then
+                ratings[1] = 0
+            end
+        end
+        count, desc = summarize_ratings(ratings)
+    end
+
+    local full = Locale.t("cpu_pool_preview", count) .. desc
+    return UI.truncate_ui_text(full, max_w, scale), 165, 235, 195
+end
 
 -- Button scheme for Row 8 action buttons, START CHAMPIONSHIP, and Reset modal buttons:
 -- Unselected = border only (draw_frame, transparent center); Selected = filled panel (draw_panel).
@@ -7327,14 +7794,9 @@ function UI.get_save_cup_block_reasons()
         reasons[#reasons + 1] = Locale.t("save_blocked_cars_range", total_cars)
     end
 
-    local class_mode = CPU_CLASS_MODES[App.opt_cpu_class_idx] or "CUP_CLASSES"
+    local class_mode = CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)
     if not CupParser.EXPORTABLE_CLASS_MODES[class_mode] then
-        local cls_keys = {
-            RATING_CLOCKWORK = "cls_clockwork",
-            RATING_UFO       = "cls_ufo",
-            RATING_TROLLEY   = "cls_trolley",
-        }
-        local cls_label = cls_keys[class_mode] and Locale.t(cls_keys[class_mode]) or class_mode
+        local cls_label = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx)
         reasons[#reasons + 1] = Locale.t("save_blocked_class", cls_label)
     elseif class_mode == "MATCH_PLAYERS" or (class_mode == "CUP_CLASSES" and (not cup or not cup.classes)) then
         local any_std = false
@@ -7776,7 +8238,7 @@ function UI.draw_prestart_settings()
             local py_row = card_y + (p - 1) * lay.player_row_h
             draw_carbox_by_model(hp.model_id, lx + 4, py_row, 42, 42, 255, 255, 255, 255)
             local pcol = PLAYER_COLORS[p] or "{FFFFFF}"
-            local cname = ml.get_car_name_from_model(hp.model_id) or "Car"
+            local cname = CarCatalogCache.get_car_name(hp.model_id, "Car")
             local txt = string.format("%sP%d: %s{FFFFFF} - %s", pcol, p, hp.name, cname)
             local fit_p = UI.truncate_colored_text(txt, p_text_max_w, 0.64)
             draw_ui_text(lx + 56, py_row + 10, fit_p, 255, 255, 255, 255, 0.64)
@@ -7810,23 +8272,21 @@ function UI.draw_prestart_settings()
 
     App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
 
-    local cls_labels = {
-        Locale.t("cls_cup"),
-        Locale.t("cls_players"),
-        Locale.t("cls_wildcard"),
-        Locale.t("cls_rookie"),
-        Locale.t("cls_amateur"),
-        Locale.t("cls_advanced"),
-        Locale.t("cls_semipro"),
-        Locale.t("cls_pro"),
-        Locale.t("cls_superpro"),
-        Locale.t("cls_clockwork"),
-        Locale.t("cls_ufo"),
-        Locale.t("cls_trolley"),
-    }
-    local cls_val = cls_labels[App.opt_cpu_class_idx] or cls_labels[1]
+    local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+    local pool_forced_custom = (custom_cls ~= nil and custom_cls.all_custom == true)
+    if pool_forced_custom then
+        App.opt_allow_custom = true
+    end
 
-    local pool_val  = App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")
+    local cls_val = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx)
+    local cls_missing_tag = (custom_cls and custom_cls.has_missing) and Locale.t("cls_missing_cars") or nil
+
+    local pool_val
+    if pool_forced_custom then
+        pool_val = Locale.t("pool_custom_forced")
+    else
+        pool_val = App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")
+    end
     local skins_val = App.opt_cpu_custom_skins and Locale.t("skins_custom") or Locale.t("skins_stock")
 
     local items = {
@@ -7834,8 +8294,8 @@ function UI.draw_prestart_settings()
         { label = Locale.t("opt_laps"),      value = "< " .. laps_val .. " >" },
         { label = Locale.t("opt_points"),    value = "< " .. scheme_val .. " >" },
         { label = Locale.t("opt_pickups"),   value = "< " .. pickups_val .. " >" },
-        { label = Locale.t("opt_cpu_class"), value = "< " .. cls_val .. " >" },
-        { label = Locale.t("opt_cpu_pool"),  value = "< " .. pool_val .. " >" },
+        { label = Locale.t("opt_cpu_class"), value = cls_val, wrap_arrows = true, missing_tag = cls_missing_tag },
+        { label = Locale.t("opt_cpu_pool"),  value = pool_forced_custom and pool_val or ("< " .. pool_val .. " >"), locked = pool_forced_custom },
         { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >" },
     }
 
@@ -7864,11 +8324,48 @@ function UI.draw_prestart_settings()
         end
         local text_y = row_y - 1 + math.floor((box_h - row_th) / 2)
         local lr, lg, lb = selected and 255 or 190, selected and 255 or 210, selected and 255 or 235
-        draw_ui_text(rx + 6, text_y, sprite_safe(item.label), lr, lg, lb, 255, row_scale)
+        local lbl_safe = sprite_safe(item.label)
+        local lbl_w = measure_ui_text(lbl_safe, row_scale) or 0
+        draw_ui_text(rx + 6, text_y, lbl_safe, lr, lg, lb, 255, row_scale)
 
-        local val_safe = sprite_safe(item.value)
-        local vw = measure_ui_text(val_safe, row_scale) or 0
-        draw_ui_text(right_x + right_w - 38 - vw, text_y, val_safe, 255, 240, 140, 255, row_scale)
+        local val_right_x = right_x + right_w - 38
+        local max_val_w   = math.max(80, val_right_x - (rx + 6 + lbl_w + 18))
+        local vr, vg, vb  = 255, 240, 140
+        if item.locked then
+            vr, vg, vb = selected and 245 or 205, selected and 235 or 200, selected and 195 or 165
+        end
+
+        if item.missing_tag then
+            local tag_scale = math.max(0.50, row_scale - 0.08)
+            local tag_safe  = sprite_safe(item.missing_tag)
+            local tag_w, tag_th = measure_ui_text(tag_safe, tag_scale)
+            tag_w  = tag_w or 100
+            tag_th = (tag_th and tag_th > 0) and tag_th or math.floor(row_th * 0.88)
+            local tag_gap = 10
+            local tag_x   = val_right_x - tag_w
+            local tag_y   = row_y - 1 + math.floor((box_h - tag_th) / 2)
+
+            local inner_max = math.max(40, (max_val_w - tag_w - tag_gap) - (measure_ui_text("<  >", row_scale) or 36))
+            local fit_inner = UI.truncate_ui_text(item.value, inner_max, row_scale)
+            local val_safe  = "< " .. fit_inner .. " >"
+            local vw = measure_ui_text(val_safe, row_scale) or 0
+            draw_ui_text(tag_x - tag_gap - vw, text_y, val_safe, vr, vg, vb, 255, row_scale)
+
+            if selected then
+                ml.draw_rect(tag_x - 5, tag_y - 2, tag_w + 10, tag_th + 4, 48, 12, 16, 200)
+            end
+            draw_ui_text(tag_x, tag_y, tag_safe, 255, 78, 78, 255, tag_scale)
+        elseif item.wrap_arrows then
+            local arrow_w   = measure_ui_text("<  >", row_scale) or 36
+            local fit_inner = UI.truncate_ui_text(item.value, math.max(40, max_val_w - arrow_w), row_scale)
+            local val_safe  = "< " .. fit_inner .. " >"
+            local vw = measure_ui_text(val_safe, row_scale) or 0
+            draw_ui_text(val_right_x - vw, text_y, val_safe, vr, vg, vb, 255, row_scale)
+        else
+            local val_safe = UI.truncate_ui_text(item.value, max_val_w, row_scale)
+            local vw = measure_ui_text(val_safe, row_scale) or 0
+            draw_ui_text(val_right_x - vw, text_y, val_safe, vr, vg, vb, 255, row_scale)
+        end
         row_y = row_y + row_step
     end
 
@@ -7879,6 +8376,16 @@ function UI.draw_prestart_settings()
     local act_bleed = math.ceil(16 * (bcfg.act_thickness or 0.62))
     local pts_y = math.max(row_y + 4, act_btn_y - act_bleed - pts_th - 12)
     local pts_max_w = math.max(120, (right_x + right_w - 38) - (rx + 6))
+
+    -- Compact CPU Pool preview directly above the Points preview strip (for both built-in and custom CPU classes)
+    if bcfg.show_cpu_pool_preview ~= false then
+        local cls_preview_y = pts_y - pts_th - 8
+        if cls_preview_y >= row_y + 2 then
+            local cls_preview, pr, pg, pb = UI.build_cpu_pool_preview(custom_cls, cup, pts_max_w, pts_scale)
+            draw_ui_text(rx + 6, cls_preview_y, cls_preview, pr, pg, pb, 255, pts_scale)
+        end
+    end
+
     local pts_preview = format_points_preview(scheme and scheme.points or nil, "Points: ", pts_max_w, pts_scale)
     draw_ui_text(rx + 6, pts_y, pts_preview, 170, 215, 255, 255, pts_scale)
 
@@ -10163,13 +10670,23 @@ local function handle_prestart_key(key, action)
             end
             local next_pos = ((pos - 1 + dir) % #avail) + 1
             App.opt_cpu_class_idx = avail[next_pos]
-            ml.play_2d_sound(SFX.NAV, 100)
-        elseif c == 6 then
-            App.opt_allow_custom = not App.opt_allow_custom
-            if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
-                App.opt_cpu_class_idx = 8 -- Fall back Super Pro -> Pro when switching to Stock Only
+            local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+            if custom_cls and custom_cls.all_custom then
+                App.opt_allow_custom = true
             end
             ml.play_2d_sound(SFX.NAV, 100)
+        elseif c == 6 then
+            local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+            if custom_cls and custom_cls.all_custom then
+                App.opt_allow_custom = true
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            else
+                App.opt_allow_custom = not App.opt_allow_custom
+                if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
+                    App.opt_cpu_class_idx = 8 -- Fall back Super Pro -> Pro when switching to Stock Only
+                end
+                ml.play_2d_sound(SFX.NAV, 100)
+            end
         elseif c == 7 then
             App.opt_cpu_custom_skins = not App.opt_cpu_custom_skins
             ml.play_2d_sound(SFX.NAV, 100)
@@ -10268,7 +10785,10 @@ end
 
 function on_level_start()
     if ml.is_in_race() == false and ml.get_game_mode() == 10 then
-        -- Returned to Frontend
+        -- Returned to Frontend (or initial frontend boot)
+        if not CustomCpuClasses.loaded then
+            CustomCpuClasses.load_once()
+        end
         MenuFlow.cancel_pending_transition()
         MenuFlow.cancel_prevmenu_repair()
         App.cup_cam_pulse_active = false
@@ -10469,6 +10989,9 @@ function update(dt)
 
     -- Frontend Menu Flow
     if not ml.is_in_race() then
+        if not CustomCpuClasses.loaded and ml.get_game_mode() == 10 then
+            CustomCpuClasses.load_once()
+        end
         if App.state == "PODIUM_CEREMONY" then
             Podium.update(dt)
             UI.draw_podium_overlay(dt)

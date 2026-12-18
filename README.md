@@ -19,7 +19,7 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
   - **Laps:** `Cup Default (Per Stage)` or a fixed override (`Forced 1`–`Forced 50`, configurable via `MAX_LAPS_OVERRIDE` at the top of the script)
   - **Point System:** `Cup Default`, `Classic Re-Volt`, `Extended 12-Car`, `Extended 20-Car`, `Full Grid 30`, plus custom schemes from `mods/splitscreen_championship_data/point_schemes.txt` (includes `F1-Style` and other examples)
   - **Pickups:** `ON` / `OFF`
-  - **CPU Car Class:** `Cup Classes`, `Match Players`, `Any Rating (Wildcard)`, forced ratings (`Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`), conditional `Super Pro` (available when `Stock + Custom` is enabled and CPU-selectable `Super Pro` cars exist), conditional `Clockwork Carnage` (available when at least one `Rating -221` car is installed; uses `wincar`–`wincar4` on `Stock Only` and all `-221` cars + `wincar`–`wincar4` on `Stock + Custom`), and conditional single-model modes `Ufo` (`cars/ufo`) and `Trolley` (`cars/trolley`)
+  - **CPU Car Class:** `Cup Classes`, `Match Players`, `Any Rating (Wildcard)`, forced ratings (`Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`), conditional `Super Pro` (available when `Stock + Custom` is enabled and CPU-selectable `Super Pro` cars exist), conditional `Clockwork Carnage` (available when at least one `Rating -221` car is installed; uses `wincar`–`wincar4` on `Stock Only` and all `-221` cars + `wincar`–`wincar4` on `Stock + Custom`), plus user-defined **Custom CPU Car Classes** loaded once at startup from `mods/splitscreen_championship_data/custom_cpu_classes.txt` (ships with `[Ufo]`, `[Trolley]`, and `[Adeon vs Zipper]` examples; validates car folders once at startup, shows a red `(MISSING CARS)` warning tag and logs details for partially missing classes, hides completely broken classes, respects `CPU Car Pool` unless all listed cars are custom — in which case `CPU Car Pool` is forced to `Stock + Custom` — shows an optional resolved `CPU Pool` preview line, and blocks **Save the Cup**).
   - **CPU Car Pool:** `Stock Only` or `Stock + Custom`
   - **CPU Custom Skins:** `Stock Only` (all CPUs forced to default skin `0`) or `Use Custom Skins` (default — randomizes each CPU's skin across `0..total_skins`, preferring unique skins when models repeat, and preserves the exact skin across every race, Save/Resume, and the Final Podium, falling back to `0` if a saved skin is later deleted)
 - **Persistent Roster & Reverse Championship Grid:** Human and CPU cars/skins are locked in once per cup and preserved across every stage and race restart (including dynamically spawned cars `17–30` on an adaptive 4-column/5-column track-aligned grid with human players at the back on Stage 1). Starting from Stage 2, the starting grid is arranged in **reverse championship standings order** (cup leader starts at the back, last place starts on pole).
@@ -56,7 +56,7 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 
 ## Documentation
 
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Detailed requirements, installation, custom point schemes (`point_schemes.txt`), custom podium messages (`podium_messages.txt`), and `-dev` hot-reload workflow.
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Detailed requirements, installation, custom point schemes (`point_schemes.txt`), custom CPU car classes (`custom_cpu_classes.txt`), custom podium messages (`podium_messages.txt`), and `-dev` hot-reload workflow.
 - [docs/USAGE.md](docs/USAGE.md) — Complete gameplay walkthrough, Pre-Start options, controls, pause menu behavior, scoring, tie-breakers, and Save/Resume.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Complete technical documentation of `mods/splitscreen_championship.lua` (modules, state machine, data formats, Modloader callbacks, and engine invariants).
 - [docs/PODIUM_SCENE.md](docs/PODIUM_SCENE.md) — Complete technical specification, `PODIUM_CONFIG` tuning reference, and `-dev` calibration guide for the 13-stage Finale / Podium Ceremony.
@@ -71,6 +71,7 @@ RVGL-Split-Screen-Championship/
 ├── mods/
 │   ├── splitscreen_championship.lua            # Complete single-file Lua mod
 │   └── splitscreen_championship_data/
+│       ├── custom_cpu_classes.txt              # Custom CPU Car Classes (includes Ufo, Trolley, Adeon vs Zipper examples)
 │       ├── point_schemes.txt                   # Example custom point schemes
 │       └── podium_messages.txt                 # Customizable randomized Stage 9 podium messages
 ├── scripts/
