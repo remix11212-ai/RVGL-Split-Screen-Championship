@@ -1,15 +1,25 @@
 # Usage Guide
 
-## 1. Starting a Split-Screen Championship
+## 1. Starting a Custom Championship (Single Player or Split-Screen)
+
+### Single Player (`game_mode = 2`)
+
+1. From the RVGL Main Menu, navigate to `Start Race` (`GUI 2`).
+2. Select **Custom Championship** (**Wlasne Mistrzostwa** in Polish).
+   - **If an unfinished Single-Player save exists for the active profile** (`save_state_sp_<profile>.txt`): RVGL displays a native confirmation prompt (`GUI 21`) with **Resume** and **New Cup** (`Esc` returns to `GUI 2`). Single-Player saves are stored separately from Split-Screen saves so they never overwrite or conflict with each other.
+3. Choose a cup in the **Unified Cup Selection** screen (`Esc` with empty search returns to `GUI 2`).
+4. Complete RVGL's native **Difficulty** (`GUI 3`), **Player 1 Name** (`GUI 4`), and **Player 1 Car / Skin Selection** (`GUI 5` / `24`) screens to enter the Pre-Start Championship Setup screen.
+
+### Split-Screen (`game_mode = 15`)
 
 1. From the RVGL Main Menu, navigate to:
    `Start Race → Multi-Player → Split-Screen → [2–4 Players]`
 2. On the Split-Screen mode menu (`GUI 20`), select the native **Championship** option (localized automatically to your RVGL language, e.g. **Mistrzostwa** in Polish).
-   - **If an unfinished save exists for the active profile:** RVGL displays a native confirmation prompt (`GUI 21`) showing the saved cup name and stage (`Resume <Cup> (Stage X/Y)?`) with **Resume** and **New Cup** options:
+   - **If an unfinished Split-Screen save exists for the active profile** (`save_state_<profile>.txt`): RVGL displays a native confirmation prompt (`GUI 21`) showing the saved cup name and stage (`Resume <Cup> (Stage X/Y)?`) with **Resume** and **New Cup** options:
      - **Resume:** Loads the saved roster, standings, settings, plays a `2.0s` transition fade (`NEXT TRACK: <Saved Stage>`), and launches the saved stage. If the currently selected Split-Screen player count does not match the saved cup's player count, an info box (`GUI 23`) instructs you to select the matching player count first.
-     - **New Cup:** Clears the saved checkpoint and proceeds to Cup Selection.
+     - **New Cup:** Clears the saved Split-Screen checkpoint and proceeds to Cup Selection.
      - **`Esc`:** Returns to the Split-Screen mode menu (`GUI 20`) without modifying the save.
-3. **Unified Split-Screen Cup Selection (Split-Screen Championship Only — Single-Player `GUI 17` Untouched):**
+3. **Unified Cup Selection (Custom Championship & Split-Screen Championship — Vanilla Single-Player `GUI 17` Untouched):**
    - Merges all cups into one unified `CustomGuiUtility` selector ordered as **Vanilla Stock (`Bronze`–`Platinum`) → Game `cups/` (A–Z) → Mod Saved Cups `mods/splitscreen_championship_data/cups/` (A–Z)**, with distinct color-coded title badges (**`[STOCK]`** Gold, **`[Custom]`** Cyan-Blue, **`[Mod]`** Green) while the details line below merges directory and filename into one colored path (`cups/<file>.txt` in Gold/Cyan-Blue or shortened `mods/mod_data/cups/<file>.txt` in Green) followed by Difficulty, Cars, and Track count.
    - Smoothly glides the 3D frontend camera to the Cup view (stock & custom frontends) while preserving the active UI frame color and your Single-Player Championship selection.
    - **Controls:**
@@ -36,7 +46,7 @@ Once the last player confirms their car, the **Championship Setup** screen opens
   - Bottom-aligned `PLAYER` / `PLAYERS` summary dynamically sized for 1–4 players so fewer players leave more vertical room for tracks.
   - Stages marked `mirrored` or `reversed` show a compact bottom note explaining that they currently race in Normal direction (while preserving their flags for future cup export/support).
 - **Right Panel — Championship Rules & Action Bar** (pre-filled from the cup's `NUMCARS`, `POINTS`, `CLASSES`, and `PICKUPS` values on first use, then automatically saved per profile whenever you press **START CHAMPIONSHIP**, confirm **Reset to Cup defaults**, or back out with `Esc` / `B`):
-  - **CPU Opponents:** `0` up to `30 - player_count`. Always displays `<N> (<Total> total)` except when matching the cup's default count (`<N> (Cup Default)`).
+  - **CPU Opponents:** `1–29` (`2–30` total cars) in Single Player, or `0` up to `30 - player_count` in Split-Screen (shared per-profile Pre-Start preset automatically clamps across modes). Always displays `<N> (<Total> total)` except when matching the cup's default count (`<N> (Cup Default)`).
   - **Laps:** `Cup Default (Per Stage)` or a fixed override (`Forced 1` to `Forced 50`, configurable via `MAX_LAPS_OVERRIDE` at the top of `splitscreen_championship.lua`).
   - **Point System:**
     - `Cup Default` (from `cups/<folder>.txt`, defaulting to `10, 6, 4, 3, 2, 1`)
@@ -81,7 +91,7 @@ On-screen control hints switch automatically between keyboard prompts (`UP/DOWN`
 | `Up` / `Down`, `D-Pad Up` / `Down`, or digital `ACCELERATE` / `REVERSE` | Move selection cursor (or toggle Mirror/Reverse in `Change map`, `±5` laps in `Change laps`, reorder in `Move map`) |
 | `Left` / `Right`, `D-Pad Left` / `Right`, or digital `LEFT` / `RIGHT` | Change selected option (hold `Shift` or Gamepad `RT` on **CPU Opponents** / **Laps** for `±5`), move across the 3 action buttons, scroll tracks when on **START CHAMPIONSHIP**, browse maps (`LShift ±10` on keyboard), or adjust `±1` lap |
 | `Enter`, `A`, or digital `FIRE` | Advance cursor, activate highlighted action button, confirm track/modal edits, or launch when **START CHAMPIONSHIP** is highlighted |
-| `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Step back out of modals/track editor to Rules, or return from Rules to **Difficulty (`GUI 3`)** |
+| `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Step back out of modals/track editor to Rules, or return from Rules to **Car Selection (`GUI 5`)** in Single Player / **Difficulty (`GUI 3`)** in Split-Screen |
 
 > **Controller Note:** Works with any SDL2 `GameController` (Xbox, PlayStation, Switch Pro, XInput pads, or controllers mapped in RVGL's `gamecontrollerdb.txt`). Analog axes (triggers and analog sticks) are not exposed to Lua by RVGL Lua Modloader, so use the **D-Pad** (or digital button bindings) to navigate custom menus.
 

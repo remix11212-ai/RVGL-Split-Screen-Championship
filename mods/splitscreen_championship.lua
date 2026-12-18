@@ -587,6 +587,7 @@ local Locale = {}
 local STRINGS = {
     English = {
         missing_util       = "Split-Screen Championship requires CustomGuiUtility!",
+        gui2_custom_champ  = "Custom Championship",
         cup_missing_tracks = "Cup unavailable - missing track(s): %s",
         resume_caption     = "Resume %s (Stage %d/%d)?",
         resume_yes         = "Resume",
@@ -846,6 +847,7 @@ local STRINGS = {
     },
     Polski = {
         missing_util       = "Split-Screen Championship wymaga CustomGuiUtility!",
+        gui2_custom_champ  = "Wlasne Mistrzostwa",
         cup_missing_tracks = "Puchar niedostepny - brakujace tory: %s",
         resume_caption     = "Wznowic %s (Etap %d/%d)?",
         resume_yes         = "Wznow",
@@ -2214,6 +2216,8 @@ local SettingsBackup = {
     standings_override = false,
     cup_cam_override   = false,
     gui20_override     = false,
+    gui2_override      = false,
+    gui2_str_backup    = nil,
     podium_backup      = nil,
     track_sfx_muted    = false,
     nav_sfx_muted      = false,
@@ -2316,7 +2320,7 @@ function SettingsBackup.set_cup_cam_override(enabled)
         ml.start_gui_override()
         SettingsBackup.cup_cam_override = true
     elseif not enabled and SettingsBackup.cup_cam_override then
-        if not SettingsBackup.gui20_override and not SettingsBackup.pause_override and not SettingsBackup.standings_override then
+        if not SettingsBackup.gui20_override and not SettingsBackup.gui2_override and not SettingsBackup.pause_override and not SettingsBackup.standings_override then
             ml.stop_gui_override()
         end
         SettingsBackup.cup_cam_override = false
@@ -2328,10 +2332,30 @@ function SettingsBackup.set_gui20_override(enabled)
         ml.start_gui_override()
         SettingsBackup.gui20_override = true
     elseif not enabled and SettingsBackup.gui20_override then
-        if not SettingsBackup.cup_cam_override and not SettingsBackup.pause_override and not SettingsBackup.standings_override then
+        if not SettingsBackup.cup_cam_override and not SettingsBackup.gui2_override and not SettingsBackup.pause_override and not SettingsBackup.standings_override then
             ml.stop_gui_override()
         end
         SettingsBackup.gui20_override = false
+    end
+end
+
+function SettingsBackup.set_gui2_override(enabled)
+    if enabled and not SettingsBackup.gui2_override then
+        ml.start_gui_override()
+        SettingsBackup.gui2_override = true
+    elseif not enabled and SettingsBackup.gui2_override then
+        if not SettingsBackup.cup_cam_override and not SettingsBackup.gui20_override and not SettingsBackup.pause_override and not SettingsBackup.standings_override then
+            ml.stop_gui_override()
+        end
+        SettingsBackup.gui2_override = false
+    end
+end
+
+function SettingsBackup.restore_gui2_patch()
+    if SettingsBackup.gui2_str_backup then
+        local b = SettingsBackup.gui2_str_backup
+        ml.replace_string(b.string_id, b.original_text, b.slots or 2)
+        SettingsBackup.gui2_str_backup = nil
     end
 end
 
@@ -2408,8 +2432,10 @@ end
 
 function SettingsBackup.restore_all()
     SettingsBackup.restore_pause_patch()
+    SettingsBackup.restore_gui2_patch()
     SettingsBackup.set_standings_override(false)
     SettingsBackup.set_gui20_override(false)
+    SettingsBackup.set_gui2_override(false)
     SettingsBackup.set_cup_cam_override(false)
     SettingsBackup.set_nav_sfx_muted(false)
     SettingsBackup.restore_cup_unlocks()
@@ -2430,11 +2456,15 @@ local App = {
     -- RETURNING_TO_PODIUM | PODIUM_CEREMONY
     state = "IDLE",
 
-    -- GUI 20 injection & transition/watchdog guards
+    -- GUI 2 / GUI 20 injection & transition/watchdog guards
     gui20_injected           = false,
     gui20_champ_btn_id       = nil,
     gui20_response_id        = -1,
     gui20_remember           = false,
+    gui2_injected            = false,
+    gui2_donor               = nil,
+    gui2_response_id         = -1,
+    gui2_remember            = false,
     gui2_logged              = false,
     gui1_logged              = false,
     menu_stack_dirty         = false, -- true once Lua calls ml.open_gui(), cleared upon reaching GUI 0
@@ -2463,6 +2493,7 @@ local App = {
     active_yesno_mode   = nil,
 
     -- Setup data
+    is_single_player     = false,
     player_count         = 2,
     selected_cup_id      = 0,
     cup_source           = "native", -- "native" (cups/) | "mod" (mods/splitscreen_championship_data/cups/)
@@ -2554,6 +2585,18 @@ local App = {
     -- Pending resume save cache
     pending_save        = nil,
 }
+
+function App.get_race_game_mode()
+    return App.is_single_player and 2 or 15
+end
+
+function App.get_entry_gui_id()
+    return App.is_single_player and 2 or 20
+end
+
+function App.get_min_cpu_count()
+    return App.is_single_player and 1 or 0
+end
 
 -- ################################################################################################################################ --
 -- MODULE 5: ROSTER MANAGER & REVERSE GRID
@@ -3181,7 +3224,8 @@ function RosterManager.build()
         }
     end
 
-    local cpu_count = clamp(App.opt_cpu_count or 0, 0, MAX_TOTAL_CARS - App.player_count)
+    local min_cpu   = App.get_min_cpu_count()
+    local cpu_count = clamp(App.opt_cpu_count or 0, min_cpu, math.max(min_cpu, MAX_TOTAL_CARS - App.player_count))
     if cpu_count > 0 and total_models > 0 then
         local catalog      = ensure_car_catalog_scanned()
         CustomCpuClasses.load_once()
@@ -3679,10 +3723,12 @@ end
 
 local Persistence = {}
 
-local function get_save_rel_under_mods()
+local function get_save_rel_under_mods(is_sp)
     local profile = ml.get_current_profile_name()
     if not profile or profile == "" then profile = "default" end
-    return DATA_DIR .. "/save_state_" .. sanitize_filename(profile) .. ".txt"
+    local sp = (is_sp == nil) and (App.is_single_player == true) or (is_sp == true)
+    local prefix = sp and "save_state_sp_" or "save_state_"
+    return DATA_DIR .. "/" .. prefix .. sanitize_filename(profile) .. ".txt"
 end
 
 local function get_prestart_settings_rel_under_mods()
@@ -3709,6 +3755,7 @@ function Persistence.save()
         "cup_folder=" .. esc_field(App.cup_folder),
         "cup_name=" .. esc_field(App.cup_name),
         "stage_index=" .. tostring(App.stage_index),
+        "is_single_player=" .. tostring(App.is_single_player == true),
         "player_count=" .. tostring(App.player_count),
         "difficulty=" .. tostring(App.difficulty),
         "pickups=" .. tostring(App.opt_pickups == true),
@@ -3759,23 +3806,25 @@ function Persistence.save()
         end
     end
 
-    local ok = ml.write_file(get_save_rel_under_mods(), table.concat(lines, "\n"), false)
+    local ok = ml.write_file(get_save_rel_under_mods(App.is_single_player), table.concat(lines, "\n"), false)
     if ok then
-        log_info("Saved championship progress (Stage " .. tostring(App.stage_index) .. "/" .. tostring(#App.stages) .. ")")
+        log_info(string.format("Saved %s championship progress (Stage %d/%d)",
+            App.is_single_player and "Single-Player" or "Split-Screen", App.stage_index, #App.stages))
     end
     return ok
 end
 
-function Persistence.clear()
-    local rel = get_save_rel_under_mods()
+function Persistence.clear(is_sp)
+    local rel = get_save_rel_under_mods(is_sp)
     if ml.file_exists("mods/" .. rel) then
         ml.write_file(rel, "", false)
     end
     App.pending_save = nil
 end
 
-function Persistence.load()
-    local rel = get_save_rel_under_mods()
+function Persistence.load(is_sp)
+    local want_sp = (is_sp == nil) and (App.is_single_player == true) or (is_sp == true)
+    local rel = get_save_rel_under_mods(want_sp)
     local full = "mods/" .. rel
     if not ml.file_exists(full) then return nil end
     local content = ml.read_file(full)
@@ -3850,7 +3899,8 @@ function Persistence.load()
     local ver = tonumber(kv.version)
     local stage_idx = tonumber(kv.stage_index) or 1
     local pcount = tonumber(kv.player_count) or 0
-    if ver ~= SAVE_VERSION or #stages == 0 or #roster == 0 or stage_idx > #stages or pcount < 2 or pcount > 4 then
+    local valid_pcount = want_sp and (pcount == 1) or (pcount >= 2 and pcount <= 4)
+    if ver ~= SAVE_VERSION or #stages == 0 or #roster == 0 or stage_idx > #stages or not valid_pcount then
         return nil
     end
 
@@ -3869,6 +3919,7 @@ function Persistence.load()
         cup_folder        = kv.cup_folder or "",
         cup_name          = kv.cup_name or "Championship",
         stage_index       = stage_idx,
+        is_single_player  = want_sp or (kv.is_single_player == "true") or (pcount == 1),
         player_count      = pcount,
         difficulty        = tonumber(kv.difficulty) or 1,
         pickups           = (kv.pickups ~= "false"),
@@ -3888,6 +3939,7 @@ function Persistence.apply_loaded_save(saved)
     App.cup_folder        = saved.cup_folder
     App.cup_name          = saved.cup_name
     App.stage_index       = saved.stage_index
+    App.is_single_player  = (saved.is_single_player == true) or (saved.player_count == 1)
     App.player_count      = saved.player_count
     App.difficulty        = saved.difficulty
     App.opt_pickups       = saved.pickups
@@ -3960,8 +4012,9 @@ end
 function Persistence.save_prestart_settings()
     ml.create_dir(DATA_DIR)
     local pcount = math.max(1, tonumber(App.player_count) or 2)
-    local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
-    local cpu_count = clamp(math.floor(tonumber(App.opt_cpu_count) or 0), 0, max_cpu)
+    local min_cpu = App.get_min_cpu_count()
+    local max_cpu = math.max(min_cpu, MAX_TOTAL_CARS - pcount)
+    local cpu_count = clamp(math.floor(tonumber(App.opt_cpu_count) or 0), min_cpu, max_cpu)
     local laps_override = clamp(math.floor(tonumber(App.opt_laps_override) or 0), 0, MAX_LAPS_OVERRIDE)
     local scheme = (App.point_schemes and App.point_schemes[App.opt_scheme_idx]) or (App.point_schemes and App.point_schemes[1])
     local scheme_id = (scheme and scheme.id) or "CUP_DEFAULT"
@@ -4056,11 +4109,12 @@ end
 function Persistence.apply_prestart_settings(saved)
     if not saved then return end
 
-    -- 1. CPU Opponents (clamped to current player count's valid 0 .. MAX_TOTAL_CARS - player_count range)
+    -- 1. CPU Opponents (clamped to current mode's valid min_cpu .. MAX_TOTAL_CARS - player_count range)
     if saved.cpu_count ~= nil then
         local pcount = math.max(1, tonumber(App.player_count) or 2)
-        local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
-        App.opt_cpu_count = clamp(saved.cpu_count, 0, max_cpu)
+        local min_cpu = App.get_min_cpu_count()
+        local max_cpu = math.max(min_cpu, MAX_TOTAL_CARS - pcount)
+        App.opt_cpu_count = clamp(saved.cpu_count, min_cpu, max_cpu)
     end
 
     -- 2. Laps override (clamped to current 0 .. MAX_LAPS_OVERRIDE)
@@ -4143,7 +4197,9 @@ local function start_current_stage()
     ml.set_settings_laps(laps)
     ml.set_settings_cars(native_cars)
     ml.enable_settings_pickups(App.opt_pickups == true)
-    ml.enable_settings_multiplayer_cpu(cpu_count > 0)
+    if not App.is_single_player then
+        ml.enable_settings_multiplayer_cpu(cpu_count > 0)
+    end
     ml.set_race_difficulty(App.difficulty)
 
     local in_race = (ml.is_in_race() == true)
@@ -4162,13 +4218,14 @@ local function start_current_stage()
         end
     end
 
+    local race_mode = App.get_race_game_mode()
     Persistence.save()
-    log_info(string.format("Starting Stage %d/%d: %s (level_id=%d, laps=%d, cars=%d, native=%d, pickups=%s)",
-        App.stage_index, #App.stages, stage.name, stage.level_id, laps, total_cars, native_cars, tostring(App.opt_pickups)))
+    log_info(string.format("Starting Stage %d/%d: %s (mode=%d, level_id=%d, laps=%d, cars=%d, native=%d, pickups=%s)",
+        App.stage_index, #App.stages, stage.name, race_mode, stage.level_id, laps, total_cars, native_cars, tostring(App.opt_pickups)))
 
     ml.start_race({
         level_id          = stage.level_id,
-        game_mode         = 15,
+        game_mode         = race_mode,
         difficulty        = App.difficulty,
         laps              = laps,
         cars              = native_cars,
@@ -5847,6 +5904,75 @@ local function find_gui2_championship_button()
     return App.gui20_champ_btn_id
 end
 
+function MenuFlow.find_gui2_donor_button(label)
+    if App.gui2_donor ~= nil then return App.gui2_donor end
+    local want_len = math.max(20, #(label or "Custom Championship") + 1)
+    local forbidden = {}
+    local cur_cnt = (ml.get_current_gui_buttons_count and ml.get_current_gui_buttons_count()) or 0
+    for idx = 0, math.max(cur_cnt - 1, 7) do
+        local sid = (idx < cur_cnt and ml.get_current_gui_button_string_id and ml.get_current_gui_button_string_id(idx))
+            or get_gui_button_str_id(2, idx)
+        if sid ~= nil then
+            forbidden[sid] = true
+        end
+    end
+    -- Keep GUI 0 btn 0 (+ adjacent slot) untouched for full coexistence with cargame_mode.lua
+    local cg_sid = get_gui_button_str_id(0, 0)
+    if cg_sid ~= nil then
+        forbidden[cg_sid]     = true
+        forbidden[cg_sid + 1] = true
+    end
+
+    local candidates = {
+        { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 10, 4 },
+        { 18, 0 }, { 18, 1 }, { 18, 2 },
+        { 0, 2 },  { 0, 3 },  { 0, 1 },
+    }
+
+    local chosen = nil
+    for _, cand in ipairs(candidates) do
+        local sid = get_gui_button_str_id(cand[1], cand[2])
+        if sid ~= nil and not forbidden[sid] then
+            local s1 = ml.read_string(sid, 1)
+            if s1 and #s1 >= want_len then
+                chosen = { gui = cand[1], btn = cand[2], sid = sid, slots = 1 }
+                break
+            elseif not forbidden[sid + 1] then
+                local s2 = ml.read_string(sid, 2)
+                if s2 and #s2 >= want_len then
+                    chosen = { gui = cand[1], btn = cand[2], sid = sid, slots = 2 }
+                    break
+                elseif not forbidden[sid + 2] then
+                    local s3 = ml.read_string(sid, 3)
+                    if s3 and #s3 >= want_len then
+                        chosen = { gui = cand[1], btn = cand[2], sid = sid, slots = 3 }
+                        break
+                    end
+                end
+            end
+        end
+    end
+
+    if not chosen then
+        local sid10 = get_gui_button_str_id(10, 0)
+        local sid02 = get_gui_button_str_id(0, 2)
+        if sid10 ~= nil then
+            chosen = { gui = 10, btn = 0, sid = sid10, slots = 2 }
+        elseif sid02 ~= nil then
+            chosen = { gui = 0, btn = 2, sid = sid02, slots = 2 }
+        end
+    end
+
+    if chosen then
+        App.gui2_donor = chosen
+        log_info(string.format("Selected GUI 2 donor button {%d, %d} (string_id=%d, slots=%d) for Custom Championship",
+            chosen.gui, chosen.btn, chosen.sid, chosen.slots))
+    else
+        log_info("WARNING: Could not find a donor button for GUI 2 Custom Championship injection")
+    end
+    return App.gui2_donor
+end
+
 local function find_gui1_next_track_button()
     local btn_count = ml.get_current_gui_buttons_count() or 0
     local keywords = { "next track", "select track", "change track", "nastepny tor", "następny tor", "wybierz tor", "pista", "strecke", "circuit", "trasa" }
@@ -5943,7 +6069,7 @@ function MenuFlow.stop_cup_summary_camera_pulse()
     end
     App.cup_cam_saved_color = nil
     SettingsBackup.set_nav_sfx_muted(false)
-    ml.set_game_mode(15)
+    ml.set_game_mode(App.get_race_game_mode())
 end
 
 function MenuFlow.start_cup_summary_camera_pulse()
@@ -5951,7 +6077,7 @@ function MenuFlow.start_cup_summary_camera_pulse()
     if not cam_gui then
         ml.close_gui()
         App.last_close_gui_time = ml.time_now() or 0
-        ml.set_game_mode(15)
+        ml.set_game_mode(App.get_race_game_mode())
         return
     end
 
@@ -5979,6 +6105,7 @@ function MenuFlow.start_cup_summary_camera_pulse()
     SettingsBackup.set_nav_sfx_muted(true)
     SettingsBackup.set_cup_cam_override(true)
     SettingsBackup.set_gui20_override(false)
+    SettingsBackup.set_gui2_override(false)
     ml.set_game_mode(7)
     ml.open_gui(cam_gui)
     if App.cup_cam_saved_color ~= nil and ml.set_gui_color then
@@ -6160,11 +6287,17 @@ function MenuFlow.handle_unified_cup_key(key, action)
             SettingsBackup.restore_cup_unlocks()
             SettingsBackup.restore_game_settings(false)
             App.state                  = "IDLE"
-            App.gui20_remember         = true
             App.idle_missing_gui_since = nil
-            ml.set_game_mode(15)
-            ml.open_gui(20)
-            log_info("Returned from unified SELECT_CUP to GUI 20")
+            local entry_gui = App.get_entry_gui_id()
+            if App.is_single_player then
+                App.gui2_remember = true
+                ml.set_game_mode(10)
+            else
+                App.gui20_remember = true
+                ml.set_game_mode(15)
+            end
+            ml.open_gui(entry_gui)
+            log_info("Returned from unified SELECT_CUP to GUI " .. tostring(entry_gui))
         end, "IDLE")
         return
     end
@@ -6251,10 +6384,10 @@ function MenuFlow.handle_unified_cup_key(key, action)
             App.native_gui_entered_at    = ml.time_now()
             App.native_gui_missing_since = nil
             App.difficulty_confirmed     = false
-            ml.set_game_mode(15)
+            ml.set_game_mode(App.get_race_game_mode())
             ml.open_gui(3)
-            log_info(string.format("Confirmed cup '%s' (catalog=%s, missing=%d) -> GUI 3",
-                tostring(App.cup_data.name), tostring(App.cup_data.catalog), miss_cnt))
+            log_info(string.format("Confirmed cup '%s' (catalog=%s, mode=%d, missing=%d) -> GUI 3",
+                tostring(App.cup_data.name), tostring(App.cup_data.catalog), App.get_race_game_mode(), miss_cnt))
         end, "SELECT_DIFFICULTY")
         return
     end
@@ -6281,26 +6414,33 @@ function MenuFlow.handle_unified_cup_key(key, action)
 end
 
 function MenuFlow.open_prestart_from_gui6()
-    -- Capture finalized split-screen players before dismissing GUI 6
+    -- Capture finalized player(s) before dismissing GUI 6
     App.human_players = {}
     for p = 1, App.player_count do
         local mid  = ml.get_frontend_selected_carbox(p)
-        local skin = ml.get_frontend_selected_skin(p) or 0
+        if mid == nil and p == 1 then mid = ml.get_frontend_selected_carbox(0) end
+        local skin = ml.get_frontend_selected_skin(p)
+        if skin == nil and p == 1 then skin = ml.get_frontend_selected_skin(0) end
         local name = ml.get_player_name(p)
+        if (not name or trim(name) == "") and p == 1 then name = ml.get_player_name(0) end
+        if (not name or trim(name) == "") and p == 1 and ml.get_current_profile_name then
+            name = ml.get_current_profile_name()
+        end
         if not name or trim(name) == "" then name = "Player " .. tostring(p) end
         App.human_players[p] = {
             player_id = p,
             name      = name,
             model_id  = mid or 0,
-            skin_id   = skin,
+            skin_id   = skin or 0,
         }
     end
     App.difficulty = ml.get_race_difficulty() or 1
 
     -- Pre-fill Pre-Start Settings with Cup defaults
     local cup = App.cup_data
-    local default_total = clamp(cup and cup.num_cars or 8, App.player_count, MAX_TOTAL_CARS)
-    App.opt_cpu_count     = math.max(0, default_total - App.player_count)
+    local min_cpu = App.get_min_cpu_count()
+    local default_total = clamp(cup and cup.num_cars or 8, App.player_count + min_cpu, MAX_TOTAL_CARS)
+    App.opt_cpu_count     = clamp(default_total - App.player_count, min_cpu, math.max(min_cpu, MAX_TOTAL_CARS - App.player_count))
     App.opt_laps_override = 0
     App.opt_pickups       = (cup and cup.pickups ~= false)
     local catalog = ensure_car_catalog_scanned()
@@ -6389,6 +6529,51 @@ function MenuFlow.update_frontend()
         end
     end
 
+    -- 1a. Inject "Custom Championship" button onto GUI 2 (Start Race Menu) for Single Player
+    -- Uses a non-colliding donor button (never {0, 0}, preserving full cargame_mode.lua coexistence),
+    -- restores the donor string immediately upon leaving GUI 2, and applies targeted gui2_override
+    -- ONLY while "Custom Championship" is highlighted.
+    if gui == 2 and App.state == "IDLE" then
+        if not App.gui2_injected then
+            local label = Locale.t("gui2_custom_champ")
+            local donor = MenuFlow.find_gui2_donor_button(label)
+            if donor then
+                local orig = ml.read_string(donor.sid, donor.slots)
+                if orig ~= nil then
+                    SettingsBackup.gui2_str_backup = {
+                        string_id     = donor.sid,
+                        original_text = orig,
+                        slots         = donor.slots,
+                    }
+                    ml.replace_string(donor.sid, label, donor.slots)
+                    App.gui2_response_id = ml.get_current_gui_buttons_count() or 6
+                    ml.add_gui_button_to_current_gui(donor.gui, donor.btn)
+                    if ml.refresh_current_gui_size then
+                        ml.refresh_current_gui_size()
+                    end
+                    App.gui2_injected = true
+                    if App.gui2_remember then
+                        ml.set_current_gui_selected_response(App.gui2_response_id)
+                    end
+                end
+            end
+        end
+        local on_custom_champ = (App.gui2_injected and App.gui2_response_id >= 0
+            and ml.get_current_gui_selected_response() == App.gui2_response_id)
+        App.gui2_remember = on_custom_champ
+        SettingsBackup.set_gui2_override(on_custom_champ)
+    else
+        if App.gui2_injected then
+            App.gui2_injected = false
+        end
+        if SettingsBackup.gui2_str_backup then
+            SettingsBackup.restore_gui2_patch()
+        end
+        if SettingsBackup.gui2_override then
+            SettingsBackup.set_gui2_override(false)
+        end
+    end
+
     -- 1b. Transitioning watchdog: guarantee TRANSITIONING can never hang permanently
     if App.state == "TRANSITIONING" then
         if App.transition_started_at and (now - App.transition_started_at) > 0.75 then
@@ -6402,8 +6587,8 @@ function MenuFlow.update_frontend()
                 SettingsBackup.set_track_sfx_muted(false)
                 SettingsBackup.restore_game_settings(false)
                 App.state = "IDLE"
-                ml.set_game_mode(15)
-                ml.open_gui(20)
+                ml.set_game_mode(App.is_single_player and 10 or 15)
+                ml.open_gui(App.get_entry_gui_id())
             end
         end
         return
@@ -6431,7 +6616,7 @@ function MenuFlow.update_frontend()
         elseif gui ~= -1 and (now - (App.last_close_gui_time or 0)) >= 0.25 then
             ml.close_gui()
             App.last_close_gui_time = now
-            ml.set_game_mode(15)
+            ml.set_game_mode(App.get_race_game_mode())
         end
         return
     end
@@ -6471,7 +6656,7 @@ function MenuFlow.update_frontend()
                 if (now - App.native_gui_missing_since) > 2.5 then
                     App.native_gui_missing_since = nil
                     App.difficulty_confirmed     = false
-                    ml.set_game_mode(15)
+                    ml.set_game_mode(App.get_race_game_mode())
                     ml.open_gui(4)
                     log_info("Recovered stuck GUI 3 -> GUI 4 glide -> opened GUI 4")
                 end
@@ -6523,7 +6708,7 @@ function MenuFlow.update_frontend()
                 App.native_gui_seen_open     = false
                 App.native_gui_entered_at    = now
                 App.difficulty_confirmed     = false
-                ml.set_game_mode(15)
+                ml.set_game_mode(App.get_race_game_mode())
                 ml.open_gui(3)
                 log_info("Recovered stuck SELECT_NAMES (gui=-1) -> GUI 3")
             end
@@ -6557,7 +6742,7 @@ function MenuFlow.update_frontend()
                 App.native_gui_seen_open     = false
                 App.native_gui_entered_at    = now
                 SettingsBackup.set_track_sfx_muted(false)
-                ml.set_game_mode(15)
+                ml.set_game_mode(App.get_race_game_mode())
                 ml.open_gui(4)
                 log_info("Recovered stuck SELECT_CARS (gui=-1) -> GUI 4")
             end
@@ -6575,7 +6760,7 @@ function MenuFlow.update_frontend()
         local gmode = ml.get_game_mode and ml.get_game_mode() or 10
         local from_mp_stack = (App.last_non_neg_gui == 20 or App.last_non_neg_gui == 19
             or App.last_non_neg_gui == 18 or App.last_non_neg_gui == 2)
-        if gui == -1 and from_mp_stack and (gmode == 10 or gmode == 15) then
+        if gui == -1 and from_mp_stack and (gmode == 10 or gmode == 15 or gmode == 2) then
             App.idle_missing_gui_since = App.idle_missing_gui_since or now
             if (now - App.idle_missing_gui_since) > 2.5 then
                 App.idle_missing_gui_since = nil
@@ -6667,10 +6852,16 @@ function MenuFlow.on_gui_response(gui_id, response)
                 Persistence.clear()
                 MenuFlow.enter_cup_selection()
             else
-                -- Esc pressed: return to GUI 20
+                -- Esc pressed: return to entry menu (GUI 2 in SP, GUI 20 in Split-Screen)
                 ml.play_2d_sound(SFX.CANCEL, 100, 44100)
-                App.state = "IDLE"
-                ml.open_gui(20)
+                App.state            = "IDLE"
+                App.menu_stack_dirty = true
+                if App.is_single_player then
+                    App.gui2_remember = true
+                else
+                    App.gui20_remember = true
+                end
+                ml.open_gui(App.get_entry_gui_id())
             end
             return
         elseif mode == "SKIP_TRACK" then
@@ -6703,7 +6894,55 @@ function MenuFlow.on_gui_response(gui_id, response)
         return
     end
 
-    -- 2. GUI 20: Championship button selected
+    -- 1c. GUI 2: Esc while Custom Championship was highlighted under targeted gui2_override -> return to GUI 0
+    if gui_id == 2 and response == -1 and SettingsBackup.gui2_override then
+        ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+        SettingsBackup.set_gui2_override(false)
+        SettingsBackup.restore_gui2_patch()
+        App.gui2_injected = false
+        App.gui2_remember = false
+        ml.open_gui(0)
+        return
+    end
+
+    -- 2a. GUI 2: Single-Player Custom Championship button selected
+    if gui_id == 2 and App.gui2_response_id >= 0 and response == App.gui2_response_id then
+        if App.state == "SELECT_CUP" or App.state == "RESUME_PROMPT"
+            or (App.state == "TRANSITIONING" and App.transition_target == "SELECT_CUP") then
+            return
+        end
+        if not ensure_gui_utility() then
+            ml.announce(Locale.t("missing_util"), 4.0)
+            return
+        end
+        local from_override = SettingsBackup.gui2_override
+        if from_override then
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        end
+        SettingsBackup.restore_gui2_patch()
+        App.gui2_injected = false
+        MenuFlow.cancel_pending_transition()
+        MenuFlow.cancel_prevmenu_repair()
+        App.is_single_player = true
+        App.player_count     = 1
+        local saved = Persistence.load(true)
+        if saved then
+            SettingsBackup.set_gui2_override(false)
+            App.pending_save      = saved
+            App.state             = "RESUME_PROMPT"
+            App.active_yesno_mode = "RESUME_SAVE"
+            ml.start_gui_override()
+            ml.set_gui_yes_or_no_text(0, Locale.t("resume_caption", saved.cup_name, saved.stage_index, #saved.stages))
+            ml.set_gui_yes_or_no_text(1, Locale.t("resume_yes"))
+            ml.set_gui_yes_or_no_text(2, Locale.t("resume_no"))
+            ml.open_gui(21)
+        else
+            MenuFlow.enter_cup_selection(false, from_override)
+        end
+        return
+    end
+
+    -- 2b. GUI 20: Split-Screen Championship button selected
     -- Match preserved gui20_response_id (or response >= 2 fallback, since native GUI 20 only has 0 and 1)
     if gui_id == 20 and ((App.gui20_response_id >= 0 and response == App.gui20_response_id) or (App.gui20_response_id < 0 and response >= 2)) then
         if App.state == "SELECT_CUP" or App.state == "RESUME_PROMPT"
@@ -6720,8 +6959,9 @@ function MenuFlow.on_gui_response(gui_id, response)
         end
         MenuFlow.cancel_pending_transition()
         MenuFlow.cancel_prevmenu_repair()
-        App.player_count = clamp(ml.get_racing_player_count() or 2, 2, 4)
-        local saved = Persistence.load()
+        App.is_single_player = false
+        App.player_count     = clamp(ml.get_racing_player_count() or 2, 2, 4)
+        local saved = Persistence.load(false)
         if saved then
             SettingsBackup.set_gui20_override(false)
             App.pending_save      = saved
@@ -6773,7 +7013,7 @@ function MenuFlow.on_gui_response(gui_id, response)
             else
                 -- RVGL jumped to GUI 20 / stalled on GUI 4 / closed to -1 due to PrevMenu corruption -> force GUI 3
                 SettingsBackup.set_track_sfx_muted(false)
-                ml.set_game_mode(15)
+                ml.set_game_mode(App.get_race_game_mode())
                 App.state                    = "SELECT_DIFFICULTY"
                 App.native_gui_seen_open     = false
                 App.native_gui_entered_at    = now
@@ -6806,7 +7046,7 @@ function MenuFlow.on_gui_response(gui_id, response)
                 App.native_gui_missing_since = nil
             else
                 SettingsBackup.set_track_sfx_muted(false)
-                ml.set_game_mode(15)
+                ml.set_game_mode(App.get_race_game_mode())
                 App.state                    = "SELECT_NAMES"
                 App.native_gui_seen_open     = false
                 App.native_gui_entered_at    = now
@@ -6895,8 +7135,9 @@ end
 
 function UI.get_cup_default_cpus(cup)
     local pcount = math.max(1, tonumber(App.player_count) or 1)
-    local def_total = clamp((cup and cup.num_cars) or 8, pcount, MAX_TOTAL_CARS)
-    return math.max(0, def_total - pcount)
+    local min_cpu = App.get_min_cpu_count()
+    local def_total = clamp((cup and cup.num_cars) or 8, pcount + min_cpu, MAX_TOTAL_CARS)
+    return clamp(def_total - pcount, min_cpu, math.max(min_cpu, MAX_TOTAL_CARS - pcount))
 end
 
 function UI.format_tracks_count(n)
@@ -8239,7 +8480,9 @@ function UI.draw_prestart_settings()
             draw_carbox_by_model(hp.model_id, lx + 4, py_row, 42, 42, 255, 255, 255, 255)
             local pcol = PLAYER_COLORS[p] or "{FFFFFF}"
             local cname = CarCatalogCache.get_car_name(hp.model_id, "Car")
-            local txt = string.format("%sP%d: %s{FFFFFF} - %s", pcol, p, hp.name, cname)
+            local txt = (lay.pcount >= 2)
+                and string.format("%sP%d: %s{FFFFFF} - %s", pcol, p, hp.name, cname)
+                or string.format("%s%s{FFFFFF} - %s", pcol, hp.name, cname)
             local fit_p = UI.truncate_colored_text(txt, p_text_max_w, 0.64)
             draw_ui_text(lx + 56, py_row + 10, fit_p, 255, 255, 255, 255, 0.64)
         end
@@ -9040,7 +9283,11 @@ function UI.draw_post_race_standings(dt)
             local name_str
             if entry.is_human then
                 local pcol = PLAYER_COLORS[entry.player_id] or "{FFFFFF}"
-                name_str = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+                if (App.player_count or 1) >= 2 then
+                    name_str = pcol .. "[P" .. tostring(entry.player_id) .. "] " .. rc.hex .. entry.name
+                else
+                    name_str = pcol .. entry.name
+                end
             else
                 name_str = rc.hex .. entry.name
             end
@@ -10609,18 +10856,32 @@ local function handle_prestart_key(key, action)
     if is_back_input(key, action) then
         Persistence.save_prestart_settings()
         ml.play_2d_sound(SFX.CANCEL, 100, 44100)
-        SettingsBackup.set_track_sfx_muted(false)
-        -- Return cleanly to GUI 3 (Difficulty) after Esc settles so RVGL resets its split-screen player counter cleanly
-        schedule_menu_transition(50, function()
-            ml.set_game_mode(15)
-            App.state                    = "SELECT_DIFFICULTY"
-            App.native_gui_seen_open     = false
-            App.native_gui_entered_at    = ml.time_now()
-            App.native_gui_missing_since = nil
-            App.difficulty_confirmed     = false
-            ml.open_gui(3)
-            log_info("Returned from PRE_START_SETTINGS to GUI 3")
-        end, "SELECT_DIFFICULTY")
+        if App.is_single_player then
+            -- Single Player: return directly to GUI 5 (Car Selection) so Player 1 can swap cars immediately
+            SettingsBackup.set_track_sfx_muted(true)
+            schedule_menu_transition(50, function()
+                ml.set_game_mode(2)
+                App.state                    = "SELECT_CARS"
+                App.native_gui_seen_open     = false
+                App.native_gui_entered_at    = ml.time_now()
+                App.native_gui_missing_since = nil
+                ml.open_gui(5)
+                log_info("Returned from PRE_START_SETTINGS to GUI 5 (Single Player)")
+            end, "SELECT_CARS")
+        else
+            -- Split-Screen: return cleanly to GUI 3 (Difficulty) so RVGL resets its split-screen player counter
+            SettingsBackup.set_track_sfx_muted(false)
+            schedule_menu_transition(50, function()
+                ml.set_game_mode(15)
+                App.state                    = "SELECT_DIFFICULTY"
+                App.native_gui_seen_open     = false
+                App.native_gui_entered_at    = ml.time_now()
+                App.native_gui_missing_since = nil
+                App.difficulty_confirmed     = false
+                ml.open_gui(3)
+                log_info("Returned from PRE_START_SETTINGS to GUI 3")
+            end, "SELECT_DIFFICULTY")
+        end
         return
     end
 
@@ -10645,8 +10906,9 @@ local function handle_prestart_key(key, action)
         if c == 1 then
             local step = MenuFlow.is_fast_step_held() and 5 or 1
             local pcount = math.max(1, tonumber(App.player_count) or 1)
-            local max_cpu = math.max(0, MAX_TOTAL_CARS - pcount)
-            App.opt_cpu_count = clamp(App.opt_cpu_count + dir * step, 0, max_cpu)
+            local min_cpu = App.get_min_cpu_count()
+            local max_cpu = math.max(min_cpu, MAX_TOTAL_CARS - pcount)
+            App.opt_cpu_count = clamp(App.opt_cpu_count + dir * step, min_cpu, max_cpu)
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 2 then
             local step = MenuFlow.is_fast_step_held() and 5 or 1
@@ -10792,7 +11054,10 @@ function on_level_start()
         MenuFlow.cancel_pending_transition()
         MenuFlow.cancel_prevmenu_repair()
         App.cup_cam_pulse_active = false
+        SettingsBackup.restore_gui2_patch()
+        SettingsBackup.set_standings_override(false)
         SettingsBackup.set_gui20_override(false)
+        SettingsBackup.set_gui2_override(false)
         SettingsBackup.set_cup_cam_override(false)
         SettingsBackup.set_nav_sfx_muted(false)
         SettingsBackup.restore_pause_patch()
@@ -11038,6 +11303,7 @@ function update(dt)
 
         if all_humans_done then
             SettingsBackup.restore_pause_patch()
+            SettingsBackup.set_standings_override(true)
             local roster_done = are_all_roster_cars_finished()
             if #App.roster > MAX_NATIVE_CARS then
                 App.all_cars_finished = roster_done
@@ -11131,6 +11397,8 @@ function on_profile_change(previous_profile, current_profile)
     App.cup_cam_saved_color      = nil
     App.cup_cam_saved_champ      = nil
     App.gui20_injected           = false
+    App.gui2_injected            = false
+    App.is_single_player         = false
     App.native_gui_seen_open   = false
     App.difficulty_confirmed   = false
     App.idle_missing_gui_since = nil
@@ -11139,6 +11407,7 @@ function on_profile_change(previous_profile, current_profile)
     App.pending_save           = nil
     App.active_yesno_mode      = nil
     App.gui20_remember         = false
+    App.gui2_remember          = false
     App.prestart_mode               = "RIGHT_MENU"
     App.prestart_editor             = nil
     App.prestart_save_form          = nil
