@@ -80,14 +80,17 @@ An example file is included in this repository at `mods/splitscreen_championship
 
 ### File Format
 
-- INI-style sections: start each class with `[Class Name]`, followed by car folder names from `<RVGL>/cars/` (case-insensitive), one per line or comma-separated.
+- INI-style sections: start each class with `[Class Name]`, followed by car folder names from `<RVGL>/cars/` and/or class preset keywords (case-insensitive), one per line or comma-separated.
+- **Class Preset Keywords** (can be mixed freely with other keywords and explicit car folders; duplicates are merged automatically):
+  - `Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`, `SuperPro` — expands to all CPU-selectable cars in that rating class (non-stock keywords respect the Pre-Start **CPU Car Pool** toggle; `SuperPro` contains custom cars only).
+  - `RookieStock`, `AmateurStock`, `AdvancedStock`, `Semi-ProStock`, `ProStock` — expands strictly to vanilla Re-Volt stock cars (`model_id <= 27`) in that rating class, even when **CPU Car Pool** is set to `Stock + Custom`.
 - Empty lines and comments starting with `#`, `;`, or `--` (including inline comments on car lines) are ignored.
-- All listed cars are validated **once at startup** against RVGL's loaded car catalog:
-  - **All cars found:** Class appears normally at the end of the **CPU Car Class** list.
-  - **Some cars missing:** Class appears with a red **`(MISSING CARS)`** tag next to it, missing cars are ignored during selection, and missing car names are logged to `modloader.log`.
-  - **All cars missing:** Class is omitted from the selection screen and logged to `modloader.log`.
-- `CPUSelectable` is bypassed for listed cars (so special cars like `ufo` and `trolley` work cleanly).
-- **CPU Car Pool** (`Stock Only` vs `Stock + Custom`) is respected for mixed classes; if all valid cars in a custom class are custom cars, **CPU Car Pool** is automatically forced to `Stock + Custom`.
+- All listed cars and keywords are validated **once at startup** against RVGL's loaded car catalog:
+  - **All entries resolved:** Class appears normally at the end of the **CPU Car Class** list.
+  - **Some entries missing (or keyword matched 0 cars):** Class appears with a red **`(MISSING CARS)`** tag next to it, missing entries are ignored during selection, and details are logged to `modloader.log`.
+  - **All entries missing:** Class is omitted from the selection screen and logged to `modloader.log`.
+- Explicit car folders bypass `CPUSelectable` (so special cars like `ufo` and `trolley` work cleanly), while class preset keywords respect `CPUSelectable` (matching built-in rating classes).
+- **CPU Car Pool** (`Stock Only` vs `Stock + Custom`) is respected for mixed classes; if all valid cars in a custom class are custom cars (e.g. `SuperPro` alone or custom-only folders), **CPU Car Pool** is automatically forced to `Stock + Custom`.
 - Selecting any custom CPU class disables **Save Cup settings to the file** (custom CPU classes are not supported in vanilla RVGL cup files).
 
 ### Example
@@ -96,12 +99,21 @@ An example file is included in this repository at `mods/splitscreen_championship
 [Ufo]
 ufo
 
-[Trolley]
-trolley
-
 [Adeon vs Zipper]
 adeon
 tc1
+
+[Classic Low Tiers]
+RookieStock
+AmateurStock
+
+[Stock Pro + Ufo]
+ProStock
+ufo
+
+[Advanced + Toyeca]
+Advanced
+toyeca
 ```
 
 ---

@@ -984,6 +984,7 @@ local STRINGS = {
         cpu_pool_preview     = "CPU Pool (%d): ",
         cpu_pool_class_one   = "%s class",
         cpu_pool_class_many  = "%s classes",
+        cpu_pool_stock_tag   = "%s (Stock)",
         cpu_pool_all_classes = "All classes",
         skins_stock          = "Stock Only",
         skins_custom       = "Use Custom Skins",
@@ -1255,6 +1256,7 @@ local STRINGS = {
         cpu_pool_preview     = "Pula CPU (%d): ",
         cpu_pool_class_one   = "klasa %s",
         cpu_pool_class_many  = "klasy %s",
+        cpu_pool_stock_tag   = "%s (Org.)",
         cpu_pool_all_classes = "Wszystkie klasy",
         skins_stock          = "Tylko domyslne",
         skins_custom       = "Uzyj wlasnych skorek",
@@ -2906,6 +2908,8 @@ local CarCatalogCache = {
     model_to_name        = {},
     rating_counts_stock  = {},
     rating_counts_all    = {},
+    rating_models_stock  = {},
+    rating_models_all    = {},
     total_cpu_stock      = 0,
     total_cpu_all        = 0,
 }
@@ -3041,6 +3045,8 @@ local function ensure_car_catalog_scanned()
     local folder_to_model      = {}
     local rating_counts_stock  = {}
     local rating_counts_all    = {}
+    local rating_models_stock  = {}
+    local rating_models_all    = {}
     local total_cpu_stock      = 0
     local total_cpu_all        = 0
 
@@ -3051,11 +3057,23 @@ local function ensure_car_catalog_scanned()
             total_cpu_all = total_cpu_all + 1
             if api_rating ~= nil then
                 rating_counts_all[api_rating] = (rating_counts_all[api_rating] or 0) + 1
+                local list_all = rating_models_all[api_rating]
+                if not list_all then
+                    list_all = {}
+                    rating_models_all[api_rating] = list_all
+                end
+                list_all[#list_all + 1] = mid
             end
             if mid <= STOCK_MAX_MODEL_ID then
                 total_cpu_stock = total_cpu_stock + 1
                 if api_rating ~= nil then
                     rating_counts_stock[api_rating] = (rating_counts_stock[api_rating] or 0) + 1
+                    local list_stock = rating_models_stock[api_rating]
+                    if not list_stock then
+                        list_stock = {}
+                        rating_models_stock[api_rating] = list_stock
+                    end
+                    list_stock[#list_stock + 1] = mid
                 end
             end
         end
@@ -3103,6 +3121,8 @@ local function ensure_car_catalog_scanned()
     CarCatalogCache.model_to_name        = {}
     CarCatalogCache.rating_counts_stock  = rating_counts_stock
     CarCatalogCache.rating_counts_all    = rating_counts_all
+    CarCatalogCache.rating_models_stock  = rating_models_stock
+    CarCatalogCache.rating_models_all    = rating_models_all
     CarCatalogCache.total_cpu_stock      = total_cpu_stock
     CarCatalogCache.total_cpu_all        = total_cpu_all
 
@@ -3115,6 +3135,19 @@ end
 local CustomCpuClasses = {
     loaded  = false,
     classes = {}, -- ordered list of valid custom class records (at least 1 existing car)
+    CLASS_KEYWORDS = {
+        ["rookie"]        = { rating = 0, stock_only = false, label = "Rookie" },
+        ["amateur"]       = { rating = 1, stock_only = false, label = "Amateur" },
+        ["advanced"]      = { rating = 2, stock_only = false, label = "Advanced" },
+        ["semi-pro"]      = { rating = 3, stock_only = false, label = "Semi-Pro" },
+        ["pro"]           = { rating = 4, stock_only = false, label = "Pro" },
+        ["superpro"]      = { rating = 5, stock_only = false, label = "Super Pro" },
+        ["rookiestock"]   = { rating = 0, stock_only = true,  label = "Rookie" },
+        ["amateurstock"]  = { rating = 1, stock_only = true,  label = "Amateur" },
+        ["advancedstock"] = { rating = 2, stock_only = true,  label = "Advanced" },
+        ["semi-prostock"] = { rating = 3, stock_only = true,  label = "Semi-Pro" },
+        ["prostock"]      = { rating = 4, stock_only = true,  label = "Pro" },
+    },
 }
 
 function CustomCpuClasses.parse_entries_from_line(raw_line)
@@ -3220,19 +3253,70 @@ function CustomCpuClasses.load_once()
             local all_names       = {}
             local stock_names     = {}
             local missing_folders = {}
+            local seen_valid_mid  = {}
+            local seen_stock_mid  = {}
+            local kw_covered_all   = {}
+            local kw_covered_stock = {}
+            local preview_entries = {}
+            local has_keywords    = false
 
-            for _, folder in ipairs(sec.folders) do
-                local mid = folder_map[folder]
-                if mid ~= nil then
-                    local cname = CarCatalogCache.get_car_name(mid, folder)
-                    valid_models[#valid_models + 1] = mid
-                    all_names[#all_names + 1]       = cname
-                    if mid <= STOCK_MAX_MODEL_ID then
-                        stock_models[#stock_models + 1] = mid
-                        stock_names[#stock_names + 1]   = cname
+            for _, entry in ipairs(sec.folders) do
+                local kw = CustomCpuClasses.CLASS_KEYWORDS[entry]
+                if kw then
+                    has_keywords = true
+                    local stock_list = (catalog.rating_models_stock and catalog.rating_models_stock[kw.rating]) or {}
+                    local all_list   = kw.stock_only and stock_list
+                        or ((catalog.rating_models_all and catalog.rating_models_all[kw.rating]) or {})
+
+                    if #all_list == 0 then
+                        missing_folders[#missing_folders + 1] = entry
+                    else
+                        for _, mid in ipairs(all_list) do
+                            kw_covered_all[mid] = true
+                            if not seen_valid_mid[mid] then
+                                seen_valid_mid[mid] = true
+                                valid_models[#valid_models + 1] = mid
+                            end
+                        end
+                        for _, mid in ipairs(stock_list) do
+                            kw_covered_stock[mid] = true
+                            if not seen_stock_mid[mid] then
+                                seen_stock_mid[mid] = true
+                                stock_models[#stock_models + 1] = mid
+                            end
+                        end
+                        preview_entries[#preview_entries + 1] = {
+                            kind       = "keyword",
+                            rating     = kw.rating,
+                            label      = kw.label,
+                            stock_only = kw.stock_only,
+                            has_stock  = (#stock_list > 0),
+                        }
                     end
                 else
-                    missing_folders[#missing_folders + 1] = folder
+                    local mid = folder_map[entry]
+                    if mid ~= nil then
+                        local cname = CarCatalogCache.get_car_name(mid, entry)
+                        local is_stock = (mid <= STOCK_MAX_MODEL_ID)
+                        if not seen_valid_mid[mid] then
+                            seen_valid_mid[mid] = true
+                            valid_models[#valid_models + 1] = mid
+                            all_names[#all_names + 1]       = cname
+                        end
+                        if is_stock and not seen_stock_mid[mid] then
+                            seen_stock_mid[mid] = true
+                            stock_models[#stock_models + 1] = mid
+                            stock_names[#stock_names + 1]   = cname
+                        end
+                        preview_entries[#preview_entries + 1] = {
+                            kind     = "car",
+                            mid      = mid,
+                            name     = cname,
+                            is_stock = is_stock,
+                        }
+                    else
+                        missing_folders[#missing_folders + 1] = entry
+                    end
                 end
             end
 
@@ -3251,15 +3335,19 @@ function CustomCpuClasses.load_once()
                 end
 
                 CustomCpuClasses.classes[#CustomCpuClasses.classes + 1] = {
-                    name            = sec.name,
-                    mode_id         = "CUSTOM_CLASS:" .. sec.name,
-                    valid_models    = valid_models,
-                    stock_models    = stock_models,
-                    all_names       = all_names,
-                    stock_names     = stock_names,
-                    missing_folders = missing_folders,
-                    has_missing     = has_missing,
-                    all_custom      = (#stock_models == 0),
+                    name             = sec.name,
+                    mode_id          = "CUSTOM_CLASS:" .. sec.name,
+                    valid_models     = valid_models,
+                    stock_models     = stock_models,
+                    all_names        = all_names,
+                    stock_names      = stock_names,
+                    missing_folders  = missing_folders,
+                    has_missing      = has_missing,
+                    all_custom       = (#stock_models == 0),
+                    has_keywords     = has_keywords,
+                    preview_entries  = preview_entries,
+                    kw_covered_all   = kw_covered_all,
+                    kw_covered_stock = kw_covered_stock,
                 }
             end
         end
@@ -7689,9 +7777,30 @@ end
 function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
     local allow_custom = (App.opt_allow_custom == true)
     if custom_cls then
-        local _, active_names = CustomCpuClasses.get_active_pool(custom_cls, allow_custom)
-        local pfx = Locale.t("cpu_pool_preview", #active_names)
-        local text = UI.format_car_pool_preview(active_names, pfx, max_w, scale)
+        local active_models, active_names = CustomCpuClasses.get_active_pool(custom_cls, allow_custom)
+        local pfx = Locale.t("cpu_pool_preview", #active_models)
+        local text
+        if custom_cls.has_keywords and custom_cls.preview_entries then
+            local eff_custom = (custom_cls.all_custom or allow_custom)
+            local kw_covered = eff_custom and (custom_cls.kw_covered_all or {}) or (custom_cls.kw_covered_stock or {})
+            local parts = {}
+            for _, pe in ipairs(custom_cls.preview_entries) do
+                if pe.kind == "keyword" then
+                    if pe.stock_only then
+                        parts[#parts + 1] = Locale.t("cpu_pool_stock_tag", pe.label)
+                    elseif eff_custom or pe.has_stock then
+                        parts[#parts + 1] = Locale.t("cpu_pool_class_one", pe.label)
+                    end
+                elseif pe.kind == "car" then
+                    if (eff_custom or pe.is_stock) and not kw_covered[pe.mid] then
+                        parts[#parts + 1] = pe.name
+                    end
+                end
+            end
+            text = UI.format_car_pool_preview(parts, pfx, max_w, scale)
+        else
+            text = UI.format_car_pool_preview(active_names, pfx, max_w, scale)
+        end
         if custom_cls.has_missing then
             return text, 255, 200, 130
         end
@@ -7784,6 +7893,22 @@ function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
     return UI.truncate_ui_text(full, max_w, scale), 165, 235, 195
 end
 
+function UI.draw_shadowed_text(x, y, text, r, g, b, a, scale, with_shadow)
+    if with_shadow then
+        local plain = tostring(text or ""):gsub("{%x%x%x%x%x%x}", "")
+        draw_ui_text(x + 2, y + 2, plain, 12, 14, 20, 180, scale)
+        draw_ui_text(x + 1, y + 1, plain, 12, 14, 20, 105, scale)
+    end
+    draw_ui_text(x, y, text, r, g, b, a, scale)
+end
+
+function UI.draw_centered_shadowed_text(cx, y, text, r, g, b, a, scale, with_shadow)
+    local safe = sprite_safe(text or "")
+    local plain = safe:gsub("{%x%x%x%x%x%x}", "")
+    local tw = measure_ui_text(plain, scale) or 0
+    UI.draw_shadowed_text(cx - tw / 2, y, safe, r, g, b, a, scale, with_shadow)
+end
+
 -- Button scheme for Row 8 action buttons, START CHAMPIONSHIP, and Reset modal buttons:
 -- Unselected = border only (draw_frame, transparent center); Selected = filled panel (draw_panel).
 function UI.draw_action_button(x, y, w, h, line1, line2, selected, disabled, tr, tg, tb, scale_override, thickness_override)
@@ -7820,8 +7945,8 @@ function UI.draw_action_button(x, y, w, h, line1, line2, selected, disabled, tr,
         local line_gap = 4
         local block_h = th * 2 + line_gap
         local top_ty = y + math.floor((h - block_h) / 2)
-        draw_centered_sprite_text(cx, top_ty, s1, tx_r, tx_g, tx_b, 255, sc)
-        draw_centered_sprite_text(cx, top_ty + th + line_gap, s2, tx_r, tx_g, tx_b, 255, sc)
+        UI.draw_centered_shadowed_text(cx, top_ty, s1, tx_r, tx_g, tx_b, 255, sc, selected)
+        UI.draw_centered_shadowed_text(cx, top_ty + th + line_gap, s2, tx_r, tx_g, tx_b, 255, sc, selected)
     else
         local sc = scale_override or 0.80
         local max_text_w = math.max(40, w - 28)
@@ -7829,7 +7954,7 @@ function UI.draw_action_button(x, y, w, h, line1, line2, selected, disabled, tr,
         local _, th = measure_ui_text("Ag", sc)
         th = (th and th > 0) and th or math.floor(24 * sc)
         local ty = y + math.floor((h - th) / 2)
-        draw_centered_sprite_text(cx, ty, s1, tx_r, tx_g, tx_b, 255, sc)
+        UI.draw_centered_shadowed_text(cx, ty, s1, tx_r, tx_g, tx_b, 255, sc, selected)
     end
 end
 
@@ -7900,16 +8025,16 @@ function UI.draw_prestart_track_action_modal(sw, sh, tr, tg, tb)
 
         local ty = row_y + math.floor((row_h - th) / 2)
         if opt.locked then
-            local lr, lg, lb = sel and 215 or 135, sel and 215 or 142, sel and 215 or 160
-            draw_ui_text(mx + 44, ty, sprite_safe(opt.label), lr, lg, lb, 255, sc)
+            local lr, lg, lb = sel and 225 or 135, sel and 225 or 142, sel and 225 or 160
+            UI.draw_shadowed_text(mx + 44, ty, sprite_safe(opt.label), lr, lg, lb, 255, sc, sel)
             if opt.lock_note then
                 local n_safe = sprite_safe(opt.lock_note)
                 local nw = measure_ui_text(n_safe, 0.48) or 0
-                draw_ui_text(mx + mw - 42 - nw, ty + 3, n_safe, 210, 145, 110, 255, 0.48)
+                UI.draw_shadowed_text(mx + mw - 42 - nw, ty + 3, n_safe, sel and 255 or 210, sel and 185 or 145, sel and 140 or 110, 255, 0.48, sel)
             end
         else
             local lr, lg, lb = sel and 255 or 210, sel and 255 or 225, sel and 255 or 245
-            draw_ui_text(mx + 44, ty, sprite_safe(opt.label), lr, lg, lb, 255, sc)
+            UI.draw_shadowed_text(mx + 44, ty, sprite_safe(opt.label), lr, lg, lb, 255, sc, sel)
         end
         row_y = row_y + row_step
     end
@@ -8081,7 +8206,7 @@ function UI.draw_prestart_edit_laps_modal(sw, sh, tr, tg, tb)
     local box_x = mx + math.floor((mw - box_w) / 2)
     local box_y = my + 104
     draw_panel(box_x, box_y, box_w, box_h, 230, 194, 0, 225, 0.85)
-    draw_centered_sprite_text(mx + mw / 2, box_y + 18, string.format("<  %d  >", ed.laps or 3), 255, 255, 255, 255, 0.96)
+    UI.draw_centered_shadowed_text(mx + mw / 2, box_y + 18, string.format("<  %d  >", ed.laps or 3), 255, 255, 255, 255, 0.96, true)
 
     draw_centered_sprite_text(mx + mw / 2, my + mh - 46, Locale.t("edit_laps_step"), 185, 210, 245, 255, 0.52)
 end
@@ -8284,9 +8409,9 @@ function UI.draw_unified_cup_selector(dt)
         local car_w = win_w - 72
         local car_x = win_x + 36
         draw_panel(car_x, car_y, car_w, 56, 230, 194, 0, 225, 0.70)
-        draw_ui_text(car_x + 22, car_y + 13, "<", 255, 255, 255, 255, 0.92)
+        UI.draw_shadowed_text(car_x + 22, car_y + 13, "<", 255, 255, 255, 255, 0.92, true)
         local r_arr_w = measure_ui_text(">", 0.92) or 18
-        draw_ui_text(car_x + car_w - 22 - r_arr_w, car_y + 13, ">", 255, 255, 255, 255, 0.92)
+        UI.draw_shadowed_text(car_x + car_w - 22 - r_arr_w, car_y + 13, ">", 255, 255, 255, 255, 0.92, true)
 
         local idx_tag     = string.format(" (%d/%d)", idx, #list)
         local cat_plain   = " [" .. badge_lbl .. "]"
@@ -8297,9 +8422,9 @@ function UI.draw_unified_cup_selector(dt)
         local extra_w     = measure_ui_text(sprite_safe(idx_tag .. cat_plain .. miss_plain), cname_sc) or 0
         local fit_cname   = UI.truncate_ui_text(cup.name or cup.folder, math.max(120, car_w - 110 - extra_w), cname_sc)
         local full_w      = measure_ui_text(sprite_safe(fit_cname .. idx_tag .. cat_plain .. miss_plain), cname_sc) or 0
-        draw_ui_text(car_x + math.floor((car_w - full_w) / 2), car_y + 15,
+        UI.draw_shadowed_text(car_x + math.floor((car_w - full_w) / 2), car_y + 15,
             sprite_safe(fit_cname .. "{FFF0AA}" .. idx_tag .. "{FFFFFF}" .. cat_col .. miss_col),
-            255, 255, 255, 255, cname_sc)
+            255, 255, 255, 255, cname_sc, true)
 
         -- Metadata strip (Full file path, Difficulty, Cars, Track count + Points preview)
         local diff_opt = CupParser.DIFFICULTY_OPTIONS[(cup.cup_difficulty or 0) + 1] or CupParser.DIFFICULTY_OPTIONS[1]
@@ -8580,7 +8705,7 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         end
         local ty = row_y + math.floor((box_h - th) / 2)
         local lr, lg, lb = sel and 255 or 195, sel and 255 or 215, sel and 255 or 240
-        draw_ui_text(mx + 44, ty, sprite_safe(r.label), lr, lg, lb, 255, sc)
+        UI.draw_shadowed_text(mx + 44, ty, sprite_safe(r.label), lr, lg, lb, 255, sc, sel)
 
         if r.kind == "text" then
             local box_w = 430
@@ -8594,7 +8719,7 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         else
             local val_safe = sprite_safe(r.val)
             local vw = measure_ui_text(val_safe, sc) or 0
-            draw_ui_text(mx + mw - 44 - vw, ty, val_safe, 255, 240, 140, 255, sc)
+            UI.draw_shadowed_text(mx + mw - 44 - vw, ty, val_safe, sel and 255 or 255, sel and 250 or 240, sel and 190 or 140, 255, sc, sel)
         end
         row_y = row_y + row_step
     end
@@ -8778,13 +8903,14 @@ function UI.draw_prestart_settings(dt)
                 local ar = at_cap and (add_sel and 235 or 175) or (add_sel and 255 or 160)
                 local ag = at_cap and (add_sel and 235 or 180) or (add_sel and 255 or 230)
                 local ab = at_cap and (add_sel and 245 or 195) or (add_sel and 255 or 255)
-                draw_centered_sprite_text(row_x + row_w / 2, ry + math.floor((row_h - use_add_th) / 2), add_lbl, ar, ag, ab, 255, use_add_sc)
+                UI.draw_centered_shadowed_text(row_x + row_w / 2, ry + math.floor((row_h - use_add_th) / 2), add_lbl, ar, ag, ab, 255, use_add_sc, add_sel)
             else
                 local st = stages[row_idx]
                 if st then
                     local is_missing = CupParser.is_stage_missing(st)
                     local is_moving = (App.prestart_mode == "MOVE_MAP" and App.prestart_track_cursor == row_idx)
                     local is_sel = track_sel_active and (not adding_new_active) and (App.prestart_track_cursor == row_idx)
+                    local row_shadow = (is_sel or is_moving)
 
                     if is_moving then
                         draw_panel(sel_x, ry + sel_inset_y, sel_w, sel_h, 55, 145, 215, 235, sel_thick)
@@ -8804,10 +8930,10 @@ function UI.draw_prestart_settings(dt)
 
                     local text_y = ry + math.floor((row_h - name_th) / 2)
                     local num_str = string.format("%2d.", row_idx)
-                    local nr = (is_sel or is_moving) and 255 or (is_missing and 255 or 185)
-                    local ng = (is_sel or is_moving) and 255 or (is_missing and 140 or 205)
-                    local nb = (is_sel or is_moving) and 255 or (is_missing and 140 or 235)
-                    draw_ui_text(row_x + 10, text_y, num_str, nr, ng, nb, 255, name_sc)
+                    local nr = row_shadow and 255 or (is_missing and 255 or 185)
+                    local ng = row_shadow and 255 or (is_missing and 140 or 205)
+                    local nb = row_shadow and 255 or (is_missing and 140 or 235)
+                    UI.draw_shadowed_text(row_x + 10, text_y, num_str, nr, ng, nb, 255, name_sc, row_shadow)
 
                     local thumb_x = row_x + num_col_w
                     local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
@@ -8815,7 +8941,7 @@ function UI.draw_prestart_settings(dt)
                     if is_moving then
                         local mb = sprite_safe("^ " .. Locale.t("move_map_badge") .. " v")
                         move_badge_w = (measure_ui_text(mb, 0.56) or 92) + 12
-                        draw_ui_text(row_x + row_w - move_badge_w, ry + math.floor((row_h - 14) / 2), mb, 255, 240, 130, 255, 0.56)
+                        UI.draw_shadowed_text(row_x + row_w - move_badge_w, ry + math.floor((row_h - 14) / 2), mb, 255, 240, 130, 255, 0.56, true)
                     end
 
                     local text_x = thumb_x + thumb_w + 14
@@ -8831,11 +8957,11 @@ function UI.draw_prestart_settings(dt)
                         local max_raw_w = math.max(60, (row_x + row_w - 12 - move_badge_w) - text_x - miss_w)
                         local fit_raw  = UI.truncate_ui_text(raw_name, max_raw_w, name_sc)
                         local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
-                        draw_ui_text(text_x, text_y, fit_raw, is_sel and 255 or 235, is_sel and 245 or 195, is_sel and 245 or 195, 255, name_sc)
+                        UI.draw_shadowed_text(text_x, text_y, fit_raw, is_sel and 255 or 235, is_sel and 245 or 195, is_sel and 245 or 195, 255, name_sc, row_shadow)
                         local _, m_th = measure_ui_text("Ag", miss_sc)
                         m_th = (m_th and m_th > 0) and m_th or 20
                         local mr, mg, mb_c = is_sel and 255 or 255, is_sel and 230 or 78, is_sel and 160 or 78
-                        draw_ui_text(text_x + raw_w + 12, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), mr, mg, mb_c, 255, miss_sc)
+                        UI.draw_shadowed_text(text_x + raw_w + 12, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), mr, mg, mb_c, 255, miss_sc, row_shadow)
                     else
                         UI.draw_track_gfx_thumb(st, thumb_x, thumb_y, thumb_w, thumb_h, 255)
 
@@ -8851,8 +8977,8 @@ function UI.draw_prestart_settings(dt)
                         local max_name_w  = math.max(60, (laps_x - 14) - text_x - dir_w)
                         local fit_tname   = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
                         local line_str    = fit_tname .. dir_colored
-                        draw_ui_text(text_x, text_y, sprite_safe(line_str), 245, 245, 245, 255, name_sc)
-                        draw_ui_text(laps_x, text_y, laps_txt, 150, 200, 255, 255, name_sc)
+                        UI.draw_shadowed_text(text_x, text_y, sprite_safe(line_str), row_shadow and 255 or 245, row_shadow and 255 or 245, row_shadow and 255 or 245, 255, name_sc, row_shadow)
+                        UI.draw_shadowed_text(laps_x, text_y, laps_txt, row_shadow and 175 or 150, row_shadow and 230 or 200, 255, 255, name_sc, row_shadow)
                     end
                 end
             end
@@ -8907,25 +9033,32 @@ function UI.draw_prestart_settings(dt)
     draw_ui_text(rx, ry, Locale.ts("settings_header"), 255, 215, 70, 255, 0.86)
 
     local cup_def_cpus = UI.get_cup_default_cpus(cup)
+    local cup_def_pickups = (cup == nil or cup.pickups ~= false)
     local total_selected_cars = lay.pcount + App.opt_cpu_count
+    local cpu_is_default = (App.opt_cpu_count == cup_def_cpus)
     local cpu_val
-    if App.opt_cpu_count == cup_def_cpus then
+    if cpu_is_default then
         cpu_val = tostring(App.opt_cpu_count) .. " (" .. Locale.t("val_cup_default") .. ")"
     else
         cpu_val = Locale.t("cars_total_fmt", App.opt_cpu_count, total_selected_cars)
     end
 
-    local laps_val = (App.opt_laps_override == 0)
+    local laps_is_default = ((App.opt_laps_override or 0) == 0)
+    local laps_val = laps_is_default
         and Locale.t("val_per_stage")
         or Locale.t("laps_forced_fmt", App.opt_laps_override)
 
     local scheme = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
     local scheme_val = scheme and scheme.name or Locale.t("scheme_cup")
+    local scheme_is_default = ((App.opt_scheme_idx or 1) == 1)
+    local scheme_is_custom = (scheme ~= nil and scheme.id ~= nil and scheme.id:sub(1, 7) == "CUSTOM_")
 
+    local pickups_is_default = ((App.opt_pickups == true) == cup_def_pickups)
     local pickups_val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off")
 
     App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
 
+    local cls_is_default = ((App.opt_cpu_class_idx or 1) == 1)
     local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
     local pool_forced_custom = (custom_cls ~= nil and custom_cls.all_custom == true)
     if pool_forced_custom then
@@ -8943,14 +9076,18 @@ function UI.draw_prestart_settings(dt)
     end
     local skins_val = App.opt_cpu_custom_skins and Locale.t("skins_custom") or Locale.t("skins_stock")
 
+    -- Value color tier: "default" = Gold (Cup/Stock default), "mod" = Light Blue (#66CCFF), "file" = Light Green (#66EE88)
+    local scheme_tier = scheme_is_default and "default" or (scheme_is_custom and "file" or "mod")
+    local cls_tier    = cls_is_default and "default" or (custom_cls and "file" or "mod")
+
     local items = {
-        { label = Locale.t("opt_cpus"),      value = "< " .. cpu_val .. " >" },
-        { label = Locale.t("opt_laps"),      value = "< " .. laps_val .. " >" },
-        { label = Locale.t("opt_points"),    value = "< " .. scheme_val .. " >" },
-        { label = Locale.t("opt_pickups"),   value = "< " .. pickups_val .. " >" },
-        { label = Locale.t("opt_cpu_class"), value = cls_val, wrap_arrows = true, missing_tag = cls_missing_tag },
-        { label = Locale.t("opt_cpu_pool"),  value = pool_forced_custom and pool_val or ("< " .. pool_val .. " >"), locked = pool_forced_custom },
-        { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >" },
+        { label = Locale.t("opt_cpus"),      value = "< " .. cpu_val .. " >",     color_tier = cpu_is_default and "default" or "mod" },
+        { label = Locale.t("opt_laps"),      value = "< " .. laps_val .. " >",    color_tier = laps_is_default and "default" or "mod" },
+        { label = Locale.t("opt_points"),    value = scheme_val, wrap_arrows = true, color_tier = scheme_tier },
+        { label = Locale.t("opt_pickups"),   value = "< " .. pickups_val .. " >", color_tier = pickups_is_default and "default" or "mod" },
+        { label = Locale.t("opt_cpu_class"), value = cls_val, wrap_arrows = true, missing_tag = cls_missing_tag, color_tier = cls_tier },
+        { label = Locale.t("opt_cpu_pool"),  value = pool_forced_custom and pool_val or ("< " .. pool_val .. " >"), locked = pool_forced_custom, color_tier = App.opt_allow_custom and "mod" or "default" },
+        { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >",   color_tier = App.opt_cpu_custom_skins and "mod" or "default" },
     }
 
     local bcfg         = UI.PRESTART_BTN_CFG
@@ -8980,13 +9117,17 @@ function UI.draw_prestart_settings(dt)
         local lr, lg, lb = selected and 255 or 190, selected and 255 or 210, selected and 255 or 235
         local lbl_safe = sprite_safe(item.label)
         local lbl_w = measure_ui_text(lbl_safe, row_scale) or 0
-        draw_ui_text(rx + 6, text_y, lbl_safe, lr, lg, lb, 255, row_scale)
+        UI.draw_shadowed_text(rx + 6, text_y, lbl_safe, lr, lg, lb, 255, row_scale, selected)
 
         local val_right_x = right_x + right_w - 38
         local max_val_w   = math.max(80, val_right_x - (rx + 6 + lbl_w + 18))
-        local vr, vg, vb  = 255, 240, 140
+        local vr, vg, vb  = selected and 255 or 255, selected and 250 or 240, selected and 190 or 140 -- "default": Gold (Cup/Stock default)
         if item.locked then
-            vr, vg, vb = selected and 245 or 205, selected and 235 or 200, selected and 195 or 165
+            vr, vg, vb = selected and 175 or 120, selected and 225 or 185, selected and 250 or 225
+        elseif item.color_tier == "file" then
+            vr, vg, vb = selected and 145 or 102, selected and 255 or 238, selected and 165 or 136 -- Light Green (#66EE88, Mod .txt)
+        elseif item.color_tier == "mod" then
+            vr, vg, vb = selected and 155 or 102, selected and 235 or 204, 255 -- Light Blue (#66CCFF, Mod preset/override)
         end
 
         if item.missing_tag then
@@ -9003,7 +9144,7 @@ function UI.draw_prestart_settings(dt)
             local fit_inner = UI.truncate_ui_text(item.value, inner_max, row_scale)
             local val_safe  = "< " .. fit_inner .. " >"
             local vw = measure_ui_text(val_safe, row_scale) or 0
-            draw_ui_text(tag_x - tag_gap - vw, text_y, val_safe, vr, vg, vb, 255, row_scale)
+            UI.draw_shadowed_text(tag_x - tag_gap - vw, text_y, val_safe, vr, vg, vb, 255, row_scale, selected)
 
             if selected then
                 UI.rect(tag_x - 5, tag_y - 2, tag_w + 10, tag_th + 4, 48, 12, 16, 200)
@@ -9014,11 +9155,11 @@ function UI.draw_prestart_settings(dt)
             local fit_inner = UI.truncate_ui_text(item.value, math.max(40, max_val_w - arrow_w), row_scale)
             local val_safe  = "< " .. fit_inner .. " >"
             local vw = measure_ui_text(val_safe, row_scale) or 0
-            draw_ui_text(val_right_x - vw, text_y, val_safe, vr, vg, vb, 255, row_scale)
+            UI.draw_shadowed_text(val_right_x - vw, text_y, val_safe, vr, vg, vb, 255, row_scale, selected)
         else
             local val_safe = UI.truncate_ui_text(item.value, max_val_w, row_scale)
             local vw = measure_ui_text(val_safe, row_scale) or 0
-            draw_ui_text(val_right_x - vw, text_y, val_safe, vr, vg, vb, 255, row_scale)
+            UI.draw_shadowed_text(val_right_x - vw, text_y, val_safe, vr, vg, vb, 255, row_scale, selected)
         end
         row_y = row_y + row_step
     end
@@ -11177,7 +11318,7 @@ local function handle_prestart_key(key, action)
                         reversed = allow_rev,
                         missing  = false,
                     }
-                    App.prestart_track_cursor = #stages
+                    App.prestart_track_cursor = #stages + 1
                 end
             else
                 local st = stages[ed.stage_idx]

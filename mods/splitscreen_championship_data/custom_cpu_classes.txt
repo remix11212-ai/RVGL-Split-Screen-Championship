@@ -18,8 +18,34 @@
 # Rules:
 # - Each [Class Name] starts a new custom CPU class, shown in the order listed
 #   here after the built-in CPU Car Class options.
-# - Car entries are folder names directly under <RVGL>/cars/ (case-insensitive,
-#   e.g. "adeon", "tc1", "ufo", "trolley").
+# - Car entries are either folder names directly under <RVGL>/cars/
+#   (case-insensitive, e.g. "adeon", "tc1", "ufo", "trolley") OR one of the
+#   built-in class preset keywords below (also case-insensitive):
+#
+# Class Preset Keywords:
+#   Rookie        - All CPU-selectable Rookie cars (respects CPU Car Pool)
+#   Amateur       - All CPU-selectable Amateur cars (respects CPU Car Pool)
+#   Advanced      - All CPU-selectable Advanced cars (respects CPU Car Pool)
+#   Semi-Pro      - All CPU-selectable Semi-Pro cars (respects CPU Car Pool)
+#   Pro           - All CPU-selectable Pro cars (respects CPU Car Pool)
+#   SuperPro      - All CPU-selectable Super Pro cars (custom cars only)
+#   RookieStock   - Vanilla Re-Volt Rookie cars only (even on Stock + Custom)
+#   AmateurStock  - Vanilla Re-Volt Amateur cars only (even on Stock + Custom)
+#   AdvancedStock - Vanilla Re-Volt Advanced cars only (even on Stock + Custom)
+#   Semi-ProStock - Vanilla Re-Volt Semi-Pro cars only (even on Stock + Custom)
+#   ProStock      - Vanilla Re-Volt Pro cars only (even on Stock + Custom)
+#
+#   Notes on class preset keywords:
+#   * Keywords can be freely combined with other keywords and individual car
+#     folders (duplicates are automatically merged).
+#   * Class keywords respect RVGL's CPUSelectable flag (matching built-in
+#     classes), while explicit car folders still bypass CPUSelectable.
+#   * Non-stock keywords (Rookie..Pro) follow the Pre-Start CPU Car Pool
+#     toggle (Stock Only vs Stock + Custom); *Stock keywords always remain
+#     vanilla-only. If a class resolves to custom cars only (e.g. SuperPro
+#     alone), CPU Car Pool is automatically forced to "Stock + Custom".
+#   * If a keyword matches 0 installed cars (e.g. SuperPro with no custom
+#     Super Pro cars installed), it is treated as a missing entry.
 # - Empty lines and comments starting with #, ;, or -- are ignored (inline
 #   comments on car lines are also supported).
 # - All listed cars are validated once at startup against installed RVGL cars:
@@ -37,10 +63,16 @@
 # ============================================================================
 
 # Single-model special classes (moved here from built-in presets)
-[Ufo]
+[Toyeca Cup]
+toyeca
+
+[Rotary]
+rotor
+
+[They're here!]
 ufo
 
-[Trolley]
+[Shopping time!]
 trolley
 
 # Example multi-car custom class (Adeon vs Zipper)
@@ -48,10 +80,26 @@ trolley
 adeon
 tc1
 
+# Example of multi-tier list
+[Mixed Low Tiers]
+Rookie
+Amateur
 
-[Toyeca Cup]
-toyeca
+[Top Speed Tiers]
+Pro
+SuperPro
+
+# Example: Vanilla Pro class plus a special car from outside the class
+# [Stock Pro + Ufo]
+# ProStock
+# ufo
+
+# Example: Full class (stock + custom when enabled) plus a higher-tier car
+# [Advanced + Toyeca]
+# Advanced
+# toyeca
 
 # Uncomment to add more custom classes:
 # [Stock Legends]
 # rc, adeon, tc1, humma, toyeca
+#
