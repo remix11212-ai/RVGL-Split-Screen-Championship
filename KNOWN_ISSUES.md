@@ -1,0 +1,44 @@
+
+# List of known issues with the mod, might not be fixable
+
+The mod isn't perfect and not everything cannot be done withot Heavy refactor, LUA mod changes or ReVolt changes in general.
+
+## No Mirrored/Reveresd track support in the CUP.
+
+What: 
+Such tracks while can be selected, they're not load when actual stage is loading.
+Proper monit with info is shown.
+
+Reason:
+Force load a mapi with singleplayer/splitscreen mode in LUA MOD doesn't have proper flags to set these mods (unless they're are and I'm dumb)
+
+Potential Solution:
+LUA mod change to add support for these bool flags while forcing track load in specific mode.
+
+## Menu potential softlocks
+
+What: 
+In some rare occasions, mostly in custom menus, gmae might softlock.
+
+Reason:
+To my knowledge, some critical timings related to menu switch might cause issues. This is especially possible on custom frontends, as they have different camera transitions which impacts these transitons.
+
+Potential Solution:
+Tune code to minimalize the issue, don't know how to prevent it completely.
+
+
+## Menu looks worse/no levels and other images
+
+What:
+Mod GUI font is different compared to revolt and screenshots.
+Level images are not visible while selecting levels.
+
+Reason:
+The mod is adjusted for default ReVolt instalation. In that case, the "gfx" directory is right next to the exe file.
+In some instalations (most likely with RV launcher) these files might be in different location which might cause issues. 
+
+
+Potential solution:
+On your end, just copy "gfx" directry with all game and levels graphic next to the RVGL.exe.
+
+TODO: Add all posible paths as alternatives to search before fallback. 

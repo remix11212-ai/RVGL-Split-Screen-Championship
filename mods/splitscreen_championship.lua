@@ -1378,6 +1378,9 @@ end
 -- MODULE 2: CUP PARSER & VALIDATION
 -- ################################################################################################################################ --
 
+-- Forward declaration (initialized in Module 5; referenced by CupParser.export_cup_to_mod_dir)
+local CustomCpuClasses
+
 local CupParser = {
     track_catalog_count = -1,
     track_catalog       = {},
@@ -2414,6 +2417,7 @@ function CupParser.export_cup_to_mod_dir(form, app)
         lines[#lines + 1] = string.format("STAGE %-4d  %s %d %s %s", i - 1, folder_tok, eff_laps, mir_tok, rev_tok)
     end
 
+    ml.create_dir(DATA_DIR)
     ml.create_dir(CupParser.MOD_CUPS_SUBDIR)
     local rel_under_mods = CupParser.MOD_CUPS_SUBDIR .. "/" .. clean_file .. ".txt"
     local ok = ml.write_file(rel_under_mods, table.concat(lines, "\n") .. "\n", false)
@@ -3132,7 +3136,7 @@ local function ensure_car_catalog_scanned()
     return CarCatalogCache
 end
 
-local CustomCpuClasses = {
+CustomCpuClasses = {
     loaded  = false,
     classes = {}, -- ordered list of valid custom class records (at least 1 existing car)
     CLASS_KEYWORDS = {
