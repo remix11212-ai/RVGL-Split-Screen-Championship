@@ -42,3 +42,15 @@ Potential solution:
 On your end, just copy "gfx" directry with all game and levels graphic next to the RVGL.exe.
 
 TODO: Add all posible paths as alternatives to search before fallback. 
+
+
+## Track names with space in name doesn't work
+
+What:
+Track with spaces saves incorrectly
+
+Reason: 
+That's not supported by original RVGL, sorry
+
+Potential soliution:
+For custom cup format, save names within ""

@@ -171,7 +171,6 @@ local POINT_SCHEMES_REL         = "mods/" .. DATA_DIR .. "/point_schemes.txt"
 local PODIUM_MESSAGES_REL       = "mods/" .. DATA_DIR .. "/podium_messages.txt"
 local CUSTOM_CPU_CLASSES_REL    = "mods/" .. DATA_DIR .. "/custom_cpu_classes.txt"
 local SAVE_VERSION              = 2
-local PRESTART_SETTINGS_VERSION = 1
 
 local KEY = {
     BACKSPACE = 8,
@@ -848,29 +847,28 @@ local STRINGS = {
         btn_reset_cup_l1   = "Reset rules/tracks",
         btn_reset_cup_l2   = "to Cup defaults",
         save_cup_soon      = "Save the Cup will be available in a future update.",
-        -- Cup Saving & Dual-Location Cup Selection
-        gui17_loc_hint              = "Location: Game Cups (cups/)  |  TAB: Saved Mod Cups (%d)",
-        gui17_loc_hint_pad          = "Location: Game Cups (cups/)  |  Y: Saved Mod Cups (%d)",
-        mod_cups_title              = "SAVED MOD CUPS",
-        mod_cups_subtitle           = "mods/splitscreen_championship_data/cups/",
-        mod_cups_empty1             = "No saved custom cups yet.",
-        mod_cups_empty2             = "Edit a cup in Pre-Start and click 'Save the Cup' to create one!",
-        mod_cups_hint               = "L/R: Switch Cup | U/D: Scroll Tracks | TAB: Game Cups (cups/) | ENTER: Select | ESC: Back",
-        mod_cups_hint_pad           = "D-PAD L/R: Cup | U/D: Tracks | Y: Game Cups (cups/) | A: Select | B: Back",
+        -- Cup Saving & Unified Cup Selection
+        mod_cups_empty1             = "No saved Mod Custom Cups yet.",
+        mod_cups_empty2             = "Edit a cup in Pre-Start and save it with 'Mod custom cup save'!",
         mod_cups_meta_diff          = "Difficulty",
         mod_cups_meta_cars          = "Cars",
         mod_cups_meta_file          = "File",
         mod_cups_missing_badge      = "MISSING TRACKS",
         cup_sel_title               = "SELECT CHAMPIONSHIP",
-        cup_cat_stock               = "STOCK",
-        cup_cat_game                = "cups/",
-        cup_cat_mod                 = "mods/mod_data/cups/",
         cup_badge_stock             = "STOCK",
         cup_badge_game              = "Custom",
-        cup_badge_mod               = "Mod",
+        cup_badge_mod_base          = "Mod Base",
+        cup_badge_mod_custom        = "Mod Custom",
+        cup_badge_parse_error       = "PARSE ERROR",
         cup_filter_all              = "All",
-        cup_filter_game             = "Game Cups",
-        cup_filter_mod              = "Mod Cups",
+        cup_filter_original         = "Original Cups",
+        cup_filter_mod_custom       = "Mod Custom Cups",
+        cup_parse_error_line        = "Cannot parse Cup file, error in line %d",
+        cup_parse_error_hint        = "Fix or remove this .modcup file in a text editor.",
+        cup_parse_error_close       = "ENTER / ESC: Close",
+        cup_parse_error_close_pad   = "A / B: Close",
+        cup_embedded_class_fallback = "Cup custom CPU class '%s' has no installed cars; using Cup Classes.",
+        cup_embedded_class_suffix   = "%s (Cup)",
         cup_search_label            = "Filter",
         cup_search_placeholder      = "Type to filter cups...",
         cup_search_no_match         = "No matching cups",
@@ -883,8 +881,9 @@ local STRINGS = {
         save_blocked_title          = "CANNOT SAVE CUP",
         save_blocked_missing_tracks = "Resolve all missing tracks before saving (%d missing).",
         save_blocked_no_changes     = "No modifications made to the cup (requires (CR) or (MOD) changes).",
-        save_blocked_cars_range     = "Total cars must be between 4 and 16 (current: %d).",
-        save_blocked_class          = "CPU Car Class '%s' is not supported in RVGL cup files.",
+        save_blocked_cars_range     = "Original cup requires 4 to 16 total cars (current: %d).",
+        save_blocked_tracks_max     = "Original cup supports at most %d tracks (current: %d).",
+        save_blocked_class          = "CPU Car Class '%s' is not supported in Original RVGL cup files.",
         save_blocked_player_rating  = "Match Players requires at least one player in a standard class (Rookie - Super Pro).",
         save_blocked_no_stages      = "Cup must contain at least 1 track.",
         start_blocked_title         = "CANNOT START CHAMPIONSHIP",
@@ -896,29 +895,42 @@ local STRINGS = {
         save_blocked_hint           = "ENTER / ESC: Back to Pre-Start",
         save_blocked_hint_pad       = "A / B: Back to Pre-Start",
         save_form_title             = "SAVE CUP TO FILE",
+        save_summary_header         = "CHAMPIONSHIP RULES SUMMARY",
+        save_summary_tracks         = "Tracks",
         save_fld_name               = "Cup Name",
         save_fld_filename           = "Cup File Name",
         save_fld_difficulty         = "Cup Difficulty",
         save_fld_obtain             = "Cup Unlock Conditions",
         save_fld_tries              = "Retry Attempts",
         save_fld_qualify            = "Qualify Position",
+        save_fld_type               = "Save Type",
+        save_type_original          = "Original revolt cup",
+        save_type_mod_custom        = "Mod custom cup save",
         save_btn_commit             = "Save Cup to the file",
         save_desc_name              = "Visible Cup name displayed in-game. Type on keyboard (Backspace deletes).",
-        save_desc_filename          = "Definition .txt filename in mods/splitscreen_championship_data/cups/ (auto-syncs until edited).",
+        save_desc_filename_orig     = "Definition .txt filename in mods/splitscreen_championship_data/base_cups/ (auto-syncs until edited).",
+        save_desc_filename_mod      = "Definition .modcup filename in mods/splitscreen_championship_data/mod_cups/ (auto-syncs until edited).",
         save_desc_difficulty        = "Visible Cup difficulty on selection screen (affects CPU AI in original Championship).",
         save_desc_obtain            = "Unlock requirement in original single-player Championship mode.",
         save_desc_tries             = "Number of race restart attempts allowed in original Championship mode (0-100).",
         save_desc_qualify           = "Minimum finish position to qualify per race in original Championship mode (1-%d).",
-        save_desc_commit            = "Save the current cup setup into mods/splitscreen_championship_data/cups/<file>.txt.",
+        save_desc_type_original     = "This option will save CUP to file compatible with original RVGL cup file format",
+        save_desc_type_mod_custom   = "This option allows for custom, more flexible cup saving format, not compatible with original cups",
+        save_desc_commit_orig       = "Save the current cup setup into mods/splitscreen_championship_data/base_cups/<file>.txt.",
+        save_desc_commit_mod        = "Save the current cup setup into mods/splitscreen_championship_data/mod_cups/<file>.modcup.",
         save_err_empty_name         = "Cup Name cannot be empty.",
         save_err_empty_file         = "Cup File Name cannot be empty.",
         save_err_vanilla_name       = "Cannot use vanilla Cup Name ('Bronze/Silver/Gold/Platinum Cup').",
-        save_err_vanilla_file       = "Cannot use vanilla Cup File Name ('bronze/silver/gold/platinum.txt').",
+        save_err_vanilla_file       = "Cannot use vanilla Cup File Name ('bronze/silver/gold/platinum').",
         save_overwrite_title        = "CUP ALREADY EXISTS",
-        save_overwrite_mod_msg      = "Cup '%s' (%s.txt) already exists in Saved Mod Cups. Overwrite?",
-        save_overwrite_game_msg     = "A cup with this name or filename already exists in game cups/. Save anyway into Saved Mod Cups?",
-        save_success_msg            = "Saved cup '%s' to mods/splitscreen_championship_data/cups/%s.txt",
-        save_failed_msg             = "Failed to write cup file '%s.txt'!",
+        save_overwrite_base_msg     = "Cup '%s' (%s.txt) already exists in Mod Base Cups (base_cups/). Overwrite?",
+        save_overwrite_mod_msg      = "Cup '%s' (%s.modcup) already exists in Mod Custom Cups (mod_cups/). Overwrite?",
+        save_overwrite_game_msg     = "A cup with this name or filename already exists in game cups/. Save anyway?",
+        save_overwrite_cross_msg    = "A cup named '%s' already exists in Original Cups. Save anyway into Mod Custom Cups?",
+        save_success_box_title      = "%s Saved!",
+        save_success_box_hint       = "ENTER / ESC: Continue (closing in %ds)",
+        save_success_box_hint_pad   = "A / B: Continue (closing in %ds)",
+        save_failed_msg             = "Failed to write cup file '%s'!",
         cup_diff_0                  = "Unknown",
         cup_diff_1                  = "Easy",
         cup_diff_2                  = "Normal",
@@ -1077,6 +1089,7 @@ local STRINGS = {
         laps_short         = "%dL",
         cars_total_fmt     = "%d (%d total)",
         scheme_cup         = "Cup Default",
+        scheme_cup_named   = "Cup Default (%s)",
         scheme_classic     = "Classic Re-Volt",
         scheme_extended    = "Extended 12-Car",
         scheme_extended_20 = "Extended 20-Car",
@@ -1120,29 +1133,28 @@ local STRINGS = {
         btn_reset_cup_l1   = "Przywroc",
         btn_reset_cup_l2   = "domyslne ustawienia",
         save_cup_soon      = "Zapisywanie pucharu bedzie dostepne w przyszlej aktualizacji.",
-        -- Cup Saving & Dual-Location Cup Selection
-        gui17_loc_hint              = "Lokalizacja: Puchary gry (cups/)  |  TAB: Zapisane puchary moda (%d)",
-        gui17_loc_hint_pad          = "Lokalizacja: Puchary gry (cups/)  |  Y: Zapisane puchary moda (%d)",
-        mod_cups_title              = "ZAPISANE PUCHARY MODA",
-        mod_cups_subtitle           = "mods/splitscreen_championship_data/cups/",
-        mod_cups_empty1             = "Brak zapisanych wlasnych pucharow.",
-        mod_cups_empty2             = "Zmodyfikuj puchar w ustawieniach i kliknij 'Zapisz puchar'!",
-        mod_cups_hint               = "L/P: Zmien puchar | G/D: Przewin tory | TAB: Puchary gry (cups/) | ENTER: Wybierz | ESC: Powrot",
-        mod_cups_hint_pad           = "D-PAD L/P: Puchar | G/D: Tory | Y: Puchary gry (cups/) | A: Wybierz | B: Powrot",
+        -- Cup Saving & Unified Cup Selection
+        mod_cups_empty1             = "Brak zapisanych wlasnych pucharow moda.",
+        mod_cups_empty2             = "Zmodyfikuj puchar w ustawieniach i zapisz w formacie moda!",
         mod_cups_meta_diff          = "Trudnosc",
         mod_cups_meta_cars          = "Auta",
         mod_cups_meta_file          = "Plik",
         mod_cups_missing_badge      = "BRAKUJACE TORY",
         cup_sel_title               = "WYBIERZ MISTRZOSTWA",
-        cup_cat_stock               = "STOCK",
-        cup_cat_game                = "cups/",
-        cup_cat_mod                 = "mods/mod_data/cups/",
         cup_badge_stock             = "STOCK",
         cup_badge_game              = "Wlasny",
-        cup_badge_mod               = "Mod",
+        cup_badge_mod_base          = "Mod Bazowy",
+        cup_badge_mod_custom        = "Mod Wlasny",
+        cup_badge_parse_error       = "BLAD PLIKU",
         cup_filter_all              = "Wszystkie",
-        cup_filter_game             = "Puchary gry",
-        cup_filter_mod              = "Puchary moda",
+        cup_filter_original         = "Oryginalne puchary",
+        cup_filter_mod_custom       = "Wlasne puchary moda",
+        cup_parse_error_line        = "Nie mozna odczytac pliku pucharu, blad w linii %d",
+        cup_parse_error_hint        = "Popraw lub usun ten plik .modcup w edytorze tekstu.",
+        cup_parse_error_close       = "ENTER / ESC: Zamknij",
+        cup_parse_error_close_pad   = "A / B: Zamknij",
+        cup_embedded_class_fallback = "Wlasna klasa CPU pucharu '%s' nie ma zainstalowanych aut; uzyto Klas pucharu.",
+        cup_embedded_class_suffix   = "%s (Puchar)",
         cup_search_label            = "Filtr",
         cup_search_placeholder      = "Wpisz nazwe pucharu...",
         cup_search_no_match         = "Brak pasujacych pucharow",
@@ -1155,8 +1167,9 @@ local STRINGS = {
         save_blocked_title          = "NIE MOZNA ZAPISAC PUCHARU",
         save_blocked_missing_tracks = "Usun lub zamien wszystkie brakujace tory przed zapisaniem (brak: %d).",
         save_blocked_no_changes     = "Nie wprowadzono zadnych zmian (wymagane (CR) lub (MOD)).",
-        save_blocked_cars_range     = "Laczna liczba aut musi wynosic 4-16 (obecnie: %d).",
-        save_blocked_class          = "Klasa aut CPU '%s' nie jest obslugiwana w plikach pucharu RVGL.",
+        save_blocked_cars_range     = "Oryginalny puchar wymaga 4-16 aut (obecnie: %d).",
+        save_blocked_tracks_max     = "Oryginalny puchar obsluguje maksymalnie %d torow (obecnie: %d).",
+        save_blocked_class          = "Klasa aut CPU '%s' nie jest obslugiwana w oryginalnych plikach pucharu RVGL.",
         save_blocked_player_rating  = "Dopasuj do graczy wymaga co najmniej jednego gracza w standardowej klasie (Rookie - Super Pro).",
         save_blocked_no_stages      = "Puchar musi zawierac przynajmniej 1 tor.",
         start_blocked_title         = "NIE MOZNA ROZPOCZAC MISTRZOSTW",
@@ -1168,29 +1181,42 @@ local STRINGS = {
         save_blocked_hint           = "ENTER / ESC: Powrot do ustawien",
         save_blocked_hint_pad       = "A / B: Powrot do ustawien",
         save_form_title             = "ZAPISZ PUCHAR DO PLIKU",
+        save_summary_header         = "PODSUMOWANIE ZASAD MISTRZOSTW",
+        save_summary_tracks         = "Tory",
         save_fld_name               = "Nazwa pucharu",
         save_fld_filename           = "Nazwa pliku",
         save_fld_difficulty         = "Trudnosc pucharu",
         save_fld_obtain             = "Odblokowanie pucharu",
         save_fld_tries              = "Liczba prob",
         save_fld_qualify            = "Pozycja kwalifikacji",
+        save_fld_type               = "Typ zapisu",
+        save_type_original          = "Oryginalny puchar Re-Volt",
+        save_type_mod_custom        = "Wlasny zapis pucharu moda",
         save_btn_commit             = "Zapisz puchar do pliku",
         save_desc_name              = "Widoczna nazwa pucharu w grze. Wpisz z klawiatury (Backspace usuwa).",
-        save_desc_filename          = "Nazwa pliku .txt w mods/splitscreen_championship_data/cups/ (auto-synchronizacja do recznej edycji).",
+        save_desc_filename_orig     = "Nazwa pliku .txt w mods/splitscreen_championship_data/base_cups/ (auto-synchronizacja do recznej edycji).",
+        save_desc_filename_mod      = "Nazwa pliku .modcup w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
         save_desc_difficulty        = "Widoczna trudnosc pucharu na ekranie wyboru (wplywa na AI w oryginalnych Mistrzostwach).",
         save_desc_obtain            = "Warunek odblokowania w oryginalnym trybie Mistrzostw (1 gracz).",
         save_desc_tries             = "Liczba prob powtorzenia wyscigu w oryginalnych Mistrzostwach (0-100).",
         save_desc_qualify           = "Minimalna pozycja kwalifikacyjna w oryginalnych Mistrzostwach (1-%d).",
-        save_desc_commit            = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/cups/<plik>.txt.",
+        save_desc_type_original     = "Ta opcja zapisze puchar w formacie kompatybilnym z oryginalnym RVGL",
+        save_desc_type_mod_custom   = "Ta opcja umozliwia bardziej elastyczny format zapisu moda, niekompatybilny z oryginalnymi pucharami",
+        save_desc_commit_orig       = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/base_cups/<plik>.txt.",
+        save_desc_commit_mod        = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.modcup.",
         save_err_empty_name         = "Nazwa pucharu nie moze byc pusta.",
         save_err_empty_file         = "Nazwa pliku nie moze byc pusta.",
         save_err_vanilla_name       = "Nie mozna uzyc oryginalnej nazwy ('Bronze/Silver/Gold/Platinum Cup').",
-        save_err_vanilla_file       = "Nie mozna uzyc oryginalnej nazwy pliku ('bronze/silver/gold/platinum.txt').",
+        save_err_vanilla_file       = "Nie mozna uzyc oryginalnej nazwy pliku ('bronze/silver/gold/platinum').",
         save_overwrite_title        = "PUCHAR JUZ ISTNIEJE",
-        save_overwrite_mod_msg      = "Puchar '%s' (%s.txt) juz istnieje w zapisanych pucharach moda. Nadpisac?",
-        save_overwrite_game_msg     = "Puchar o tej nazwie lub pliku istnieje juz w cups/ gry. Zapisac mimo to w pucharach moda?",
-        save_success_msg            = "Zapisano puchar '%s' w mods/splitscreen_championship_data/cups/%s.txt",
-        save_failed_msg             = "Nie udalo sie zapisac pliku pucharu '%s.txt'!",
+        save_overwrite_base_msg     = "Puchar '%s' (%s.txt) juz istnieje w pucharach bazowych moda (base_cups/). Nadpisac?",
+        save_overwrite_mod_msg      = "Puchar '%s' (%s.modcup) juz istnieje we wlasnych pucharach moda (mod_cups/). Nadpisac?",
+        save_overwrite_game_msg     = "Puchar o tej nazwie lub pliku istnieje juz w cups/ gry. Zapisac mimo to?",
+        save_overwrite_cross_msg    = "Puchar o nazwie '%s' istnieje juz w oryginalnych pucharach. Zapisac mimo to w mod_cups/?",
+        save_success_box_title      = "%s zapisano!",
+        save_success_box_hint       = "ENTER / ESC: Dalej (zamkniecie za %ds)",
+        save_success_box_hint_pad   = "A / B: Dalej (zamkniecie za %ds)",
+        save_failed_msg             = "Nie udalo sie zapisac pliku pucharu '%s'!",
         cup_diff_0                  = "Nieznana",
         cup_diff_1                  = "Latwa",
         cup_diff_2                  = "Normalna",
@@ -1348,6 +1374,7 @@ local STRINGS = {
         laps_short         = "%d okr.",
         cars_total_fmt     = "%d (%d aut)",
         scheme_cup         = "Domyslny pucharu",
+        scheme_cup_named   = "Domyslny (%s)",
         scheme_classic     = "Klasyczny Re-Volt",
         scheme_extended    = "Rozszerzony (12 aut)",
         scheme_extended_20 = "Rozszerzony (20 aut)",
@@ -1378,7 +1405,7 @@ end
 -- MODULE 2: CUP PARSER & VALIDATION
 -- ################################################################################################################################ --
 
--- Forward declaration (initialized in Module 5; referenced by CupParser.export_cup_to_mod_dir)
+-- Forward declaration (initialized in Module 5; referenced by CupParser exporters)
 local CustomCpuClasses
 
 local CupParser = {
@@ -1738,21 +1765,17 @@ function CupParser.parse(cup_id)
                                 pickups = true
                             end
                         elseif k == "stage" then
-                            -- Format: STAGE <idx> <track_folder> <laps> [mirrored] [reversed]
-                            local s_idx_str, tf, laps_str, mir_str, rev_str = rest:match("^(%d+)%s+(%S+)%s*(%S*)%s*(%S*)%s*(%S*)")
-                            if s_idx_str and tf then
+                            -- Format: STAGE <idx> <track_folder|"track folder"> <laps> [mirrored] [reversed]
+                            local s_idx_n, tf, laps_n, mir_b, rev_b = CupParser.parse_txt_stage_rest(rest)
+                            if s_idx_n and tf then
                                 order_seq = order_seq + 1
-                                tf = tf:gsub('^"(.*)"$', "%1")
-                                local laps_n = clamp(tonumber(laps_str) or 3, 1, math.max(99, MAX_LAPS_OVERRIDE))
-                                local mir_l  = string.lower(mir_str or "")
-                                local rev_l  = string.lower(rev_str or "")
                                 raw_txt_stages[#raw_txt_stages + 1] = {
-                                    idx      = tonumber(s_idx_str) or (order_seq - 1),
+                                    idx      = s_idx_n,
                                     seq      = order_seq,
                                     folder   = tf,
                                     laps     = laps_n,
-                                    mirrored = (mir_l == "true" or mir_l == "1" or mir_l == "yes"),
-                                    reversed = (rev_l == "true" or rev_l == "1" or rev_l == "yes"),
+                                    mirrored = mir_b,
+                                    reversed = rev_b,
                                 }
                             end
                         end
@@ -1862,9 +1885,161 @@ function CupParser.parse(cup_id)
     }
 end
 
--- Dual-location custom cups constants (stored on CupParser to add 0 top-level locals)
-CupParser.MOD_CUPS_SUBDIR = DATA_DIR .. "/cups"
-CupParser.MOD_CUPS_REL    = "mods/" .. DATA_DIR .. "/cups"
+-- Dual-format cup directories under mods/splitscreen_championship_data/ (stored on CupParser: 0 top-level locals)
+CupParser.BASE_CUPS_SUBDIR    = DATA_DIR .. "/base_cups"
+CupParser.BASE_CUPS_REL       = "mods/" .. DATA_DIR .. "/base_cups"
+CupParser.MOD_CUPS_SUBDIR     = DATA_DIR .. "/mod_cups"
+CupParser.MOD_CUPS_REL        = "mods/" .. DATA_DIR .. "/mod_cups"
+CupParser.MAX_ORIGINAL_STAGES = 16 -- RVGL native STAGE 0..15
+CupParser.MODCUP_FORMAT_VER   = 1
+
+CupParser.BUILTIN_POINT_TABLES = {
+    CLASSIC      = { 10, 6, 4, 3, 2, 1 },
+    EXTENDED_12  = { 15, 12, 10, 8, 6, 5, 4, 3, 2, 1 },
+    EXTENDED_20  = { 25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 },
+    FULL_GRID_30 = { 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 },
+}
+
+CupParser.MODCUP_DIFFICULTY_MAP = {
+    ["0"] = 0, ["unknown"] = 0,
+    ["1"] = 1, ["easy"]    = 1,
+    ["2"] = 2, ["normal"]  = 2,
+    ["3"] = 3, ["hard"]    = 3,
+    ["4"] = 4, ["extreme"] = 4,
+}
+
+CupParser.MODCUP_VALID_POINT_MODES = {
+    CUP_DEFAULT  = true,
+    CLASSIC      = true,
+    EXTENDED_12  = true,
+    EXTENDED_20  = true,
+    FULL_GRID_30 = true,
+    CUSTOM       = true,
+}
+
+CupParser.MODCUP_VALID_CLASS_MODES = {
+    CUP_CLASSES      = true,
+    MATCH_PLAYERS    = true,
+    WILDCARD         = true,
+    RATING_ROOKIE    = true,
+    RATING_AMATEUR   = true,
+    RATING_ADVANCED  = true,
+    RATING_SEMIPRO   = true,
+    RATING_PRO       = true,
+    RATING_SUPERPRO  = true,
+    RATING_CLOCKWORK = true,
+    CUSTOM           = true,
+}
+
+-- Parses RVGL .txt STAGE rest supporting both unquoted and "quoted track folder" names with spaces
+function CupParser.parse_txt_stage_rest(rest)
+    if not rest then return nil end
+    local s_idx_str, after_idx = rest:match("^(%d+)%s+(.+)$")
+    if not s_idx_str or not after_idx then return nil end
+    local tf, tail
+    local q_tf, q_tail = after_idx:match('^"([^"]+)"%s*(.*)$')
+    if q_tf then
+        tf = trim(q_tf)
+        tail = q_tail or ""
+    else
+        local u_tf, u_tail = after_idx:match("^(%S+)%s*(.*)$")
+        tf = u_tf and trim(u_tf) or ""
+        tail = u_tail or ""
+    end
+    if tf == "" then return nil end
+    local laps_str, mir_str, rev_str = tail:match("^(%S*)%s*(%S*)%s*(%S*)")
+    local laps_n = clamp(tonumber(laps_str) or 3, 1, math.max(99, MAX_LAPS_OVERRIDE))
+    local mir_l  = string.lower(mir_str or "")
+    local rev_l  = string.lower(rev_str or "")
+    local mir_b  = (mir_l == "true" or mir_l == "1" or mir_l == "yes")
+    local rev_b  = (rev_l == "true" or rev_l == "1" or rev_l == "yes")
+    return tonumber(s_idx_str) or 0, tf, laps_n, mir_b, rev_b
+end
+
+function CupParser.modcup_unquote(raw)
+    local s = trim(raw or "")
+    if #s >= 2 then
+        local first, last = s:sub(1, 1), s:sub(-1, -1)
+        if (first == '"' and last == '"') or (first == "'" and last == "'") then
+            return s:sub(2, -2)
+        end
+    end
+    return s
+end
+
+function CupParser.modcup_quote_if_needed(val)
+    local s = tostring(val or ""):gsub("[\r\n]", " "):gsub('"', "'")
+    if s == "" then return '""' end
+    local trimmed = trim(s)
+    local needs_quote = (trimmed ~= s)
+        or s:find(",", 1, true)
+        or s:find("#", 1, true)
+        or s:find(";", 1, true)
+        or s:find("--", 1, true)
+    if needs_quote then
+        return '"' .. s .. '"'
+    end
+    return s
+end
+
+-- Splits a comma-separated string while respecting "double" and 'single' quotes (preserves spaces inside items)
+function CupParser.modcup_split_csv(raw)
+    local out = {}
+    local cur = {}
+    local quote_ch = nil
+    local len = #(raw or "")
+    for i = 1, len do
+        local ch = raw:sub(i, i)
+        if quote_ch then
+            if ch == quote_ch then
+                quote_ch = nil
+            end
+            cur[#cur + 1] = ch
+        else
+            if ch == '"' or ch == "'" then
+                quote_ch = ch
+                cur[#cur + 1] = ch
+            elseif ch == "," then
+                out[#out + 1] = table.concat(cur)
+                cur = {}
+            else
+                cur[#cur + 1] = ch
+            end
+        end
+    end
+    out[#out + 1] = table.concat(cur)
+    return out
+end
+
+function CupParser.modcup_strip_inline_comment(raw)
+    local quote_ch = nil
+    local len = #(raw or "")
+    for i = 1, len do
+        local ch = raw:sub(i, i)
+        if quote_ch then
+            if ch == quote_ch then quote_ch = nil end
+        else
+            if ch == '"' or ch == "'" then
+                quote_ch = ch
+            elseif ch == "#" or ch == ";" then
+                return trim(raw:sub(1, i - 1))
+            elseif ch == "-" and i < len and raw:sub(i + 1, i + 1) == "-" then
+                return trim(raw:sub(1, i - 1))
+            end
+        end
+    end
+    return trim(raw or "")
+end
+
+function CupParser.modcup_parse_bool(raw)
+    local v = string.lower(CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw)))
+    if v == "true" or v == "1" or v == "on" or v == "yes" then
+        return true, true
+    elseif v == "false" or v == "0" or v == "off" or v == "no" then
+        return false, true
+    end
+    return nil, false
+end
 
 CupParser.VANILLA_NAMES = {
     ["bronze cup"]   = true,
@@ -1915,7 +2090,7 @@ function CupParser.is_vanilla_name(name)
 end
 
 function CupParser.is_vanilla_filename(fname)
-    local k = string.lower(trim(fname or "")):gsub("%.txt$", "")
+    local k = string.lower(trim(fname or "")):gsub("%.modcup$", ""):gsub("%.txt$", "")
     return CupParser.VANILLA_FILES[k] == true
 end
 
@@ -1938,11 +2113,15 @@ function CupParser.name_to_filename(cup_name)
     return s
 end
 
--- Parses an RVGL cup .txt file directly (used for Location B: mods/splitscreen_championship_data/cups/)
+-- Parses an RVGL cup .txt file directly (used for mods/splitscreen_championship_data/base_cups/)
 function CupParser.parse_from_txt(full_rel_path, file_stem)
     if not full_rel_path or not ml.file_exists(full_rel_path) then return nil end
     local content = ml.read_file(full_rel_path)
     if not content or trim(content) == "" then return nil end
+
+    if content:sub(1, 3) == "\239\187\191" then
+        content = content:sub(4)
+    end
 
     local folder_to_lid   = build_level_folder_map()
     local folder          = file_stem or (full_rel_path:match("([^/\\]+)%.txt$") or "custom_cup")
@@ -1955,6 +2134,7 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
     local unlock_pos      = 3
     local points          = { 10, 6, 4, 3, 2, 1 }
     local classes         = nil
+    local pickups         = true
     local raw_stages      = {}
     local missing_tracks  = {}
     local missing_seen    = {}
@@ -2006,24 +2186,24 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
                     if #list >= 6 then
                         classes = { list[1], list[2], list[3], list[4], list[5], list[6] }
                     end
+                elseif k == "pickups" then
+                    local r = string.lower(trim(rest))
+                    if r == "false" or r == "0" or r == "off" or r == "no" then
+                        pickups = false
+                    elseif r == "true" or r == "1" or r == "on" or r == "yes" then
+                        pickups = true
+                    end
                 elseif k == "stage" then
-                    -- Format: STAGE <idx> <track_folder> <laps> [mirrored] [reversed]
-                    local s_idx_str, tf, laps_str, mir_str, rev_str = rest:match("^(%d+)%s+(%S+)%s*(%S*)%s*(%S*)%s*(%S*)")
-                    if s_idx_str and tf then
+                    local s_idx_n, tf, laps_n, mir_b, rev_b = CupParser.parse_txt_stage_rest(rest)
+                    if s_idx_n and tf then
                         order_seq = order_seq + 1
-                        tf = tf:gsub('^"(.*)"$', "%1")
-                        local laps_n = clamp(tonumber(laps_str) or 3, 1, math.max(99, MAX_LAPS_OVERRIDE))
-                        local mir_l  = string.lower(mir_str or "")
-                        local rev_l  = string.lower(rev_str or "")
-                        local mirrored = (mir_l == "true" or mir_l == "1" or mir_l == "yes")
-                        local reversed = (rev_l == "true" or rev_l == "1" or rev_l == "yes")
                         raw_stages[#raw_stages + 1] = {
-                            idx      = tonumber(s_idx_str) or (order_seq - 1),
+                            idx      = s_idx_n,
                             seq      = order_seq,
                             folder   = tf,
                             laps     = laps_n,
-                            mirrored = mirrored,
-                            reversed = reversed,
+                            mirrored = mir_b,
+                            reversed = rev_b,
                         }
                     end
                 end
@@ -2070,9 +2250,9 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
 
     return {
         cup_id          = -1,
-        cup_key         = "mod:" .. string.lower(folder),
-        source          = "mod",
-        catalog         = "mod",
+        cup_key         = "mod_base:" .. string.lower(folder),
+        source          = "mod_base",
+        catalog         = "mod_base",
         source_path     = full_rel_path,
         name            = name,
         base_name       = name,
@@ -2087,21 +2267,467 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
         num_cars        = num_cars,
         points          = points,
         classes         = classes,
-        pickups         = true,
+        pickups         = pickups,
         has_special_dir = has_special_dir,
         missing_tracks  = missing_tracks,
         valid           = valid,
     }
 end
 
-function CupParser.list_mod_cups()
+-- Parses a custom .modcup file from mods/splitscreen_championship_data/mod_cups/
+-- Single invalid field -> falls back to default + logs warning.
+-- Corrupted / unparseable structure -> returns a visible error stub with parse_error = { line, reason }.
+function CupParser.parse_from_modcup(full_rel_path, file_stem)
+    local folder = file_stem or (full_rel_path and full_rel_path:match("([^/\\]+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")) or "custom_cup"
+
+    local function make_error_cup(err_line, err_reason)
+        log_info(string.format("ERROR parsing .modcup '%s' at line %d: %s",
+            tostring(full_rel_path), tonumber(err_line) or 1, tostring(err_reason)))
+        return {
+            cup_id          = -1,
+            cup_key         = "mod_custom:" .. string.lower(folder),
+            source          = "mod_custom",
+            catalog         = "mod_custom",
+            source_path     = full_rel_path,
+            is_modcup       = true,
+            name            = folder,
+            base_name       = folder,
+            folder          = folder,
+            cup_difficulty  = 0,
+            stages          = {},
+            original_stages = {},
+            num_cars        = 8,
+            points          = { 10, 6, 4, 3, 2, 1 },
+            classes         = nil,
+            pickups         = true,
+            has_special_dir = false,
+            missing_tracks  = {},
+            valid           = false,
+            parse_error     = { line = tonumber(err_line) or 1, reason = tostring(err_reason or "Invalid syntax") },
+        }
+    end
+
+    if not full_rel_path or not ml.file_exists(full_rel_path) then
+        return nil
+    end
+    local content = ml.read_file(full_rel_path)
+    if not content or trim(content) == "" then
+        return make_error_cup(1, "File is empty or unreadable")
+    end
+
+    if content:sub(1, 3) == "\239\187\191" then
+        content = content:sub(4)
+    end
+    content = content:gsub("\r\n", "\n"):gsub("\r", "\n")
+
+    local name                 = folder
+    local cup_difficulty       = 0
+    local num_cars             = 8
+    local pickups              = true
+    local point_system_mode    = "CUP_DEFAULT"
+    local cpu_class_mode       = "CUP_CLASSES"
+    local classes              = nil
+    local cpu_car_pool         = "custom"
+    local cpu_custom_skins     = true
+    local custom_points_name   = nil
+    local custom_points_vals   = nil
+    local custom_cls_name      = nil
+    local custom_cls_entries   = {}
+    local custom_cls_seen      = {}
+    local raw_stages           = {}
+    local current_section      = nil
+    local last_stages_sec_line = nil
+    local any_non_comment      = false
+    local line_no              = 0
+
+    local function warn_line(lno, msg)
+        log_info(string.format("WARNING [%s:%d]: %s (using default)", tostring(full_rel_path), lno, msg))
+    end
+
+    local function parse_stage_value(val, lno)
+        local trimmed_val = trim(val or "")
+        if trimmed_val == "" then
+            return nil, "Stage is empty"
+        end
+        local parts = CupParser.modcup_split_csv(trimmed_val)
+        local tf, laps_raw, mir_raw, rev_raw
+        if #parts >= 2 then
+            tf       = trim(CupParser.modcup_unquote(parts[1]))
+            laps_raw = parts[2]
+            mir_raw  = parts[3]
+            rev_raw  = parts[4]
+        else
+            -- Single CSV item: could be just a track folder (with spaces!) OR hand-edited space-separated tokens
+            local q_tf, q_tail = trimmed_val:match('^"([^"]+)"%s*(.*)$')
+            if not q_tf then
+                q_tf, q_tail = trimmed_val:match("^'([^']+)'%s*(.*)$")
+            end
+            if q_tf then
+                tf = trim(q_tf)
+                if q_tail and trim(q_tail) ~= "" then
+                    laps_raw, mir_raw, rev_raw = trim(q_tail):match("^(%S*)%s*(%S*)%s*(%S*)")
+                end
+            else
+                -- Check if trailing tokens are <laps> [mir] [rev] while keeping spaces inside folder name
+                local tokens = {}
+                for tok in trimmed_val:gmatch("%S+") do
+                    tokens[#tokens + 1] = tok
+                end
+                local n_tok = #tokens
+                local function is_bool_tok(t)
+                    local lt = string.lower(t or "")
+                    return lt == "true" or lt == "false" or lt == "yes" or lt == "no" or lt == "on" or lt == "off" or lt == "0" or lt == "1"
+                end
+                if n_tok >= 4 and is_bool_tok(tokens[n_tok]) and is_bool_tok(tokens[n_tok - 1]) and tonumber(tokens[n_tok - 2]) then
+                    rev_raw  = tokens[n_tok]
+                    mir_raw  = tokens[n_tok - 1]
+                    laps_raw = tokens[n_tok - 2]
+                    tf       = table.concat(tokens, " ", 1, n_tok - 3)
+                elseif n_tok >= 3 and is_bool_tok(tokens[n_tok]) and tonumber(tokens[n_tok - 1]) then
+                    mir_raw  = tokens[n_tok]
+                    laps_raw = tokens[n_tok - 1]
+                    tf       = table.concat(tokens, " ", 1, n_tok - 2)
+                elseif n_tok >= 2 and tonumber(tokens[n_tok]) then
+                    laps_raw = tokens[n_tok]
+                    tf       = table.concat(tokens, " ", 1, n_tok - 1)
+                else
+                    tf = trimmed_val
+                end
+            end
+        end
+
+        if not tf or tf == "" then
+            return nil, "Stage missing track folder"
+        end
+
+        local laps_n = 3
+        if laps_raw and trim(laps_raw) ~= "" then
+            local clean_l = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(laps_raw))
+            local ln = tonumber(clean_l)
+            if ln and ln >= 1 then
+                laps_n = clamp(math.floor(ln), 1, math.max(99, MAX_LAPS_OVERRIDE))
+                if math.floor(ln) > math.max(99, MAX_LAPS_OVERRIDE) then
+                    warn_line(lno, "Stage laps out of range (" .. clean_l .. "), clamped to " .. tostring(laps_n))
+                end
+            else
+                warn_line(lno, "Invalid stage laps '" .. tostring(clean_l) .. "'")
+            end
+        end
+
+        local mir_b = false
+        if mir_raw and trim(mir_raw) ~= "" then
+            local bv, ok_b = CupParser.modcup_parse_bool(mir_raw)
+            if ok_b then mir_b = bv
+            else warn_line(lno, "Invalid stage mirrored flag '" .. trim(mir_raw) .. "'") end
+        end
+
+        local rev_b = false
+        if rev_raw and trim(rev_raw) ~= "" then
+            local bv, ok_b = CupParser.modcup_parse_bool(rev_raw)
+            if ok_b then rev_b = bv
+            else warn_line(lno, "Invalid stage reversed flag '" .. trim(rev_raw) .. "'") end
+        end
+
+        return {
+            folder   = tf,
+            laps     = laps_n,
+            mirrored = mir_b,
+            reversed = rev_b,
+        }, nil
+    end
+
+    for raw_line in (content .. "\n"):gmatch("(.-)\n") do
+        line_no = line_no + 1
+        local line = trim(raw_line)
+        if line ~= "" and line:sub(1, 1) ~= "#" and line:sub(1, 1) ~= ";" and line:sub(1, 2) ~= "--" then
+            any_non_comment = true
+            if line:sub(1, 1) == "[" then
+                local sec_name, sec_tail = line:match("^%[%s*([^%]]-)%s*%](.*)$")
+                local tail_t = sec_tail and trim(sec_tail) or ""
+                local valid_tail = (tail_t == "" or tail_t:sub(1, 1) == "#" or tail_t:sub(1, 1) == ";" or tail_t:sub(1, 2) == "--")
+                if not sec_name or trim(sec_name) == "" or not valid_tail then
+                    return make_error_cup(line_no, "Malformed section header")
+                end
+                current_section = string.lower(trim(sec_name))
+                if current_section == "stages" then
+                    last_stages_sec_line = line_no
+                end
+            else
+                if not current_section then
+                    return make_error_cup(line_no, "Entry outside of any [Section]")
+                end
+                local raw_k, raw_v = line:match("^([^=]+)=(.*)$")
+                if not raw_k then
+                    return make_error_cup(line_no, "Expected 'Key = Value' syntax")
+                end
+                local k = string.lower(trim(raw_k))
+                if k == "" then
+                    return make_error_cup(line_no, "Empty key before '='")
+                end
+
+                if current_section == "cup" then
+                    if k == "formatversion" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local ver = tonumber(clean_v)
+                        if not ver or math.floor(ver) ~= ver or ver < 1 or ver > CupParser.MODCUP_FORMAT_VER then
+                            return make_error_cup(line_no, "Unsupported FormatVersion '" .. tostring(clean_v) .. "'")
+                        end
+                    elseif k == "name" then
+                        local parsed_name = trim(CupParser.modcup_unquote(raw_v))
+                        if parsed_name ~= "" then
+                            name = parsed_name
+                        else
+                            warn_line(line_no, "Empty Cup Name")
+                        end
+                    elseif k == "difficulty" then
+                        local clean_v = string.lower(CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v)))
+                        local dv = CupParser.MODCUP_DIFFICULTY_MAP[clean_v]
+                        if dv ~= nil then
+                            cup_difficulty = dv
+                        else
+                            local dn = tonumber(clean_v)
+                            if dn then
+                                cup_difficulty = clamp(math.floor(dn), 0, 4)
+                                warn_line(line_no, "Difficulty out of range (" .. clean_v .. "), clamped to " .. tostring(cup_difficulty))
+                            else
+                                warn_line(line_no, "Invalid Difficulty '" .. clean_v .. "'")
+                            end
+                        end
+                    else
+                        warn_line(line_no, "Unknown key '" .. k .. "' in [Cup]")
+                    end
+                elseif current_section == "rules" then
+                    if k == "numcars" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local n = tonumber(clean_v)
+                        if n then
+                            local fl = math.floor(n)
+                            num_cars = clamp(fl, 2, MAX_TOTAL_CARS)
+                            if fl ~= num_cars then
+                                warn_line(line_no, "NumCars out of range (" .. clean_v .. "), clamped to " .. tostring(num_cars))
+                            end
+                        else
+                            warn_line(line_no, "Invalid NumCars '" .. clean_v .. "'")
+                        end
+                    elseif k == "pickups" then
+                        local bv, ok_b = CupParser.modcup_parse_bool(raw_v)
+                        if ok_b then pickups = bv
+                        else warn_line(line_no, "Invalid Pickups '" .. trim(raw_v) .. "'") end
+                    elseif k == "pointsystem" then
+                        local clean_v = string.upper(CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v)))
+                        if CupParser.MODCUP_VALID_POINT_MODES[clean_v] then
+                            point_system_mode = clean_v
+                        else
+                            warn_line(line_no, "Invalid PointSystem '" .. clean_v .. "'")
+                        end
+                    elseif k == "cpucarclass" then
+                        local clean_v = string.upper(CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v)))
+                        if CupParser.MODCUP_VALID_CLASS_MODES[clean_v] then
+                            cpu_class_mode = clean_v
+                        else
+                            warn_line(line_no, "Invalid CpuCarClass '" .. clean_v .. "'")
+                        end
+                    elseif k == "classes" then
+                        local clean_v = CupParser.modcup_strip_inline_comment(raw_v)
+                        local list = parse_int_list(clean_v)
+                        if #list >= 6 then
+                            classes = {
+                                math.max(0, list[1]), math.max(0, list[2]), math.max(0, list[3]),
+                                math.max(0, list[4]), math.max(0, list[5]), math.max(0, list[6]),
+                            }
+                        else
+                            warn_line(line_no, "Invalid Classes list '" .. clean_v .. "'")
+                        end
+                    elseif k == "cpucarpool" then
+                        local clean_v = string.lower(CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v)))
+                        if clean_v == "custom" or clean_v == "stock+custom" or clean_v == "true" or clean_v == "1" then
+                            cpu_car_pool = "custom"
+                        elseif clean_v == "stock" or clean_v == "stock_only" or clean_v == "false" or clean_v == "0" then
+                            cpu_car_pool = "stock"
+                        else
+                            warn_line(line_no, "Invalid CpuCarPool '" .. clean_v .. "'")
+                        end
+                    elseif k == "cpucustomskins" then
+                        local bv, ok_b = CupParser.modcup_parse_bool(raw_v)
+                        if ok_b then cpu_custom_skins = bv
+                        else warn_line(line_no, "Invalid CpuCustomSkins '" .. trim(raw_v) .. "'") end
+                    else
+                        warn_line(line_no, "Unknown key '" .. k .. "' in [Rules]")
+                    end
+                elseif current_section == "custompoints" then
+                    if k == "name" then
+                        local pn = trim(CupParser.modcup_unquote(raw_v))
+                        if pn ~= "" then custom_points_name = pn end
+                    elseif k == "points" then
+                        local clean_v = CupParser.modcup_strip_inline_comment(raw_v)
+                        local list = parse_int_list(clean_v)
+                        if #list > 0 then
+                            custom_points_vals = list
+                        else
+                            warn_line(line_no, "Invalid [CustomPoints] Points list '" .. clean_v .. "'")
+                        end
+                    else
+                        warn_line(line_no, "Unknown key '" .. k .. "' in [CustomPoints]")
+                    end
+                elseif current_section == "customcpuclass" then
+                    if k == "name" then
+                        local cn = trim(CupParser.modcup_unquote(raw_v))
+                        if cn ~= "" then custom_cls_name = cn end
+                    elseif k == "entries" or k == "entry" then
+                        local parts = CupParser.modcup_split_csv(raw_v)
+                        for _, p in ipairs(parts) do
+                            local item = trim(CupParser.modcup_unquote(p))
+                            if item ~= "" then
+                                local s_norm = item:gsub("\\", "/"):gsub("/+$", "")
+                                local leaf = s_norm:match("([^/]+)$") or s_norm
+                                local norm = string.lower(leaf)
+                                if norm ~= "" and not custom_cls_seen[norm] then
+                                    custom_cls_seen[norm] = true
+                                    custom_cls_entries[#custom_cls_entries + 1] = norm
+                                end
+                            end
+                        end
+                    else
+                        warn_line(line_no, "Unknown key '" .. k .. "' in [CustomCpuClass]")
+                    end
+                elseif current_section == "stages" then
+                    if k == "stage" then
+                        if #raw_stages >= MAX_CUP_STAGES then
+                            warn_line(line_no, "Exceeded MAX_CUP_STAGES (" .. tostring(MAX_CUP_STAGES) .. "); extra stage ignored")
+                        else
+                            local st_rec, st_err = parse_stage_value(raw_v, line_no)
+                            if not st_rec then
+                                return make_error_cup(line_no, st_err)
+                            end
+                            raw_stages[#raw_stages + 1] = st_rec
+                        end
+                    else
+                        warn_line(line_no, "Unknown key '" .. k .. "' in [Stages]")
+                    end
+                else
+                    -- Forward-compatible: ignore keys inside unknown sections with a warning
+                    warn_line(line_no, "Ignoring key in unknown section [" .. current_section .. "]")
+                end
+            end
+        end
+    end
+
+    if not any_non_comment then
+        return make_error_cup(1, "File contains no cup data")
+    end
+    if #raw_stages == 0 then
+        return make_error_cup(last_stages_sec_line or line_no, "Cup contains no valid stages")
+    end
+
+    -- Resolve effective points list for Cup Selector preview & Cup Default
+    local resolved_points
+    if point_system_mode == "CUSTOM" or point_system_mode == "CUP_DEFAULT" then
+        resolved_points = custom_points_vals or { 10, 6, 4, 3, 2, 1 }
+    else
+        resolved_points = CupParser.BUILTIN_POINT_TABLES[point_system_mode] or custom_points_vals or { 10, 6, 4, 3, 2, 1 }
+    end
+
+    -- Resolve embedded custom CPU class definition (validated against CarCatalogCache on Pre-Start entry)
+    local custom_cpu_class_def = nil
+    if cpu_class_mode == "CUSTOM" then
+        if #custom_cls_entries > 0 then
+            custom_cpu_class_def = {
+                name        = custom_cls_name or "Cup Custom Class",
+                raw_entries = custom_cls_entries,
+            }
+        else
+            warn_line(line_no, "CpuCarClass = CUSTOM but [CustomCpuClass] has no entries")
+            cpu_class_mode = "CUP_CLASSES"
+        end
+    end
+
+    local folder_to_lid   = build_level_folder_map()
+    local stages          = {}
+    local missing_tracks  = {}
+    local missing_seen    = {}
+    local has_special_dir = false
+
+    local function add_missing(label)
+        local key = string.lower(tostring(label))
+        if not missing_seen[key] then
+            missing_seen[key] = true
+            missing_tracks[#missing_tracks + 1] = tostring(label)
+        end
+    end
+
+    for _, rs in ipairs(raw_stages) do
+        local lid = folder_to_lid[string.lower(rs.folder)]
+        if rs.mirrored or rs.reversed then has_special_dir = true end
+        if not lid then
+            add_missing(rs.folder)
+            stages[#stages + 1] = {
+                level_id = -1,
+                name     = rs.folder,
+                folder   = rs.folder,
+                laps     = rs.laps,
+                mirrored = rs.mirrored,
+                reversed = rs.reversed,
+                missing  = true,
+            }
+        else
+            local lname = ml.get_level_name(lid) or rs.folder
+            local lfold = ml.get_level_folder(lid) or rs.folder
+            stages[#stages + 1] = {
+                level_id = lid,
+                name     = lname,
+                folder   = lfold,
+                laps     = rs.laps,
+                mirrored = rs.mirrored,
+                reversed = rs.reversed,
+                missing  = false,
+            }
+        end
+    end
+
+    local valid = (#stages > 0) and (#missing_tracks == 0)
+
+    return {
+        cup_id               = -1,
+        cup_key              = "mod_custom:" .. string.lower(folder),
+        source               = "mod_custom",
+        catalog              = "mod_custom",
+        source_path          = full_rel_path,
+        is_modcup            = true,
+        name                 = name,
+        base_name            = name,
+        folder               = folder,
+        cup_difficulty       = cup_difficulty,
+        obtain               = 0,
+        num_tries            = 3,
+        qualify_pos          = math.min(3, num_cars),
+        unlock_pos           = 3,
+        stages               = stages,
+        original_stages      = CupParser.clone_stages(stages),
+        num_cars             = num_cars,
+        points               = resolved_points,
+        point_system_mode    = point_system_mode,
+        custom_points_name   = custom_points_name,
+        classes              = classes,
+        cpu_class_mode       = cpu_class_mode,
+        custom_cpu_class_def = custom_cpu_class_def,
+        cpu_car_pool         = cpu_car_pool,
+        cpu_custom_skins     = cpu_custom_skins,
+        pickups              = pickups,
+        has_special_dir      = has_special_dir,
+        missing_tracks       = missing_tracks,
+        valid                = valid,
+        parse_error          = nil,
+    }
+end
+
+function CupParser.list_base_cups()
     local cups = {}
-    local files = ml.list_files and ml.list_files(CupParser.MOD_CUPS_REL) or nil
+    local files = ml.list_files and ml.list_files(CupParser.BASE_CUPS_REL) or nil
     if not files then return cups end
     for _, fname in ipairs(files) do
         local stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
         if stem and stem ~= "" then
-            local full = CupParser.MOD_CUPS_REL .. "/" .. fname
+            local full = CupParser.BASE_CUPS_REL .. "/" .. fname
             local parsed = CupParser.parse_from_txt(full, stem)
             if parsed then
                 cups[#cups + 1] = parsed
@@ -2117,50 +2743,86 @@ function CupParser.list_mod_cups()
     return cups
 end
 
-function CupParser.count_mod_cups()
+function CupParser.list_mod_custom_cups()
+    local cups = {}
     local files = ml.list_files and ml.list_files(CupParser.MOD_CUPS_REL) or nil
-    if not files then return 0 end
-    local count = 0
+    if not files then return cups end
     for _, fname in ipairs(files) do
-        if fname:match("%.[Tt][Xx][Tt]$") then
-            count = count + 1
+        local stem = fname:match("^(.+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")
+        if stem and stem ~= "" then
+            local full = CupParser.MOD_CUPS_REL .. "/" .. fname
+            local parsed = CupParser.parse_from_modcup(full, stem)
+            if parsed then
+                cups[#cups + 1] = parsed
+            end
         end
     end
-    return count
+    table.sort(cups, function(a, b)
+        local la = string.lower(a.name or "")
+        local lb = string.lower(b.name or "")
+        if la ~= lb then return la < lb end
+        return string.lower(a.folder or "") < string.lower(b.folder or "")
+    end)
+    return cups
 end
 
--- Checks both Location B (mods/.../cups/) and Location A (game cups/) for duplicate cup name or filename.
--- Returns scope ("mod"|"game"|nil), matched_name, matched_file_stem
-function CupParser.find_duplicate(cup_name, file_stem)
+-- Checks target directory & cross-catalog collisions for duplicate cup name or filename.
+-- save_type: "original" (base_cups/*.txt) | "mod_custom" (mod_cups/*.modcup)
+-- Returns scope ("mod_base"|"mod_custom"|"game"|"cross"|nil), matched_name, matched_file_stem
+function CupParser.find_duplicate(cup_name, file_stem, save_type)
     local target_name = string.lower(trim(cup_name or ""))
-    local target_file = string.lower(trim(file_stem or "")):gsub("%.txt$", "")
+    local target_file = string.lower(trim(file_stem or "")):gsub("%.modcup$", ""):gsub("%.txt$", "")
 
-    -- 1. Check Location B: mods/splitscreen_championship_data/cups/
-    local mod_cups = CupParser.list_mod_cups()
-    for _, mc in ipairs(mod_cups) do
-        local mfile = string.lower(mc.folder or "")
-        local mname = string.lower(trim(mc.name or ""))
-        if (target_file ~= "" and mfile == target_file) or (target_name ~= "" and mname == target_name) then
-            return "mod", mc.name, mc.folder
+    if save_type == "original" then
+        -- 1. Check mods/.../base_cups/*.txt (overwrite target)
+        for _, bc in ipairs(CupParser.list_base_cups()) do
+            local mfile = string.lower(bc.folder or "")
+            local mname = string.lower(trim(bc.name or ""))
+            if (target_file ~= "" and mfile == target_file) or (target_name ~= "" and mname == target_name) then
+                return "mod_base", bc.name, bc.folder
+            end
         end
-    end
-
-    -- 2. Check Location A: native game cups/
-    local total_native = ml.get_total_championships_count and (ml.get_total_championships_count() or 0) or 0
-    for cid = 0, total_native - 1 do
-        local nname = ml.get_championship_name(cid) or ""
-        local nfold = ml.get_championship_folder(cid) or ""
-        if (target_file ~= "" and string.lower(nfold) == target_file)
-            or (target_name ~= "" and string.lower(trim(nname)) == target_name) then
-            return "game", nname, nfold
+        -- 2. Check native game cups/
+        local total_native = ml.get_total_championships_count and (ml.get_total_championships_count() or 0) or 0
+        for cid = 0, total_native - 1 do
+            local nname = ml.get_championship_name(cid) or ""
+            local nfold = ml.get_championship_folder(cid) or ""
+            if (target_file ~= "" and string.lower(nfold) == target_file)
+                or (target_name ~= "" and string.lower(trim(nname)) == target_name) then
+                return "game", nname, nfold
+            end
         end
-    end
-    local game_files = ml.list_files and ml.list_files("cups") or nil
-    if game_files and target_file ~= "" then
-        for _, fname in ipairs(game_files) do
-            local stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
-            if stem and string.lower(stem) == target_file then
-                return "game", stem, stem
+        local game_files = ml.list_files and ml.list_files("cups") or nil
+        if game_files and target_file ~= "" then
+            for _, fname in ipairs(game_files) do
+                local stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
+                if stem and string.lower(stem) == target_file then
+                    return "game", stem, stem
+                end
+            end
+        end
+    else
+        -- 1. Check mods/.../mod_cups/*.modcup (overwrite target)
+        for _, mc in ipairs(CupParser.list_mod_custom_cups()) do
+            local mfile = string.lower(mc.folder or "")
+            local mname = string.lower(trim(mc.name or ""))
+            if (target_file ~= "" and mfile == target_file) or (target_name ~= "" and mname == target_name) then
+                return "mod_custom", mc.name, mc.folder
+            end
+        end
+        -- 2. Warn if identical Cup Name exists in Original Cups (game cups/ or base_cups/)
+        if target_name ~= "" then
+            local total_native = ml.get_total_championships_count and (ml.get_total_championships_count() or 0) or 0
+            for cid = 0, total_native - 1 do
+                local nname = ml.get_championship_name(cid) or ""
+                if string.lower(trim(nname)) == target_name then
+                    return "cross", nname, ml.get_championship_folder(cid) or ""
+                end
+            end
+            for _, bc in ipairs(CupParser.list_base_cups()) do
+                if string.lower(trim(bc.name or "")) == target_name then
+                    return "cross", bc.name, bc.folder
+                end
             end
         end
     end
@@ -2260,10 +2922,11 @@ function CupParser.build_export_points(scheme_points, total_cars)
     return out
 end
 
--- Builds the unified Split-Screen Championship cup catalog:
---   1. Vanilla stock cups (Bronze -> Silver -> Gold -> Platinum) [catalog="stock"]
---   2. Custom game cups from <RVGL>/cups/ (A-Z)                  [catalog="game"]
---   3. Saved mod cups from mods/splitscreen_championship_data/cups/ (A-Z) [catalog="mod"]
+-- Builds the unified Championship cup catalog:
+--   1. Vanilla stock cups (Bronze -> Silver -> Gold -> Platinum)            [catalog="stock"]
+--   2. Custom game cups from <RVGL>/cups/ (A-Z)                             [catalog="game"]
+--   3. Mod-saved Original .txt cups from mods/.../base_cups/ (A-Z)          [catalog="mod_base"]
+--   4. Mod Custom .modcup cups from mods/.../mod_cups/ (A-Z)                [catalog="mod_custom"]
 function CupParser.build_unified_cup_list()
     local stock_cups = {}
     local game_cups  = {}
@@ -2293,17 +2956,20 @@ function CupParser.build_unified_cup_list()
         return string.lower(a.folder or "") < string.lower(b.folder or "")
     end)
 
-    local mod_cups = CupParser.list_mod_cups()
+    local base_cups       = CupParser.list_base_cups()
+    local mod_custom_cups = CupParser.list_mod_custom_cups()
 
     local merged = {}
-    for _, c in ipairs(stock_cups) do merged[#merged + 1] = c end
-    for _, c in ipairs(game_cups)  do merged[#merged + 1] = c end
-    for _, c in ipairs(mod_cups)   do merged[#merged + 1] = c end
+    for _, c in ipairs(stock_cups)      do merged[#merged + 1] = c end
+    for _, c in ipairs(game_cups)       do merged[#merged + 1] = c end
+    for _, c in ipairs(base_cups)       do merged[#merged + 1] = c end
+    for _, c in ipairs(mod_custom_cups) do merged[#merged + 1] = c end
 
-    return merged, (#stock_cups + #game_cups), #mod_cups
+    local count_original = #stock_cups + #game_cups + #base_cups
+    return merged, count_original, #mod_custom_cups
 end
 
--- Filters unified cup list by source ("all" | "game" | "mod") and space-separated words anywhere in Cup Name
+-- Filters unified cup list by source ("all" | "original" | "mod_custom") and space-separated words anywhere in Cup Name
 function CupParser.filter_unified_cups(all_cups, source_filter, search_text)
     local out = {}
     local words = {}
@@ -2313,10 +2979,10 @@ function CupParser.filter_unified_cups(all_cups, source_filter, search_text)
 
     for _, cup in ipairs(all_cups or {}) do
         local src_ok = true
-        if source_filter == "game" then
-            src_ok = (cup.catalog == "stock" or cup.catalog == "game")
-        elseif source_filter == "mod" then
-            src_ok = (cup.catalog == "mod")
+        if source_filter == "original" then
+            src_ok = (cup.catalog == "stock" or cup.catalog == "game" or cup.catalog == "mod_base")
+        elseif source_filter == "mod_custom" then
+            src_ok = (cup.catalog == "mod_custom")
         end
 
         if src_ok then
@@ -2338,33 +3004,38 @@ function CupParser.filter_unified_cups(all_cups, source_filter, search_text)
     return out
 end
 
--- Shared visible-row calculation for unified Cup Selector track preview (used by both MenuFlow & UI)
+-- Shared visible-row calculation for unified Cup Selector track preview (3-line metadata layout)
 function CupParser.get_mod_cup_visible_rows(sh)
     local screen_h = sh or 1080
     local top_y    = 58
     local total_h  = screen_h - 130
     local frame_h  = total_h - 82
-    local list_top = top_y + 286
+    local list_top = top_y + 314
     local list_bot = (top_y + frame_h) - 20
     local avail    = math.max(116, list_bot - list_top)
     return math.max(1, math.floor(avail / 56))
 end
 
--- Serializes and writes a 100% standard RVGL cup .txt file into mods/splitscreen_championship_data/cups/
-function CupParser.export_cup_to_mod_dir(form, app)
+-- Serializes and writes a 100% standard RVGL cup .txt file into mods/splitscreen_championship_data/base_cups/
+function CupParser.export_original_cup(form, app)
     local cup = app and app.cup_data or nil
-    if not cup or not cup.stages or #cup.stages == 0 or CupParser.count_missing_stages(cup) > 0 then
+    if not cup or not cup.stages or #cup.stages == 0 or #cup.stages > CupParser.MAX_ORIGINAL_STAGES
+        or CupParser.count_missing_stages(cup) > 0 then
         return false, nil, nil
     end
 
     local clean_name = trim((form.cup_name or ""):gsub('"', ""):gsub("[\r\n]", " "))
-    local clean_file = trim((form.file_name or ""):gsub("%.txt$", ""):gsub("[^A-Za-z0-9_%-]", ""))
+    local clean_file = trim((form.file_name or ""):gsub("%.modcup$", ""):gsub("%.txt$", ""):gsub("[^A-Za-z0-9_%-]", ""))
     if clean_name == "" or clean_file == "" then
         return false, nil, nil
     end
 
     local pcount     = math.max(1, tonumber(app.player_count) or 1)
-    local total_cars = clamp(pcount + (app.opt_cpu_count or 0), 4, MAX_NATIVE_CARS)
+    local raw_total  = pcount + (app.opt_cpu_count or 0)
+    if raw_total < 4 or raw_total > MAX_NATIVE_CARS then
+        return false, nil, nil
+    end
+    local total_cars = raw_total
     local class_mode = CustomCpuClasses.get_mode_id(app.opt_cpu_class_idx)
     local classes    = CupParser.build_export_classes(
         total_cars, class_mode, cup.classes, app.human_players, app.opt_allow_custom == true
@@ -2412,20 +3083,22 @@ function CupParser.export_cup_to_mod_dir(form, app)
         if (not folder_tok or folder_tok == "") and st.level_id ~= nil and ml.get_level_folder then
             folder_tok = ml.get_level_folder(st.level_id) or "nhood1"
         end
+        local folder_fmt = folder_tok:find("%s") and ('"' .. folder_tok .. '"') or folder_tok
         local mir_tok = (st.mirrored == true) and "true" or "false"
         local rev_tok = (st.reversed == true) and "true" or "false"
-        lines[#lines + 1] = string.format("STAGE %-4d  %s %d %s %s", i - 1, folder_tok, eff_laps, mir_tok, rev_tok)
+        lines[#lines + 1] = string.format("STAGE %-4d  %s %d %s %s", i - 1, folder_fmt, eff_laps, mir_tok, rev_tok)
     end
 
     ml.create_dir(DATA_DIR)
-    ml.create_dir(CupParser.MOD_CUPS_SUBDIR)
-    local rel_under_mods = CupParser.MOD_CUPS_SUBDIR .. "/" .. clean_file .. ".txt"
+    ml.create_dir(CupParser.BASE_CUPS_SUBDIR)
+    local rel_under_mods = CupParser.BASE_CUPS_SUBDIR .. "/" .. clean_file .. ".txt"
     local ok = ml.write_file(rel_under_mods, table.concat(lines, "\n") .. "\n", false)
     if not ok then
         return false, nil, nil
     end
 
     local meta = {
+        save_type   = "original",
         name        = clean_name,
         file_stem   = clean_file,
         full_path   = "mods/" .. rel_under_mods,
@@ -2439,7 +3112,176 @@ function CupParser.export_cup_to_mod_dir(form, app)
         unlock_pos  = unlock_val,
         forced_laps = forced_laps,
     }
-    log_info(string.format("Exported custom cup '%s' -> %s (%d stages, %d cars)",
+    log_info(string.format("Exported original cup '%s' -> %s (%d stages, %d cars)",
+        clean_name, meta.full_path, #cup.stages, total_cars))
+    return true, meta.full_path, meta
+end
+
+-- Serializes and writes a full-featured custom .modcup file into mods/splitscreen_championship_data/mod_cups/
+function CupParser.export_mod_custom_cup(form, app)
+    local cup = app and app.cup_data or nil
+    if not cup or not cup.stages or #cup.stages == 0 or CupParser.count_missing_stages(cup) > 0 then
+        return false, nil, nil
+    end
+
+    local clean_name = trim((form.cup_name or ""):gsub("[\r\n]", " "))
+    local clean_file = trim((form.file_name or ""):gsub("%.modcup$", ""):gsub("%.txt$", ""):gsub("[^A-Za-z0-9_%-]", ""))
+    if clean_name == "" or clean_file == "" then
+        return false, nil, nil
+    end
+
+    local pcount     = math.max(1, tonumber(app.player_count) or 1)
+    local total_cars = clamp(pcount + (app.opt_cpu_count or 0), 2, MAX_TOTAL_CARS)
+    local diff_val   = clamp(tonumber(form.difficulty) or 0, 0, 4)
+    local pickups_b  = (app.opt_pickups == true)
+    local allow_cust = (app.opt_allow_custom == true)
+    local cust_skins = (app.opt_cpu_custom_skins == true)
+
+    -- Point system: built-in IDs save by ID; Cup Default or point_schemes.txt custom schemes embed full [CustomPoints]
+    local scheme = app.point_schemes[app.opt_scheme_idx] or app.point_schemes[1]
+    local scheme_id = (scheme and scheme.id) or "CUP_DEFAULT"
+    local pt_mode
+    local custom_pts_name = nil
+    local custom_pts_vals = nil
+    if CupParser.BUILTIN_POINT_TABLES[scheme_id] then
+        pt_mode = scheme_id
+    else
+        pt_mode = "CUSTOM"
+        custom_pts_vals = {}
+        for _, v in ipairs((scheme and scheme.points) or { 10, 6, 4, 3, 2, 1 }) do
+            custom_pts_vals[#custom_pts_vals + 1] = tonumber(v) or 0
+        end
+        if scheme_id == "CUP_DEFAULT" then
+            custom_pts_name = cup.custom_points_name
+        else
+            custom_pts_name = scheme and scheme.name or nil
+        end
+    end
+
+    -- CPU Car Class: built-in mode IDs save by ID; custom classes (file or cup-embedded) embed full [CustomCpuClass]
+    local custom_cls = CustomCpuClasses.get_by_idx(app.opt_cpu_class_idx)
+    local cls_mode_out
+    local custom_cls_def_out = nil
+    local classes_weights_out = nil
+    if custom_cls then
+        cls_mode_out = "CUSTOM"
+        local entries_copy = {}
+        for _, e in ipairs(custom_cls.raw_entries or {}) do
+            entries_copy[#entries_copy + 1] = e
+        end
+        custom_cls_def_out = {
+            name        = custom_cls.name or "Cup Custom Class",
+            raw_entries = entries_copy,
+        }
+        if custom_cls.all_custom then
+            allow_cust = true
+        end
+    else
+        cls_mode_out = CustomCpuClasses.get_mode_id(app.opt_cpu_class_idx)
+        if cls_mode_out == "CUP_CLASSES" and cup.classes and #cup.classes >= 6 then
+            classes_weights_out = {
+                math.max(0, tonumber(cup.classes[1]) or 0),
+                math.max(0, tonumber(cup.classes[2]) or 0),
+                math.max(0, tonumber(cup.classes[3]) or 0),
+                math.max(0, tonumber(cup.classes[4]) or 0),
+                math.max(0, tonumber(cup.classes[5]) or 0),
+                math.max(0, tonumber(cup.classes[6]) or 0),
+            }
+        end
+    end
+
+    local pool_tok = allow_cust and "custom" or "stock"
+
+    local lines = {
+        "# RVGL Split-Screen Championship - Custom Cup Definition (.modcup)",
+        "# Editable in any text editor. Lines starting with #, ;, or -- are comments.",
+        "",
+        "[Cup]",
+        string.format("FormatVersion = %d", CupParser.MODCUP_FORMAT_VER),
+        "Name = " .. CupParser.modcup_quote_if_needed(clean_name),
+        string.format("Difficulty = %d", diff_val),
+        "",
+        "[Rules]",
+        string.format("NumCars = %d", total_cars),
+        "Pickups = " .. (pickups_b and "true" or "false"),
+        "PointSystem = " .. pt_mode,
+        "CpuCarClass = " .. cls_mode_out,
+    }
+    if classes_weights_out then
+        local cp = {}
+        for i = 1, 6 do cp[i] = tostring(classes_weights_out[i]) end
+        lines[#lines + 1] = "Classes = " .. table.concat(cp, ", ")
+    end
+    lines[#lines + 1] = "CpuCarPool = " .. pool_tok
+    lines[#lines + 1] = "CpuCustomSkins = " .. (cust_skins and "true" or "false")
+
+    if pt_mode == "CUSTOM" and custom_pts_vals and #custom_pts_vals > 0 then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "[CustomPoints]"
+        if custom_pts_name and trim(custom_pts_name) ~= "" then
+            lines[#lines + 1] = "Name = " .. CupParser.modcup_quote_if_needed(trim(custom_pts_name))
+        end
+        local pp = {}
+        for i = 1, #custom_pts_vals do pp[i] = tostring(custom_pts_vals[i]) end
+        lines[#lines + 1] = "Points = " .. table.concat(pp, ", ")
+    end
+
+    if cls_mode_out == "CUSTOM" and custom_cls_def_out then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "[CustomCpuClass]"
+        lines[#lines + 1] = "Name = " .. CupParser.modcup_quote_if_needed(custom_cls_def_out.name)
+        local ep = {}
+        for _, entry in ipairs(custom_cls_def_out.raw_entries) do
+            ep[#ep + 1] = CupParser.modcup_quote_if_needed(entry)
+        end
+        lines[#lines + 1] = "Entries = " .. table.concat(ep, ", ")
+    end
+
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "[Stages]"
+    lines[#lines + 1] = "# Format: Stage = <track_folder>, <laps>, <mirrored>, <reversed>"
+
+    local forced_laps = (app.opt_laps_override and app.opt_laps_override > 0) and app.opt_laps_override or nil
+    for _, st in ipairs(cup.stages) do
+        local eff_laps = forced_laps or clamp(tonumber(st.laps) or 3, 1, math.max(99, MAX_LAPS_OVERRIDE))
+        local folder_tok = st.folder
+        if (not folder_tok or folder_tok == "") and st.level_id ~= nil and ml.get_level_folder then
+            folder_tok = ml.get_level_folder(st.level_id) or "nhood1"
+        end
+        local mir_tok = (st.mirrored == true) and "true" or "false"
+        local rev_tok = (st.reversed == true) and "true" or "false"
+        lines[#lines + 1] = string.format("Stage = %s, %d, %s, %s",
+            CupParser.modcup_quote_if_needed(folder_tok), eff_laps, mir_tok, rev_tok)
+    end
+
+    ml.create_dir(DATA_DIR)
+    ml.create_dir(CupParser.MOD_CUPS_SUBDIR)
+    local rel_under_mods = CupParser.MOD_CUPS_SUBDIR .. "/" .. clean_file .. ".modcup"
+    local ok = ml.write_file(rel_under_mods, table.concat(lines, "\n") .. "\n", false)
+    if not ok then
+        return false, nil, nil
+    end
+
+    local resolved_pts = custom_pts_vals or CupParser.BUILTIN_POINT_TABLES[pt_mode] or { 10, 6, 4, 3, 2, 1 }
+    local meta = {
+        save_type            = "mod_custom",
+        name                 = clean_name,
+        file_stem            = clean_file,
+        full_path            = "mods/" .. rel_under_mods,
+        num_cars             = total_cars,
+        points               = resolved_pts,
+        point_system_mode    = pt_mode,
+        custom_points_name   = custom_pts_name,
+        classes              = classes_weights_out,
+        cpu_class_mode       = cls_mode_out,
+        custom_cpu_class_def = custom_cls_def_out,
+        cpu_car_pool         = pool_tok,
+        cpu_custom_skins     = cust_skins,
+        pickups              = pickups_b,
+        difficulty           = diff_val,
+        forced_laps          = forced_laps,
+    }
+    log_info(string.format("Exported mod custom cup '%s' -> %s (%d stages, %d cars)",
         clean_name, meta.full_path, #cup.stages, total_cars))
     return true, meta.full_path, meta
 end
@@ -2450,13 +3292,16 @@ end
 
 local PointSchemes = {}
 
-function PointSchemes.build_list(cup_points)
+function PointSchemes.build_list(cup_points, cup_points_name)
+    local cup_label = (cup_points_name and trim(cup_points_name) ~= "")
+        and Locale.t("scheme_cup_named", trim(cup_points_name))
+        or Locale.t("scheme_cup")
     local schemes = {
-        { id = "CUP_DEFAULT", name = Locale.t("scheme_cup"),         points = cup_points or { 10, 6, 4, 3, 2, 1 } },
-        { id = "CLASSIC",     name = Locale.t("scheme_classic"),     points = { 10, 6, 4, 3, 2, 1 } },
-        { id = "EXTENDED_12", name = Locale.t("scheme_extended"),    points = { 15, 12, 10, 8, 6, 5, 4, 3, 2, 1 } },
-        { id = "EXTENDED_20",  name = Locale.t("scheme_extended_20"), points = { 25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } },
-        { id = "FULL_GRID_30", name = Locale.t("scheme_full_30"),     points = { 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 } },
+        { id = "CUP_DEFAULT",  name = cup_label,                        points = cup_points or { 10, 6, 4, 3, 2, 1 } },
+        { id = "CLASSIC",      name = Locale.t("scheme_classic"),       points = CupParser.BUILTIN_POINT_TABLES.CLASSIC },
+        { id = "EXTENDED_12",  name = Locale.t("scheme_extended"),      points = CupParser.BUILTIN_POINT_TABLES.EXTENDED_12 },
+        { id = "EXTENDED_20",  name = Locale.t("scheme_extended_20"),   points = CupParser.BUILTIN_POINT_TABLES.EXTENDED_20 },
+        { id = "FULL_GRID_30", name = Locale.t("scheme_full_30"),       points = CupParser.BUILTIN_POINT_TABLES.FULL_GRID_30 },
     }
 
     if ml.file_exists(POINT_SCHEMES_REL) then
@@ -2780,14 +3625,15 @@ local App = {
     is_single_player     = false,
     player_count         = 2,
     selected_cup_id      = 0,
-    cup_source           = "native", -- "native" (cups/) | "mod" (mods/splitscreen_championship_data/cups/)
-    cup_all_list         = {},       -- merged catalog: Vanilla -> Game cups/ -> Mod cups
+    cup_source           = "native", -- "native" (cups/) | "mod_base" (base_cups/) | "mod_custom" (mod_cups/)
+    cup_all_list         = {},       -- merged catalog: Vanilla -> Game cups/ -> base_cups/ -> mod_cups/
     cup_filtered_list    = {},       -- active subset matching cup_source_filter + cup_search_text
     cup_sel_idx          = 1,        -- 1-based selected index in cup_filtered_list
-    cup_source_filter    = "all",    -- "all" | "game" | "mod"
+    cup_source_filter    = "all",    -- "all" | "original" | "mod_custom"
     cup_search_text      = "",       -- live typed search filter
     cup_track_scroll     = 0,        -- 0-based scroll offset for track preview in unified selector
     cup_last_key         = nil,      -- remembers last selected cup key across re-entry
+    cup_parse_error_modal = nil,     -- { line, reason, file } when trying to select a corrupted .modcup
     mod_cups_list        = {},       -- cached parsed mod cups
     mod_cup_idx          = 1,
     mod_cup_track_scroll = 0,
@@ -2797,8 +3643,8 @@ local App = {
 
     -- Pre-Start Settings cursor & options
     prestart_cursor             = 1,
-    prestart_mode               = "RIGHT_MENU", -- "RIGHT_MENU" | "LEFT_TRACKS" | "TRACK_ACTION_MENU" | "EDIT_MAP" | "EDIT_LAPS" | "MOVE_MAP" | "CONFIRM_RESET" | "SAVE_BLOCKED" | "SAVE_CUP_FORM" | "SAVE_CONFIRM_OVERWRITE"
-    prestart_action_col         = 1,            -- 1 = Edit Cup Tracks, 2 = Save the Cup, 3 = Reset to Cup defaults
+    prestart_mode               = "RIGHT_MENU", -- "RIGHT_MENU" | "LEFT_TRACKS" | "TRACK_ACTION_MENU" | "EDIT_MAP" | "EDIT_LAPS" | "MOVE_MAP" | "CONFIRM_RESET" | "SAVE_BLOCKED" | "START_BLOCKED" | "SAVE_CUP_FORM" | "SAVE_CONFIRM_OVERWRITE" | "SAVE_SUCCESS"
+    prestart_action_col         = 1,            -- 1 = Edit Cup Tracks, 2 = Save Cup settings, 3 = Reset to Cup defaults
     prestart_track_cursor       = 1,            -- 1..(#stages + 1) when in Left Track Management mode
     prestart_track_scroll       = 0,            -- 0-based top visible stage index in Left Panel viewport
     prestart_action_idx         = 1,            -- 1..5 inside TRACK_ACTION_MENU
@@ -2806,7 +3652,8 @@ local App = {
     prestart_editor             = nil,          -- transient state for EDIT_MAP / EDIT_LAPS / MOVE_MAP
     prestart_save_form          = nil,          -- transient state for SAVE_CUP_FORM
     prestart_save_block_reasons = nil,          -- list of blocking strings for SAVE_BLOCKED
-    prestart_save_overwrite     = nil,          -- { choice, scope, cup_name, file_name } for SAVE_CONFIRM_OVERWRITE
+    prestart_save_overwrite     = nil,          -- { choice, scope, cup_name, file_name, save_type } for SAVE_CONFIRM_OVERWRITE
+    prestart_save_success       = nil,          -- { cup_name, file_path, timer } for 5s SAVE_SUCCESS box
     point_schemes         = {},
     opt_cpu_count       = 6,    -- 0 .. (MAX_TOTAL_CARS - player_count)
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..MAX_LAPS_OVERRIDE = forced
@@ -3137,8 +3984,9 @@ local function ensure_car_catalog_scanned()
 end
 
 CustomCpuClasses = {
-    loaded  = false,
-    classes = {}, -- ordered list of valid custom class records (at least 1 existing car)
+    loaded             = false,
+    classes            = {}, -- ordered list of valid custom class records (at least 1 existing car)
+    cup_embedded_class = nil, -- cup-scoped custom class embedded in a .modcup file
     CLASS_KEYWORDS = {
         ["rookie"]        = { rating = 0, stock_only = false, label = "Rookie" },
         ["amateur"]       = { rating = 1, stock_only = false, label = "Amateur" },
@@ -3153,6 +4001,149 @@ CustomCpuClasses = {
         ["prostock"]      = { rating = 4, stock_only = true,  label = "Pro" },
     },
 }
+
+-- Shared validator used by both custom_cpu_classes.txt and .modcup [CustomCpuClass]
+function CustomCpuClasses.resolve_entries(class_name, raw_entries, is_cup_embedded)
+    if not raw_entries or #raw_entries == 0 then
+        return nil, {}
+    end
+    local catalog    = ensure_car_catalog_scanned()
+    local folder_map = catalog.folder_to_model or {}
+
+    local valid_models     = {}
+    local stock_models     = {}
+    local all_names        = {}
+    local stock_names      = {}
+    local missing_folders  = {}
+    local seen_valid_mid   = {}
+    local seen_stock_mid   = {}
+    local kw_covered_all   = {}
+    local kw_covered_stock = {}
+    local preview_entries  = {}
+    local raw_copy         = {}
+    local has_keywords     = false
+
+    for _, raw_entry in ipairs(raw_entries) do
+        local entry = normalize_car_folder(raw_entry)
+        if entry and entry ~= "" then
+            raw_copy[#raw_copy + 1] = entry
+            local kw = CustomCpuClasses.CLASS_KEYWORDS[entry]
+            if kw then
+                has_keywords = true
+                local stock_list = (catalog.rating_models_stock and catalog.rating_models_stock[kw.rating]) or {}
+                local all_list   = kw.stock_only and stock_list
+                    or ((catalog.rating_models_all and catalog.rating_models_all[kw.rating]) or {})
+
+                if #all_list == 0 then
+                    missing_folders[#missing_folders + 1] = entry
+                else
+                    for _, mid in ipairs(all_list) do
+                        kw_covered_all[mid] = true
+                        if not seen_valid_mid[mid] then
+                            seen_valid_mid[mid] = true
+                            valid_models[#valid_models + 1] = mid
+                        end
+                    end
+                    for _, mid in ipairs(stock_list) do
+                        kw_covered_stock[mid] = true
+                        if not seen_stock_mid[mid] then
+                            seen_stock_mid[mid] = true
+                            stock_models[#stock_models + 1] = mid
+                        end
+                    end
+                    preview_entries[#preview_entries + 1] = {
+                        kind       = "keyword",
+                        rating     = kw.rating,
+                        label      = kw.label,
+                        stock_only = kw.stock_only,
+                        has_stock  = (#stock_list > 0),
+                    }
+                end
+            else
+                local mid = folder_map[entry]
+                if mid ~= nil then
+                    local cname = CarCatalogCache.get_car_name(mid, entry)
+                    local is_stock = (mid <= STOCK_MAX_MODEL_ID)
+                    if not seen_valid_mid[mid] then
+                        seen_valid_mid[mid] = true
+                        valid_models[#valid_models + 1] = mid
+                        all_names[#all_names + 1]       = cname
+                    end
+                    if is_stock and not seen_stock_mid[mid] then
+                        seen_stock_mid[mid] = true
+                        stock_models[#stock_models + 1] = mid
+                        stock_names[#stock_names + 1]   = cname
+                    end
+                    preview_entries[#preview_entries + 1] = {
+                        kind     = "car",
+                        mid      = mid,
+                        name     = cname,
+                        is_stock = is_stock,
+                    }
+                else
+                    missing_folders[#missing_folders + 1] = entry
+                end
+            end
+        end
+    end
+
+    if #valid_models == 0 then
+        return nil, missing_folders
+    end
+
+    local mode_pfx = is_cup_embedded and "CUP_CUSTOM_CLASS:" or "CUSTOM_CLASS:"
+    return {
+        name             = class_name,
+        mode_id          = mode_pfx .. class_name,
+        raw_entries      = raw_copy,
+        valid_models     = valid_models,
+        stock_models     = stock_models,
+        all_names        = all_names,
+        stock_names      = stock_names,
+        missing_folders  = missing_folders,
+        has_missing      = (#missing_folders > 0),
+        all_custom       = (#stock_models == 0),
+        has_keywords     = has_keywords,
+        preview_entries  = preview_entries,
+        kw_covered_all   = kw_covered_all,
+        kw_covered_stock = kw_covered_stock,
+        is_cup_embedded  = (is_cup_embedded == true),
+    }, missing_folders
+end
+
+function CustomCpuClasses.set_cup_embedded_class(def)
+    CustomCpuClasses.cup_embedded_class = nil
+    if not def or not def.raw_entries or #def.raw_entries == 0 then
+        return nil, false, {}
+    end
+    local cname = (def.name and trim(def.name) ~= "") and trim(def.name) or "Cup Custom Class"
+    local resolved, missing_folders = CustomCpuClasses.resolve_entries(cname, def.raw_entries, true)
+    if not resolved then
+        log_info(string.format(
+            "Cup embedded Custom CPU Class '%s' has 0 installed cars (missing: %s); falling back to Cup Classes.",
+            cname, table.concat(missing_folders or {}, ", ")))
+        return nil, true, missing_folders or {}
+    end
+    if resolved.has_missing then
+        log_info(string.format(
+            "Cup embedded Custom CPU Class '%s' has missing cars (%d/%d missing: %s); missing entries will be ignored.",
+            cname, #resolved.missing_folders, #resolved.raw_entries, table.concat(resolved.missing_folders, ", ")))
+    end
+    CustomCpuClasses.cup_embedded_class = resolved
+    return resolved, false, resolved.missing_folders or {}
+end
+
+function CustomCpuClasses.get_embedded_idx()
+    if CustomCpuClasses.cup_embedded_class ~= nil then
+        return #CPU_CLASS_MODES + #CustomCpuClasses.classes + 1
+    end
+    return nil
+end
+
+function CustomCpuClasses.is_embedded_idx(idx)
+    local emb_idx = CustomCpuClasses.get_embedded_idx()
+    return emb_idx ~= nil and tonumber(idx) == emb_idx
+end
 
 function CustomCpuClasses.parse_entries_from_line(raw_line)
     -- Strip inline comments (#, ;, --)
@@ -3252,107 +4243,20 @@ function CustomCpuClasses.load_once()
             skipped_count = skipped_count + 1
             log_info(string.format("Custom CPU Class '%s' skipped (no car entries listed in %s).", sec.name, CUSTOM_CPU_CLASSES_REL))
         else
-            local valid_models    = {}
-            local stock_models    = {}
-            local all_names       = {}
-            local stock_names     = {}
-            local missing_folders = {}
-            local seen_valid_mid  = {}
-            local seen_stock_mid  = {}
-            local kw_covered_all   = {}
-            local kw_covered_stock = {}
-            local preview_entries = {}
-            local has_keywords    = false
-
-            for _, entry in ipairs(sec.folders) do
-                local kw = CustomCpuClasses.CLASS_KEYWORDS[entry]
-                if kw then
-                    has_keywords = true
-                    local stock_list = (catalog.rating_models_stock and catalog.rating_models_stock[kw.rating]) or {}
-                    local all_list   = kw.stock_only and stock_list
-                        or ((catalog.rating_models_all and catalog.rating_models_all[kw.rating]) or {})
-
-                    if #all_list == 0 then
-                        missing_folders[#missing_folders + 1] = entry
-                    else
-                        for _, mid in ipairs(all_list) do
-                            kw_covered_all[mid] = true
-                            if not seen_valid_mid[mid] then
-                                seen_valid_mid[mid] = true
-                                valid_models[#valid_models + 1] = mid
-                            end
-                        end
-                        for _, mid in ipairs(stock_list) do
-                            kw_covered_stock[mid] = true
-                            if not seen_stock_mid[mid] then
-                                seen_stock_mid[mid] = true
-                                stock_models[#stock_models + 1] = mid
-                            end
-                        end
-                        preview_entries[#preview_entries + 1] = {
-                            kind       = "keyword",
-                            rating     = kw.rating,
-                            label      = kw.label,
-                            stock_only = kw.stock_only,
-                            has_stock  = (#stock_list > 0),
-                        }
-                    end
-                else
-                    local mid = folder_map[entry]
-                    if mid ~= nil then
-                        local cname = CarCatalogCache.get_car_name(mid, entry)
-                        local is_stock = (mid <= STOCK_MAX_MODEL_ID)
-                        if not seen_valid_mid[mid] then
-                            seen_valid_mid[mid] = true
-                            valid_models[#valid_models + 1] = mid
-                            all_names[#all_names + 1]       = cname
-                        end
-                        if is_stock and not seen_stock_mid[mid] then
-                            seen_stock_mid[mid] = true
-                            stock_models[#stock_models + 1] = mid
-                            stock_names[#stock_names + 1]   = cname
-                        end
-                        preview_entries[#preview_entries + 1] = {
-                            kind     = "car",
-                            mid      = mid,
-                            name     = cname,
-                            is_stock = is_stock,
-                        }
-                    else
-                        missing_folders[#missing_folders + 1] = entry
-                    end
-                end
-            end
-
-            if #valid_models == 0 then
+            local resolved, missing_folders = CustomCpuClasses.resolve_entries(sec.name, sec.folders, false)
+            if not resolved then
                 skipped_count = skipped_count + 1
                 log_info(string.format(
                     "Custom CPU Class '%s' skipped (all %d listed cars missing: %s).",
-                    sec.name, #missing_folders, table.concat(missing_folders, ", ")))
+                    sec.name, #(missing_folders or {}), table.concat(missing_folders or {}, ", ")))
             else
-                local has_missing = (#missing_folders > 0)
-                if has_missing then
+                if resolved.has_missing then
                     partial_count = partial_count + 1
                     log_info(string.format(
                         "Custom CPU Class '%s' has missing cars (%d/%d missing: %s); missing entries will be ignored.",
-                        sec.name, #missing_folders, #sec.folders, table.concat(missing_folders, ", ")))
+                        sec.name, #resolved.missing_folders, #sec.folders, table.concat(resolved.missing_folders, ", ")))
                 end
-
-                CustomCpuClasses.classes[#CustomCpuClasses.classes + 1] = {
-                    name             = sec.name,
-                    mode_id          = "CUSTOM_CLASS:" .. sec.name,
-                    valid_models     = valid_models,
-                    stock_models     = stock_models,
-                    all_names        = all_names,
-                    stock_names      = stock_names,
-                    missing_folders  = missing_folders,
-                    has_missing      = has_missing,
-                    all_custom       = (#stock_models == 0),
-                    has_keywords     = has_keywords,
-                    preview_entries  = preview_entries,
-                    kw_covered_all   = kw_covered_all,
-                    kw_covered_stock = kw_covered_stock,
-                }
+                CustomCpuClasses.classes[#CustomCpuClasses.classes + 1] = resolved
             end
         end
     end
@@ -3366,9 +4270,13 @@ end
 function CustomCpuClasses.get_by_idx(idx)
     local v = tonumber(idx)
     if not v then return nil end
-    local ci = math.floor(v) - #CPU_CLASS_MODES
+    local iv = math.floor(v)
+    local ci = iv - #CPU_CLASS_MODES
     if ci >= 1 and ci <= #CustomCpuClasses.classes then
         return CustomCpuClasses.classes[ci]
+    end
+    if CustomCpuClasses.cup_embedded_class ~= nil and iv == (#CPU_CLASS_MODES + #CustomCpuClasses.classes + 1) then
+        return CustomCpuClasses.cup_embedded_class
     end
     return nil
 end
@@ -3421,7 +4329,17 @@ end
 
 function CustomCpuClasses.get_display_name(idx)
     local custom = CustomCpuClasses.get_by_idx(idx)
-    if custom then return custom.name end
+    if custom then
+        if custom.is_cup_embedded then
+            local lower_n = string.lower(custom.name or "")
+            for _, fc in ipairs(CustomCpuClasses.classes) do
+                if string.lower(fc.name or "") == lower_n then
+                    return Locale.t("cup_embedded_class_suffix", custom.name)
+                end
+            end
+        end
+        return custom.name
+    end
     local builtin_keys = {
         "cls_cup",
         "cls_players",
@@ -3455,6 +4373,10 @@ local function get_available_cpu_class_indices()
         list[#list + 1] = 10
     end
     local base_count = #CPU_CLASS_MODES
+    local emb_idx = CustomCpuClasses.get_embedded_idx()
+    if emb_idx then
+        list[#list + 1] = emb_idx
+    end
     for ci = 1, #CustomCpuClasses.classes do
         list[#list + 1] = base_count + ci
     end
@@ -3465,7 +4387,7 @@ local function sanitize_cpu_class_idx(idx)
     local v = tonumber(idx)
     if not v then return 1 end
     v = math.floor(v)
-    local max_idx = #CPU_CLASS_MODES + #CustomCpuClasses.classes
+    local max_idx = #CPU_CLASS_MODES + #CustomCpuClasses.classes + (CustomCpuClasses.cup_embedded_class and 1 or 0)
     if v < 1 or v > max_idx then return 1 end
     if v == 9 and not is_superpro_class_available() then
         return 8 -- Fall back Super Pro -> Pro when Stock Only or no Super Pro CPU cars
@@ -4101,18 +5023,8 @@ local function get_save_rel_under_mods(is_sp)
     return DATA_DIR .. "/" .. prefix .. sanitize_filename(profile) .. ".txt"
 end
 
-local function get_prestart_settings_rel_under_mods()
-    local profile = ml.get_current_profile_name()
-    if not profile or profile == "" then profile = "default" end
-    return DATA_DIR .. "/prestart_settings_" .. sanitize_filename(profile) .. ".txt"
-end
-
 local function esc_field(s)
     return tostring(s or ""):gsub("[|\r\n]", " ")
-end
-
-local function esc_kv_val(s)
-    return tostring(s or ""):gsub("[\r\n]", " ")
 end
 
 function Persistence.save()
@@ -4331,198 +5243,6 @@ function Persistence.apply_loaded_save(saved)
                 skin_id   = r.skin_id,
             }
         end
-    end
-end
-
-local function resolve_saved_point_scheme_idx(schemes, saved_id, saved_name)
-    if not schemes or #schemes == 0 then return 1 end
-    local is_custom_id = (saved_id ~= nil and saved_id:sub(1, 7) == "CUSTOM_")
-
-    -- Built-in schemes: match by stable language-independent ID
-    if saved_id and not is_custom_id then
-        for i = 1, #schemes do
-            if schemes[i].id == saved_id then
-                return i
-            end
-        end
-    end
-
-    -- Custom schemes: match custom entries by name (exact first, then case-insensitive)
-    if saved_name and saved_name ~= "" then
-        if is_custom_id then
-            for i = 1, #schemes do
-                if schemes[i].id and schemes[i].id:sub(1, 7) == "CUSTOM_" and schemes[i].name == saved_name then
-                    return i
-                end
-            end
-            local lower_name = string.lower(saved_name)
-            for i = 1, #schemes do
-                if schemes[i].id and schemes[i].id:sub(1, 7) == "CUSTOM_" and string.lower(schemes[i].name or "") == lower_name then
-                    return i
-                end
-            end
-        end
-
-        for i = 1, #schemes do
-            if schemes[i].name == saved_name then
-                return i
-            end
-        end
-        local lower_name = string.lower(saved_name)
-        for i = 1, #schemes do
-            if string.lower(schemes[i].name or "") == lower_name then
-                return i
-            end
-        end
-    end
-
-    return 1
-end
-
-function Persistence.save_prestart_settings()
-    ml.create_dir(DATA_DIR)
-    local pcount = math.max(1, tonumber(App.player_count) or 2)
-    local min_cpu = App.get_min_cpu_count()
-    local max_cpu = math.max(min_cpu, MAX_TOTAL_CARS - pcount)
-    local cpu_count = clamp(math.floor(tonumber(App.opt_cpu_count) or 0), min_cpu, max_cpu)
-    local laps_override = clamp(math.floor(tonumber(App.opt_laps_override) or 0), 0, MAX_LAPS_OVERRIDE)
-    local scheme = (App.point_schemes and App.point_schemes[App.opt_scheme_idx]) or (App.point_schemes and App.point_schemes[1])
-    local scheme_id = (scheme and scheme.id) or "CUP_DEFAULT"
-    local scheme_name = (scheme and scheme.name) or ""
-    local cls_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
-    local cls_mode = CustomCpuClasses.get_mode_id(cls_idx)
-
-    local lines = {
-        "version=" .. tostring(PRESTART_SETTINGS_VERSION),
-        "profile=" .. esc_kv_val(ml.get_current_profile_name() or "default"),
-        "cpu_count=" .. tostring(cpu_count),
-        "laps_override=" .. tostring(laps_override),
-        "point_scheme_id=" .. esc_kv_val(scheme_id),
-        "point_scheme_name=" .. esc_kv_val(scheme_name),
-        "pickups=" .. tostring(App.opt_pickups == true),
-        "cpu_class_mode=" .. esc_kv_val(cls_mode),
-        "allow_custom=" .. tostring(App.opt_allow_custom == true),
-        "cpu_custom_skins=" .. tostring(App.opt_cpu_custom_skins == true),
-    }
-
-    local ok = ml.write_file(get_prestart_settings_rel_under_mods(), table.concat(lines, "\n"), false)
-    if ok then
-        log_info(string.format(
-            "Saved Pre-Start settings for profile '%s' (cpus=%d, laps=%d, scheme=%s/%s, pickups=%s, class=%s, custom=%s, cpu_skins=%s)",
-            tostring(ml.get_current_profile_name() or "default"),
-            cpu_count, laps_override, tostring(scheme_id), tostring(scheme_name),
-            tostring(App.opt_pickups == true), tostring(cls_mode), tostring(App.opt_allow_custom == true),
-            tostring(App.opt_cpu_custom_skins == true)))
-    end
-    return ok
-end
-
-function Persistence.load_prestart_settings()
-    local rel = get_prestart_settings_rel_under_mods()
-    local full = "mods/" .. rel
-    if not ml.file_exists(full) then return nil end
-    local content = ml.read_file(full)
-    if not content or trim(content) == "" then return nil end
-
-    content = content:gsub("\r\n", "\n")
-    local kv = {}
-    for line in content:gmatch("[^\n]+") do
-        local k, v = line:match("^([^=]+)=(.*)$")
-        if k then
-            kv[trim(k)] = v
-        end
-    end
-
-    local ver = tonumber(kv.version)
-    if ver ~= PRESTART_SETTINGS_VERSION then
-        log_info("Ignoring Pre-Start settings with unsupported version: " .. tostring(kv.version))
-        return nil
-    end
-
-    local parsed = {}
-    if kv.cpu_count ~= nil then
-        local n = tonumber(kv.cpu_count)
-        if n then parsed.cpu_count = math.floor(n) end
-    end
-    if kv.laps_override ~= nil then
-        local n = tonumber(kv.laps_override)
-        if n then parsed.laps_override = math.floor(n) end
-    end
-    if kv.point_scheme_id ~= nil and trim(kv.point_scheme_id) ~= "" then
-        parsed.point_scheme_id = trim(kv.point_scheme_id)
-    end
-    if kv.point_scheme_name ~= nil and trim(kv.point_scheme_name) ~= "" then
-        parsed.point_scheme_name = trim(kv.point_scheme_name)
-    end
-    if kv.pickups == "true" then
-        parsed.pickups = true
-    elseif kv.pickups == "false" then
-        parsed.pickups = false
-    end
-    if kv.cpu_class_mode ~= nil and trim(kv.cpu_class_mode) ~= "" then
-        parsed.cpu_class_mode = trim(kv.cpu_class_mode)
-    end
-    if kv.allow_custom == "true" then
-        parsed.allow_custom = true
-    elseif kv.allow_custom == "false" then
-        parsed.allow_custom = false
-    end
-    if kv.cpu_custom_skins == "true" then
-        parsed.cpu_custom_skins = true
-    elseif kv.cpu_custom_skins == "false" then
-        parsed.cpu_custom_skins = false
-    end
-
-    return parsed
-end
-
-function Persistence.apply_prestart_settings(saved)
-    if not saved then return end
-
-    -- 1. CPU Opponents (clamped to current mode's valid min_cpu .. MAX_TOTAL_CARS - player_count range)
-    if saved.cpu_count ~= nil then
-        local pcount = math.max(1, tonumber(App.player_count) or 2)
-        local min_cpu = App.get_min_cpu_count()
-        local max_cpu = math.max(min_cpu, MAX_TOTAL_CARS - pcount)
-        App.opt_cpu_count = clamp(saved.cpu_count, min_cpu, max_cpu)
-    end
-
-    -- 2. Laps override (clamped to current 0 .. MAX_LAPS_OVERRIDE)
-    if saved.laps_override ~= nil then
-        App.opt_laps_override = clamp(saved.laps_override, 0, MAX_LAPS_OVERRIDE)
-    end
-
-    -- 3. Point System (matches built-in ID across language changes, custom schemes by name)
-    if saved.point_scheme_id ~= nil or saved.point_scheme_name ~= nil then
-        App.opt_scheme_idx = resolve_saved_point_scheme_idx(
-            App.point_schemes, saved.point_scheme_id, saved.point_scheme_name)
-    end
-
-    -- 4. Pickups
-    if saved.pickups ~= nil then
-        App.opt_pickups = (saved.pickups == true)
-    end
-
-    -- 5. CPU Car Pool (applied BEFORE CPU Car Class so Super Pro availability is accurate)
-    if saved.allow_custom ~= nil then
-        App.opt_allow_custom = (saved.allow_custom == true)
-    end
-
-    -- 6. CPU Car Class (validated against current car catalog, custom classes, and allow_custom pool)
-    if saved.cpu_class_mode ~= nil then
-        local idx = CustomCpuClasses.find_idx_by_mode(saved.cpu_class_mode)
-        App.opt_cpu_class_idx = idx and sanitize_cpu_class_idx(idx) or 1
-    else
-        App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
-    end
-    local resolved_custom = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
-    if resolved_custom and resolved_custom.all_custom then
-        App.opt_allow_custom = true
-    end
-
-    -- 7. CPU Custom Skins
-    if saved.cpu_custom_skins ~= nil then
-        App.opt_cpu_custom_skins = (saved.cpu_custom_skins == true)
     end
 end
 
@@ -6635,11 +7355,12 @@ function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
     SettingsBackup.restore_cup_unlocks()
     SettingsBackup.set_track_sfx_muted(false)
 
-    local all_cups, cnt_game, cnt_mod = CupParser.build_unified_cup_list()
-    App.cup_all_list   = all_cups
-    App.cup_count_game = cnt_game
-    App.cup_count_mod  = cnt_mod
-    App.mod_cups_count = cnt_mod
+    local all_cups, cnt_orig, cnt_mod_custom = CupParser.build_unified_cup_list()
+    App.cup_all_list          = all_cups
+    App.cup_count_game        = cnt_orig
+    App.cup_count_mod         = cnt_mod_custom
+    App.mod_cups_count        = cnt_mod_custom
+    App.cup_parse_error_modal = nil
     if not preserve_filter then
         App.cup_source_filter = "all"
         App.cup_search_text   = ""
@@ -6654,7 +7375,7 @@ function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
         if not cam_started then
             MenuFlow.start_cup_summary_camera_pulse()
         end
-        log_info(string.format("Entered unified SELECT_CUP (%d total: %d game, %d mod)", #all_cups, cnt_game, cnt_mod))
+        log_info(string.format("Entered unified SELECT_CUP (%d total: %d original, %d mod custom)", #all_cups, cnt_orig, cnt_mod_custom))
     end, "SELECT_CUP")
 end
 
@@ -6670,13 +7391,22 @@ function MenuFlow.handle_unified_cup_key(key, action)
     local raw_down   = (key == KEY.DOWN or key == PAD.DPAD_DOWN)
     local raw_accept = (key == KEY.RETURN or key == KEY.KP_ENTER or key == PAD.A)
 
-    -- 1. TAB / Gamepad Y -> cycle quick source filter (All -> Game Cups -> Mod Cups -> All)
+    -- 0. Dismiss corrupt .modcup error modal if active
+    if App.cup_parse_error_modal then
+        if raw_accept or raw_back then
+            App.cup_parse_error_modal = nil
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+        end
+        return
+    end
+
+    -- 1. TAB / Gamepad Y -> cycle quick source filter (All -> Original Cups -> Mod Custom Cups -> All)
     if key == KEY.TAB or key == PAD.Y then
         local cur_f = App.cup_source_filter or "all"
         if cur_f == "all" then
-            App.cup_source_filter = "game"
-        elseif cur_f == "game" then
-            App.cup_source_filter = "mod"
+            App.cup_source_filter = "original"
+        elseif cur_f == "original" then
+            App.cup_source_filter = "mod_custom"
         else
             App.cup_source_filter = "all"
         end
@@ -6779,23 +7509,46 @@ function MenuFlow.handle_unified_cup_key(key, action)
         return
     end
 
-    -- 6. Enter / A -> confirm highlighted cup (cups with missing tracks are allowed into Pre-Start for editing)
+    -- 6. Enter / A -> confirm highlighted cup (cups with missing tracks are allowed into Pre-Start; corrupted .modcup shows error)
     if raw_accept then
         local parsed = list[App.cup_sel_idx]
         if not parsed then
             MenuFlow.play_boxslide_sfx()
             return
         end
-        ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-        App.cup_source      = parsed.source or "native"
-        App.cup_last_key    = parsed.cup_key
-        App.selected_cup_id = (parsed.source == "native") and (parsed.cup_id or 0) or -1
-        -- Re-parse fresh copy so original_stages baseline is clean
-        if parsed.source == "mod" then
-            App.cup_data = CupParser.parse_from_txt(parsed.source_path, parsed.folder) or parsed
-        else
-            App.cup_data = CupParser.parse(parsed.cup_id) or parsed
+        if parsed.parse_error then
+            App.cup_parse_error_modal = {
+                line   = parsed.parse_error.line or 1,
+                reason = parsed.parse_error.reason or "",
+                file   = parsed.source_path or parsed.folder or "",
+            }
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
         end
+        -- Re-parse fresh copy so original_stages baseline is clean (and catch external edits)
+        local fresh = nil
+        if parsed.source == "mod_custom" then
+            fresh = CupParser.parse_from_modcup(parsed.source_path, parsed.folder) or parsed
+            if fresh.parse_error then
+                App.cup_parse_error_modal = {
+                    line   = fresh.parse_error.line or 1,
+                    reason = fresh.parse_error.reason or "",
+                    file   = fresh.source_path or fresh.folder or "",
+                }
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                return
+            end
+        elseif parsed.source == "mod_base" then
+            fresh = CupParser.parse_from_txt(parsed.source_path, parsed.folder) or parsed
+        else
+            fresh = CupParser.parse(parsed.cup_id) or parsed
+        end
+
+        ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        App.cup_source      = fresh.source or "native"
+        App.cup_last_key    = fresh.cup_key
+        App.selected_cup_id = (fresh.source == "native") and (fresh.cup_id or 0) or -1
+        App.cup_data        = fresh
         local miss_cnt = CupParser.recompute_missing_state(App.cup_data)
         MenuFlow.stop_cup_summary_camera_pulse()
         MenuFlow.restore_cup_cam_saved_champ()
@@ -6836,6 +7589,85 @@ function MenuFlow.handle_unified_cup_key(key, action)
     end
 end
 
+-- Computes cup.baseline from the active Cup definition (.txt or .modcup) and applies all 7 rules to Pre-Start
+function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
+    local catalog = ensure_car_catalog_scanned()
+    CustomCpuClasses.load_once()
+    CustomCpuClasses.cup_embedded_class = nil
+
+    App.has_superpro_cpu_cars      = catalog.has_superpro_cpu
+    App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
+    App.point_schemes              = PointSchemes.build_list(cup and cup.points or nil, cup and cup.custom_points_name or nil)
+
+    local base_cpu_count    = UI.get_cup_default_cpus(cup)
+    local base_laps         = 0
+    local base_pickups      = (cup == nil or cup.pickups ~= false)
+    local base_scheme_idx   = 1
+    local base_allow_custom = true
+    local base_skins        = true
+    local base_class_idx    = 1
+
+    if cup and cup.is_modcup then
+        -- Point system: built-in ID matches directly; CUSTOM / CUP_DEFAULT uses slot 1 (Cup Default)
+        local pmode = cup.point_system_mode
+        if pmode and pmode ~= "CUP_DEFAULT" and pmode ~= "CUSTOM" then
+            for i = 1, #App.point_schemes do
+                if App.point_schemes[i].id == pmode then
+                    base_scheme_idx = i
+                    break
+                end
+            end
+        end
+
+        base_allow_custom = (cup.cpu_car_pool == "custom")
+        base_skins        = (cup.cpu_custom_skins ~= false)
+
+        if cup.cpu_class_mode == "CUSTOM" and cup.custom_cpu_class_def then
+            local resolved, failed_zero = CustomCpuClasses.set_cup_embedded_class(cup.custom_cpu_class_def)
+            if resolved then
+                base_class_idx = CustomCpuClasses.get_embedded_idx() or 1
+                if resolved.all_custom then
+                    base_allow_custom = true
+                end
+            else
+                base_class_idx = 1
+                if failed_zero and announce_fallbacks and ml.announce then
+                    ml.announce(Locale.t("cup_embedded_class_fallback", cup.custom_cpu_class_def.name or "Cup Custom Class"), 5.5)
+                end
+            end
+        else
+            local raw_idx = CustomCpuClasses.find_idx_by_mode(cup.cpu_class_mode or "CUP_CLASSES") or 1
+            if raw_idx == 9 and App.has_superpro_cpu_cars then
+                base_allow_custom = true
+            end
+            App.opt_allow_custom = base_allow_custom
+            base_class_idx = sanitize_cpu_class_idx(raw_idx)
+        end
+    end
+
+    local baseline = {
+        cpu_count        = base_cpu_count,
+        laps_override    = base_laps,
+        scheme_idx       = base_scheme_idx,
+        pickups          = base_pickups,
+        cpu_class_idx    = base_class_idx,
+        allow_custom     = base_allow_custom,
+        cpu_custom_skins = base_skins,
+    }
+    if cup then
+        cup.baseline = baseline
+    end
+
+    App.opt_cpu_count        = baseline.cpu_count
+    App.opt_laps_override    = baseline.laps_override
+    App.opt_scheme_idx       = baseline.scheme_idx
+    App.opt_pickups          = baseline.pickups
+    App.opt_allow_custom     = baseline.allow_custom
+    App.opt_cpu_class_idx    = baseline.cpu_class_idx
+    App.opt_cpu_custom_skins = baseline.cpu_custom_skins
+    return baseline
+end
+
 function MenuFlow.open_prestart_from_gui6()
     -- Capture finalized player(s) before dismissing GUI 6
     App.human_players = {}
@@ -6859,47 +7691,24 @@ function MenuFlow.open_prestart_from_gui6()
     end
     App.difficulty = ml.get_race_difficulty() or 1
 
-    -- Pre-fill Pre-Start Settings with Cup defaults
+    -- Pre-fill Pre-Start Settings directly from the selected Cup definition (.txt or .modcup)
     local cup = App.cup_data
-    local min_cpu = App.get_min_cpu_count()
-    local default_total = clamp(cup and cup.num_cars or 8, App.player_count + min_cpu, MAX_TOTAL_CARS)
-    App.opt_cpu_count     = clamp(default_total - App.player_count, min_cpu, math.max(min_cpu, MAX_TOTAL_CARS - App.player_count))
-    App.opt_laps_override = 0
-    App.opt_pickups       = (cup and cup.pickups ~= false)
-    local catalog = ensure_car_catalog_scanned()
-    CustomCpuClasses.load_once()
-    App.opt_cpu_class_idx          = 1
-    App.opt_allow_custom           = (ml.is_championship_custom_cars_enabled and ml.is_championship_custom_cars_enabled() == true) or false
-    App.opt_cpu_custom_skins       = true
-    App.has_superpro_cpu_cars      = catalog.has_superpro_cpu
-    App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
+    MenuFlow.apply_cup_baseline_to_prestart(cup, true)
+
     local miss_cnt = CupParser.recompute_missing_state(cup)
     local has_unresolved = (miss_cnt > 0) or (#(cup and cup.stages or {}) == 0)
-    App.point_schemes     = PointSchemes.build_list(cup and cup.points or nil)
-    App.opt_scheme_idx    = 1
-    App.prestart_cursor       = has_unresolved and 8 or 1
-    App.prestart_mode         = "RIGHT_MENU"
-    App.prestart_action_col   = 1
-    App.prestart_track_cursor = 1
-    App.prestart_track_scroll = 0
-    App.prestart_action_idx   = 1
+    App.prestart_cursor             = has_unresolved and 8 or 1
+    App.prestart_mode               = "RIGHT_MENU"
+    App.prestart_action_col         = 1
+    App.prestart_track_cursor       = 1
+    App.prestart_track_scroll       = 0
+    App.prestart_action_idx         = 1
     App.prestart_reset_choice       = 2
     App.prestart_editor             = nil
     App.prestart_save_form          = nil
     App.prestart_save_block_reasons = nil
     App.prestart_save_overwrite     = nil
-
-    -- Restore profile's previously confirmed Pre-Start settings (clamped & validated)
-    local saved_prestart = Persistence.load_prestart_settings()
-    if saved_prestart then
-        Persistence.apply_prestart_settings(saved_prestart)
-        log_info(string.format(
-            "Loaded Pre-Start settings for profile '%s' (players=%d, cpus=%d, laps=%d, scheme_idx=%d, pickups=%s, class=%s, custom=%s, cpu_skins=%s)",
-            tostring(ml.get_current_profile_name() or "default"),
-            App.player_count, App.opt_cpu_count, App.opt_laps_override, App.opt_scheme_idx,
-            tostring(App.opt_pickups), tostring(CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)),
-            tostring(App.opt_allow_custom), tostring(App.opt_cpu_custom_skins)))
-    end
+    App.prestart_save_success       = nil
 
     MenuFlow.cancel_pending_transition()
     MenuFlow.cancel_prevmenu_repair()
@@ -7578,6 +8387,21 @@ function UI.format_tracks_count(n)
     return Locale.t("tracks_count_many", count)
 end
 
+function UI.get_cup_baseline(cup)
+    if cup and cup.baseline then
+        return cup.baseline
+    end
+    return {
+        cpu_count        = UI.get_cup_default_cpus(cup),
+        laps_override    = 0,
+        scheme_idx       = 1,
+        pickups          = (cup == nil or cup.pickups ~= false),
+        cpu_class_idx    = 1,
+        allow_custom     = true,
+        cpu_custom_skins = true,
+    }
+end
+
 function UI.get_effective_cup_title()
     local cup = App.cup_data
     local base = (cup and (cup.base_name or cup.name)) or "Cup"
@@ -7591,13 +8415,14 @@ function UI.get_effective_cup_title()
         return base .. " (MOD)", base .. " {FF8855}(MOD){FFFFFF}", "MOD"
     end
 
-    local cup_def_cpus = UI.get_cup_default_cpus(cup)
-    local cup_def_pickups = (cup.pickups ~= false)
-    local rules_modified = (App.opt_cpu_count ~= cup_def_cpus)
-        or ((App.opt_laps_override or 0) ~= 0)
-        or ((App.opt_scheme_idx or 1) ~= 1)
-        or ((App.opt_pickups == true) ~= cup_def_pickups)
-        or ((App.opt_cpu_class_idx or 1) ~= 1)
+    local b = UI.get_cup_baseline(cup)
+    local rules_modified = (App.opt_cpu_count ~= b.cpu_count)
+        or ((App.opt_laps_override or 0) ~= (b.laps_override or 0))
+        or ((App.opt_scheme_idx or 1) ~= (b.scheme_idx or 1))
+        or ((App.opt_pickups == true) ~= (b.pickups == true))
+        or ((App.opt_cpu_class_idx or 1) ~= (b.cpu_class_idx or 1))
+        or ((App.opt_allow_custom == true) ~= (b.allow_custom == true))
+        or ((App.opt_cpu_custom_skins == true) ~= (b.cpu_custom_skins == true))
     if rules_modified then
         return base .. " (CR)", base .. " {FFCC44}(CR){FFFFFF}", "CR"
     end
@@ -8285,7 +9110,7 @@ function UI.draw_wrapped_centered(cx, top_y, text, max_w, scale, r, g, b, line_s
 end
 
 -- ====================================================================================================
--- UNIFIED SPLIT-SCREEN CUP SELECTOR UI (Vanilla [STOCK] + Game [cups/] + Mod [mod cups/])
+-- UNIFIED CHAMPIONSHIP CUP SELECTOR UI (All | Original Cups | Mod Custom Cups)
 -- ====================================================================================================
 
 function UI.draw_unified_cup_selector(dt)
@@ -8316,14 +9141,14 @@ function UI.draw_unified_cup_selector(dt)
     local no_match   = (#list == 0)
 
     local cnt_all  = #(App.cup_all_list or {})
-    local cnt_game = App.cup_count_game or 0
+    local cnt_orig = App.cup_count_game or 0
     local cnt_mod  = App.cup_count_mod or 0
     local cur_f    = App.cup_source_filter or "all"
 
     local tabs = {
-        { id = "all",  lbl = string.format("%s (%d)", Locale.t("cup_filter_all"),  cnt_all),  rgb = { 230, 194,   0 } },
-        { id = "game", lbl = string.format("%s (%d)", Locale.t("cup_filter_game"), cnt_game), rgb = {  90, 185, 245 } },
-        { id = "mod",  lbl = string.format("%s (%d)", Locale.t("cup_filter_mod"),  cnt_mod),  rgb = {  90, 220, 130 } },
+        { id = "all",        lbl = string.format("%s (%d)", Locale.t("cup_filter_all"),        cnt_all),  rgb = { 230, 194,   0 } },
+        { id = "original",   lbl = string.format("%s (%d)", Locale.t("cup_filter_original"),   cnt_orig), rgb = {  90, 185, 245 } },
+        { id = "mod_custom", lbl = string.format("%s (%d)", Locale.t("cup_filter_mod_custom"), cnt_mod),  rgb = {  90, 220, 130 } },
     }
     local tab_x = win_x + 36
     local tab_sc = 0.50
@@ -8344,8 +9169,8 @@ function UI.draw_unified_cup_selector(dt)
     end
 
     -- Search box on the right side of the top toolbar
-    local sbox_x = math.max(tab_x + 16, win_x + win_w - 430)
-    local sbox_w = (win_x + win_w - 36) - sbox_x
+    local sbox_x = math.max(tab_x + 16, win_x + win_w - 410)
+    local sbox_w = math.max(160, (win_x + win_w - 36) - sbox_x)
     local blink  = (math.floor((ml.time_now() or 0) * 2.4) % 2 == 0)
     local caret  = blink and "_" or ""
 
@@ -8370,7 +9195,6 @@ function UI.draw_unified_cup_selector(dt)
         local ph = UI.truncate_ui_text(Locale.t("cup_search_placeholder"), max_val_w, s_sc)
         draw_ui_text(sbox_x + 12 + lbl_w, s_ty, ph, 120, 132, 158, 255, s_sc)
     elseif no_match then
-        -- Unmatched filter turns grey
         local fit_s = UI.truncate_ui_text(search_txt .. caret, max_val_w, s_sc)
         draw_ui_text(sbox_x + 12 + lbl_w, s_ty, fit_s, 142, 148, 165, 255, s_sc)
     else
@@ -8378,13 +9202,13 @@ function UI.draw_unified_cup_selector(dt)
         draw_ui_text(sbox_x + 12 + lbl_w, s_ty, fit_s, 255, 240, 145, 255, s_sc)
     end
 
-    -- Body: Empty / No-Match state OR Selected Cup Carousel + Track Preview
+    -- Body: Empty / No-Match state OR Selected Cup Carousel + 3-Line Metadata + Track Preview
     if #list == 0 then
         local mid_y = top_y + math.floor(frame_h / 2) - 16
         if search_txt ~= "" then
             draw_centered_sprite_text(sw / 2, mid_y, Locale.t("cup_search_no_match"), 165, 172, 190, 255, 0.84)
             draw_centered_sprite_text(sw / 2, mid_y + 44, Locale.t("cup_search_no_match_sub"), 135, 155, 185, 255, 0.58)
-        elseif cur_f == "mod" then
+        elseif cur_f == "mod_custom" then
             draw_centered_sprite_text(sw / 2, mid_y, Locale.t("mod_cups_empty1"), 235, 240, 255, 255, 0.80)
             draw_centered_sprite_text(sw / 2, mid_y + 44, Locale.t("mod_cups_empty2"), 170, 205, 245, 255, 0.58)
         else
@@ -8395,20 +9219,23 @@ function UI.draw_unified_cup_selector(dt)
         App.cup_sel_idx = idx
         local cup = list[idx]
 
-        -- Catalog badge (3 distinct colors: Vanilla Gold, Custom Game Cyan-Blue, Mod Cups Green)
+        -- Path color & title badge (Gold: Vanilla, Blue: cups/, Green: mods/ base_cups & mod_cups)
         local badge_lbl, cat_hex
         if cup.catalog == "stock" then
             badge_lbl = Locale.t("cup_badge_stock")
             cat_hex   = "{FFD740}"
-        elseif cup.catalog == "mod" then
-            badge_lbl = Locale.t("cup_badge_mod")
+        elseif cup.catalog == "mod_base" then
+            badge_lbl = Locale.t("cup_badge_mod_base")
+            cat_hex   = "{66EE88}"
+        elseif cup.catalog == "mod_custom" then
+            badge_lbl = Locale.t("cup_badge_mod_custom")
             cat_hex   = "{66EE88}"
         else
             badge_lbl = Locale.t("cup_badge_game")
             cat_hex   = "{66CCFF}"
         end
 
-        -- Cup carousel bar (< Cup Name (idx/total) [BADGE] >)
+        -- Cup carousel bar (< Cup Name (idx/total) [BADGE] [STATUS] >)
         local car_y = top_y + 126
         local car_w = win_w - 72
         local car_x = win_x + 36
@@ -8420,111 +9247,158 @@ function UI.draw_unified_cup_selector(dt)
         local idx_tag     = string.format(" (%d/%d)", idx, #list)
         local cat_plain   = " [" .. badge_lbl .. "]"
         local cat_col     = " " .. cat_hex .. "[" .. badge_lbl .. "]{FFFFFF}"
-        local miss_plain  = (not cup.valid) and (" [" .. Locale.t("mod_cups_missing_badge") .. "]") or ""
-        local miss_col    = (not cup.valid) and (" {FF5555}[" .. Locale.t("mod_cups_missing_badge") .. "]{FFFFFF}") or ""
+        local err_plain   = ""
+        local err_col     = ""
+        if cup.parse_error then
+            local pe_lbl = Locale.t("cup_badge_parse_error")
+            err_plain = " [" .. pe_lbl .. "]"
+            err_col   = " {FF5555}[" .. pe_lbl .. "]{FFFFFF}"
+        elseif not cup.valid then
+            local ms_lbl = Locale.t("mod_cups_missing_badge")
+            err_plain = " [" .. ms_lbl .. "]"
+            err_col   = " {FF5555}[" .. ms_lbl .. "]{FFFFFF}"
+        end
         local cname_sc    = 0.80
-        local extra_w     = measure_ui_text(sprite_safe(idx_tag .. cat_plain .. miss_plain), cname_sc) or 0
+        local extra_w     = measure_ui_text(sprite_safe(idx_tag .. cat_plain .. err_plain), cname_sc) or 0
         local fit_cname   = UI.truncate_ui_text(cup.name or cup.folder, math.max(120, car_w - 110 - extra_w), cname_sc)
-        local full_w      = measure_ui_text(sprite_safe(fit_cname .. idx_tag .. cat_plain .. miss_plain), cname_sc) or 0
+        local full_w      = measure_ui_text(sprite_safe(fit_cname .. idx_tag .. cat_plain .. err_plain), cname_sc) or 0
         UI.draw_shadowed_text(car_x + math.floor((car_w - full_w) / 2), car_y + 15,
-            sprite_safe(fit_cname .. "{FFF0AA}" .. idx_tag .. "{FFFFFF}" .. cat_col .. miss_col),
+            sprite_safe(fit_cname .. "{FFF0AA}" .. idx_tag .. "{FFFFFF}" .. cat_col .. err_col),
             255, 255, 255, 255, cname_sc, true)
 
-        -- Metadata strip (Full file path, Difficulty, Cars, Track count + Points preview)
-        local diff_opt = CupParser.DIFFICULTY_OPTIONS[(cup.cup_difficulty or 0) + 1] or CupParser.DIFFICULTY_OPTIONS[1]
-        local diff_lbl = Locale.t(diff_opt.key)
-        local fname = (cup.folder and cup.folder ~= "") and cup.folder or "-"
-        if fname ~= "-" and not fname:match("%.[Tt][Xx][Tt]$") then
-            fname = fname .. ".txt"
-        end
-        local dir_prefix = (cup.catalog == "mod") and "mods/mod_data/cups/" or "cups/"
-        local path_disp = (fname ~= "-") and (dir_prefix .. fname) or dir_prefix
-        local meta_line = string.format("%s%s{FFFFFF}   |   %s: %s   |   %s: %d   |   %s",
-            cat_hex, path_disp,
-            Locale.t("mod_cups_meta_diff"), diff_lbl,
-            Locale.t("mod_cups_meta_cars"), tonumber(cup.num_cars) or 8,
-            UI.format_tracks_count(#(cup.stages or {})))
-        local meta_fit = UI.truncate_colored_text(meta_line, win_w - 80, 0.56)
-        local meta_plain = meta_fit:gsub("{%x%x%x%x%x%x}", "")
-        local meta_w = measure_ui_text(meta_plain, 0.56) or 0
-        draw_ui_text(math.floor(sw / 2 - meta_w / 2), top_y + 202, meta_fit, 195, 222, 255, 255, 0.56)
-
-        local pts_preview = format_points_preview(cup.points, "Points: ", win_w - 100, 0.54)
-        draw_centered_sprite_text(sw / 2, top_y + 234, pts_preview, 155, 200, 245, 255, 0.54)
-
-        -- Scrollable track preview list (Up/Down) — shows missing tracks in-order with raw name + big (MISSING)
-        local stages     = cup.stages or {}
-        local row_h      = 56
-        local list_top   = top_y + 286
-        local vis_rows   = CupParser.get_mod_cup_visible_rows(sh)
-        local viewport_h = vis_rows * row_h
-        local max_scroll = math.max(0, #stages - vis_rows)
-        App.cup_track_scroll = clamp(App.cup_track_scroll or 0, 0, max_scroll)
-
-        local has_sb  = (max_scroll > 0)
-        local row_x   = win_x + 40
-        local row_w   = win_w - 80 - (has_sb and 16 or 0)
-        local thumb_w, thumb_h = 64, 42
-        local name_sc = 0.74
-        local _, name_th = measure_ui_text("Ag", name_sc)
-        name_th = (name_th and name_th > 0) and name_th or 18
-
-        if UI.set_clip(win_x + 24, list_top, win_w - 48, viewport_h) then
-            local first_row = App.cup_track_scroll + 1
-            local last_row  = math.min(#stages, App.cup_track_scroll + vis_rows)
-            for r = first_row, last_row do
-                local st = stages[r]
-                local ry = list_top + (r - first_row) * row_h
-                local is_missing = (st and st.missing == true)
-
-                if is_missing then
-                    UI.rect(row_x, ry + 3, row_w, row_h - 6, 58, 22, 28, 178)
-                elseif r % 2 == 0 then
-                    UI.rect(row_x, ry + 3, row_w, row_h - 6, 24, 30, 46, 155)
-                else
-                    UI.rect(row_x, ry + 3, row_w, row_h - 6, 32, 38, 56, 155)
-                end
-
-                local ty = ry + math.floor((row_h - name_th) / 2)
-                draw_ui_text(row_x + 12, ty, string.format("%2d.", r), is_missing and 255 or 185, is_missing and 140 or 205, is_missing and 140 or 235, 255, name_sc)
-
-                local tx = row_x + 62
-                local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
-                if is_missing then
-                    UI.rect(tx - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, 195, 65, 65, 210)
-                    UI.rect(tx, thumb_y, thumb_w, thumb_h, 34, 14, 18, 255)
-                    draw_centered_sprite_text(tx + thumb_w / 2, thumb_y + math.floor((thumb_h - 18) / 2), "?", 255, 110, 110, 255, 0.72)
-
-                    local text_x = tx + thumb_w + 16
-                    local raw_name = st.folder or st.name or "?"
-                    local miss_tag = Locale.t("cup_stage_missing")
-                    local miss_sc  = 0.84
-                    local miss_w   = (measure_ui_text(sprite_safe("  " .. miss_tag), miss_sc) or 110)
-                    local fit_raw  = UI.truncate_ui_text(raw_name, math.max(80, (row_x + row_w - 16) - text_x - miss_w), name_sc)
-                    local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
-                    draw_ui_text(text_x, ty, fit_raw, 235, 195, 195, 255, name_sc)
-                    local _, m_th = measure_ui_text("Ag", miss_sc)
-                    m_th = (m_th and m_th > 0) and m_th or 20
-                    draw_ui_text(text_x + raw_w + 14, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), 255, 78, 78, 255, miss_sc)
-                else
-                    UI.draw_track_gfx_thumb(st, tx, thumb_y, thumb_w, thumb_h, 255)
-                    local dir_tag     = UI.get_stage_dir_tag(st)
-                    local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
-                    local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
-                    local laps_txt    = " (" .. Locale.t("laps_short", st.laps or 3) .. ")"
-                    local text_x      = tx + thumb_w + 16
-                    local suf_w       = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
-                    local fit_tn      = UI.truncate_ui_text(st.name or st.folder or "", math.max(80, (row_x + row_w - 14) - text_x - suf_w), name_sc)
-                    draw_ui_text(text_x, ty, sprite_safe(fit_tn .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"), 245, 245, 245, 255, name_sc)
-                end
+        -- 3-Line Metadata Strip:
+        --   Line 1: Complete file path relative to RVGL GameDir (Gold=Vanilla, Blue=cups/, Green=mods/)
+        --   Line 2: Difficulty | Cars | Tracks
+        --   Line 3: Points preview
+        local path_disp
+        if cup.source_path and cup.source_path ~= "" then
+            path_disp = cup.source_path
+        else
+            local fname = (cup.folder and cup.folder ~= "") and cup.folder or "cup"
+            if not fname:match("%.[Tt][Xx][Tt]$") and not fname:match("%.[Mm][Oo][Dd][Cc][Uu][Pp]$") then
+                fname = fname .. (cup.is_modcup and ".modcup" or ".txt")
             end
-            UI.clear_clip()
+            path_disp = "cups/" .. fname
         end
+        local path_sc = 0.56
+        local path_fit = UI.truncate_colored_text(cat_hex .. path_disp .. "{FFFFFF}", win_w - 72, path_sc)
+        local path_plain = path_fit:gsub("{%x%x%x%x%x%x}", "")
+        local path_w = measure_ui_text(path_plain, path_sc) or 0
+        draw_ui_text(math.floor(sw / 2 - path_w / 2), top_y + 196, path_fit, 255, 255, 255, 255, path_sc)
 
-        if has_sb then
-            local sb_x = win_x + win_w - 42
-            draw_scrollbar(sb_x, list_top + 2, 8, viewport_h - 4, App.cup_track_scroll, max_scroll, vis_rows / math.max(1, #stages), tr, tg, tb)
+        local list_top = top_y + 314
+        if cup.parse_error then
+            local mid_y = list_top + math.max(20, math.floor(((top_y + frame_h - 20) - list_top) / 2) - 48)
+            local err_msg = Locale.t("cup_parse_error_line", tonumber(cup.parse_error.line) or 1)
+            draw_centered_sprite_text(sw / 2, mid_y, err_msg, 255, 95, 95, 255, 0.80)
+            if cup.parse_error.reason and cup.parse_error.reason ~= "" then
+                UI.draw_wrapped_centered(sw / 2, mid_y + 42, cup.parse_error.reason, win_w - 120, 0.58, 240, 200, 190, 24)
+            end
+            draw_centered_sprite_text(sw / 2, mid_y + 92, Locale.t("cup_parse_error_hint"), 170, 195, 230, 255, 0.54)
+        else
+            local diff_opt = CupParser.DIFFICULTY_OPTIONS[(cup.cup_difficulty or 0) + 1] or CupParser.DIFFICULTY_OPTIONS[1]
+            local diff_lbl = Locale.t(diff_opt.key)
+            local meta_line = string.format("%s: %s   |   %s: %d   |   %s",
+                Locale.t("mod_cups_meta_diff"), diff_lbl,
+                Locale.t("mod_cups_meta_cars"), tonumber(cup.num_cars) or 8,
+                UI.format_tracks_count(#(cup.stages or {})))
+            local meta_fit = UI.truncate_ui_text(meta_line, win_w - 80, 0.56)
+            draw_centered_sprite_text(sw / 2, top_y + 226, meta_fit, 195, 222, 255, 255, 0.56)
+
+            local pts_preview = format_points_preview(cup.points, "Points: ", win_w - 100, 0.54)
+            draw_centered_sprite_text(sw / 2, top_y + 256, pts_preview, 155, 200, 245, 255, 0.54)
+
+            -- Scrollable track preview list (Up/Down) — shows missing tracks in-order with raw name + big (MISSING)
+            local stages     = cup.stages or {}
+            local row_h      = 56
+            local vis_rows   = CupParser.get_mod_cup_visible_rows(sh)
+            local viewport_h = vis_rows * row_h
+            local max_scroll = math.max(0, #stages - vis_rows)
+            App.cup_track_scroll = clamp(App.cup_track_scroll or 0, 0, max_scroll)
+
+            local has_sb  = (max_scroll > 0)
+            local row_x   = win_x + 40
+            local row_w   = win_w - 80 - (has_sb and 16 or 0)
+            local thumb_w, thumb_h = 64, 42
+            local name_sc = 0.74
+            local _, name_th = measure_ui_text("Ag", name_sc)
+            name_th = (name_th and name_th > 0) and name_th or 18
+
+            if UI.set_clip(win_x + 24, list_top, win_w - 48, viewport_h) then
+                local first_row = App.cup_track_scroll + 1
+                local last_row  = math.min(#stages, App.cup_track_scroll + vis_rows)
+                for r = first_row, last_row do
+                    local st = stages[r]
+                    local ry = list_top + (r - first_row) * row_h
+                    local is_missing = (st and st.missing == true)
+
+                    if is_missing then
+                        UI.rect(row_x, ry + 3, row_w, row_h - 6, 58, 22, 28, 178)
+                    elseif r % 2 == 0 then
+                        UI.rect(row_x, ry + 3, row_w, row_h - 6, 24, 30, 46, 155)
+                    else
+                        UI.rect(row_x, ry + 3, row_w, row_h - 6, 32, 38, 56, 155)
+                    end
+
+                    local ty = ry + math.floor((row_h - name_th) / 2)
+                    draw_ui_text(row_x + 12, ty, string.format("%2d.", r), is_missing and 255 or 185, is_missing and 140 or 205, is_missing and 140 or 235, 255, name_sc)
+
+                    local tx = row_x + 62
+                    local thumb_y = ry + math.floor((row_h - thumb_h) / 2)
+                    if is_missing then
+                        UI.rect(tx - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, 195, 65, 65, 210)
+                        UI.rect(tx, thumb_y, thumb_w, thumb_h, 34, 14, 18, 255)
+                        draw_centered_sprite_text(tx + thumb_w / 2, thumb_y + math.floor((thumb_h - 18) / 2), "?", 255, 110, 110, 255, 0.72)
+
+                        local text_x = tx + thumb_w + 16
+                        local raw_name = st.folder or st.name or "?"
+                        local miss_tag = Locale.t("cup_stage_missing")
+                        local miss_sc  = 0.84
+                        local miss_w   = (measure_ui_text(sprite_safe("  " .. miss_tag), miss_sc) or 110)
+                        local fit_raw  = UI.truncate_ui_text(raw_name, math.max(80, (row_x + row_w - 16) - text_x - miss_w), name_sc)
+                        local raw_w    = measure_ui_text(fit_raw, name_sc) or 0
+                        draw_ui_text(text_x, ty, fit_raw, 235, 195, 195, 255, name_sc)
+                        local _, m_th = measure_ui_text("Ag", miss_sc)
+                        m_th = (m_th and m_th > 0) and m_th or 20
+                        draw_ui_text(text_x + raw_w + 14, ry + math.floor((row_h - m_th) / 2), sprite_safe(miss_tag), 255, 78, 78, 255, miss_sc)
+                    else
+                        UI.draw_track_gfx_thumb(st, tx, thumb_y, thumb_w, thumb_h, 255)
+                        local dir_tag     = UI.get_stage_dir_tag(st)
+                        local dir_plain   = dir_tag and (" [" .. dir_tag .. "]") or ""
+                        local dir_colored = dir_tag and (" {FFBB55}[" .. dir_tag .. "]{FFFFFF}") or ""
+                        local laps_txt    = " (" .. Locale.t("laps_short", st.laps or 3) .. ")"
+                        local text_x      = tx + thumb_w + 16
+                        local suf_w       = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
+                        local fit_tn      = UI.truncate_ui_text(st.name or st.folder or "", math.max(80, (row_x + row_w - 14) - text_x - suf_w), name_sc)
+                        draw_ui_text(text_x, ty, sprite_safe(fit_tn .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"), 245, 245, 245, 255, name_sc)
+                    end
+                end
+                UI.clear_clip()
+            end
+
+            if has_sb then
+                local sb_x = win_x + win_w - 42
+                draw_scrollbar(sb_x, list_top + 2, 8, viewport_h - 4, App.cup_track_scroll, max_scroll, vis_rows / math.max(1, #stages), tr, tg, tb)
+            end
         end
+    end
+
+    -- Corrupt .modcup error popup modal (if user pressed Enter/A on an unparseable file)
+    if App.cup_parse_error_modal then
+        local em = App.cup_parse_error_modal
+        local mw, mh = 760, 260
+        local mx = math.floor((sw - mw) / 2)
+        local my = math.floor((sh - mh) / 2)
+        ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 185)
+        ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 18, 16, 24, 246)
+        draw_frame(mx, my, mw, mh, 210, 65, 65, 255, 1.0)
+        draw_centered_sprite_text(mx + mw / 2, my + 24, Locale.t("cup_parse_error_line", tonumber(em.line) or 1), 255, 105, 95, 255, 0.78)
+        local fit_f = UI.truncate_ui_text(em.file or "", mw - 64, 0.54)
+        draw_centered_sprite_text(mx + mw / 2, my + 74, fit_f, 160, 230, 175, 255, 0.54)
+        if em.reason and em.reason ~= "" then
+            UI.draw_wrapped_centered(mx + mw / 2, my + 114, em.reason, mw - 64, 0.58, 240, 220, 215, 24)
+        end
+        draw_centered_sprite_text(mx + mw / 2, my + mh - 42, Locale.t("cup_parse_error_close"), 185, 215, 255, 255, 0.56)
     end
 
     -- Bottom helper bar (cleanly separated below main frame)
@@ -8532,7 +9406,8 @@ function UI.draw_unified_cup_selector(dt)
     local foot_y = top_y + total_h - (bcfg.footer_bottom_y or 44)
     UI.rect(win_x - 8, foot_y - 6, win_w + 16, 52, 14, 16, 26, 205)
     draw_frame(win_x, foot_y, win_w, 40, tr, tg, tb, 235, 0.7)
-    local h_key = (search_txt ~= "") and "cup_sel_hint_clear" or "cup_sel_hint"
+    local h_key = App.cup_parse_error_modal and "cup_parse_error_close"
+        or ((search_txt ~= "") and "cup_sel_hint_clear" or "cup_sel_hint")
     local fit_hint = UI.truncate_ui_text(Locale.t(h_key), win_w - 32, 0.55)
     draw_centered_sprite_text(sw / 2, foot_y + 9, fit_hint, 200, 220, 255, 255, 0.55)
     UI.end_xf()
@@ -8542,6 +9417,9 @@ end
 -- CUP SAVING VALIDATION & PRE-SAVE MODALS
 -- ====================================================================================================
 
+-- Pre-Start 'Save Cup settings to the file' button gate:
+-- Only blocked if no stages, unresolved missing tracks, or no (CR)/(MOD) modification.
+-- All Original RVGL format limits are checked inside SAVE_CUP_FORM when 'Original revolt cup' is selected.
 function UI.get_save_cup_block_reasons()
     local reasons = {}
     local cup = App.cup_data
@@ -8564,16 +9442,41 @@ function UI.get_save_cup_block_reasons()
         end
     end
 
+    return reasons
+end
+
+-- Checks Original RVGL .txt compatibility for SAVE_CUP_FORM (used to highlight red items & gate Original save)
+function UI.get_original_cup_compat()
+    local cup = App.cup_data
+    local stages = (cup and cup.stages) or {}
     local pcount = math.max(1, tonumber(App.player_count) or 1)
     local total_cars = pcount + (App.opt_cpu_count or 0)
-    if total_cars < 4 or total_cars > MAX_NATIVE_CARS then
-        reasons[#reasons + 1] = Locale.t("save_blocked_cars_range", total_cars)
+    local class_mode = CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)
+
+    local res = {
+        tracks_bad = false,
+        cars_bad   = false,
+        class_bad  = false,
+        reasons    = {},
+    }
+
+    if #stages == 0 then
+        res.tracks_bad = true
+        res.reasons[#res.reasons + 1] = Locale.t("save_blocked_no_stages")
+    elseif #stages > CupParser.MAX_ORIGINAL_STAGES then
+        res.tracks_bad = true
+        res.reasons[#res.reasons + 1] = Locale.t("save_blocked_tracks_max", CupParser.MAX_ORIGINAL_STAGES, #stages)
     end
 
-    local class_mode = CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)
+    if total_cars < 4 or total_cars > MAX_NATIVE_CARS then
+        res.cars_bad = true
+        res.reasons[#res.reasons + 1] = Locale.t("save_blocked_cars_range", total_cars)
+    end
+
     if not CupParser.EXPORTABLE_CLASS_MODES[class_mode] then
+        res.class_bad = true
         local cls_label = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx)
-        reasons[#reasons + 1] = Locale.t("save_blocked_class", cls_label)
+        res.reasons[#res.reasons + 1] = Locale.t("save_blocked_class", cls_label)
     elseif class_mode == "MATCH_PLAYERS" or (class_mode == "CUP_CLASSES" and (not cup or not cup.classes)) then
         local any_std = false
         for _, hp in ipairs(App.human_players or {}) do
@@ -8584,11 +9487,12 @@ function UI.get_save_cup_block_reasons()
             end
         end
         if not any_std then
-            reasons[#reasons + 1] = Locale.t("save_blocked_player_rating")
+            res.class_bad = true
+            res.reasons[#res.reasons + 1] = Locale.t("save_blocked_player_rating")
         end
     end
 
-    return reasons
+    return res
 end
 
 function UI.get_start_cup_block_reasons()
@@ -8628,6 +9532,12 @@ function UI.get_save_form_lock_error(form)
     if CupParser.is_vanilla_filename(fname) then
         return Locale.t("save_err_vanilla_file")
     end
+    if form.save_type == "original" then
+        local compat = UI.get_original_cup_compat()
+        if #compat.reasons > 0 then
+            return compat.reasons[1]
+        end
+    end
     return nil
 end
 
@@ -8654,23 +9564,106 @@ function UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb, title_key)
     draw_centered_sprite_text(mx + mw / 2, my + mh - 42, Locale.t("save_blocked_hint"), 185, 215, 255, 255, 0.56)
 end
 
+-- Overhauled single-column SAVE CUP TO FILE modal:
+--   Top: Championship Rules Summary (incompatible rules in RED when Original revolt cup is selected)
+--   Rows 1-3: Original-only options (greyed-out & skipped when Mod custom cup save is selected)
+--   Rows 4-6: Mandatory fields (Cup Name, Cup File Name [.txt/.modcup], Cup Difficulty)
+--   Row 7: Save Type toggle ('Original revolt cup' vs 'Mod custom cup save')
+--   Row 8: Save Cup to the file button
+--   Below modal: context-sensitive description / red validation error box
 function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     local form = App.prestart_save_form
     if not form then return end
 
-    local mw, mh = 860, 540
-    local mx = math.floor((sw - mw) / 2)
-    local my = math.floor((sh - mh - 96) / 2)
-    my = math.max(46, my)
+    local is_orig = (form.save_type == "original")
+    local compat  = UI.get_original_cup_compat()
+    local compact = (sh < 860)
 
-    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 185)
-    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 244)
+    local mw        = math.min(940, sw - 64)
+    local sum_hdr_h = compact and 22 or 26
+    local sum_row_h = compact and 21 or 26
+    local sum_box_h = sum_hdr_h + (sum_row_h * 4) + (compact and 10 or 14)
+    local row_step  = compact and 38 or 48
+    local box_h     = compact and 32 or 40
+    local sel_h     = compact and 36 or 44
+    local btn_h     = compact and 44 or 52
+    local desc_h    = compact and 56 or 66
+    local desc_gap  = compact and 12 or 18
+    local title_h   = compact and 46 or 58
+
+    local mh = title_h + sum_box_h + (compact and 10 or 14) + (row_step * 7) + (compact and 8 or 12) + btn_h + (compact and 16 or 22)
+    local total_stack = mh + desc_gap + desc_h
+    local mx = math.floor((sw - mw) / 2)
+    local my = math.max(10, math.floor((sh - (compact and 86 or 84) - total_stack) / 2))
+
+    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 188)
+    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 246)
     draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
 
-    draw_centered_sprite_text(mx + mw / 2, my + 22, Locale.t("save_form_title"), 255, 215, 70, 255, 0.84)
+    draw_centered_sprite_text(mx + mw / 2, my + (compact and 12 or 18), Locale.t("save_form_title"), 255, 215, 70, 255, compact and 0.74 or 0.84)
 
-    local pcount = math.max(1, tonumber(App.player_count) or 1)
-    local max_qualify = clamp(pcount + (App.opt_cpu_count or 0), 1, MAX_NATIVE_CARS)
+    -- 1. CHAMPIONSHIP RULES SUMMARY (2-column x 4-row grid)
+    local cup        = App.cup_data
+    local stages     = (cup and cup.stages) or {}
+    local pcount     = math.max(1, tonumber(App.player_count) or 1)
+    local total_cars = pcount + (App.opt_cpu_count or 0)
+    local scheme     = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
+    local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+    local pool_forced = (custom_cls ~= nil and custom_cls.all_custom == true)
+
+    local sum_x = mx + 26
+    local sum_y = my + title_h
+    local sum_w = mw - 52
+    ml.draw_rect(sum_x, sum_y, sum_w, sum_box_h, 20, 24, 38, 215)
+    draw_frame(sum_x, sum_y, sum_w, sum_box_h, tr, tg, tb, 175, 0.45)
+
+    local sh_sc = compact and 0.48 or 0.54
+    draw_centered_sprite_text(mx + mw / 2, sum_y + (compact and 4 or 6), Locale.t("save_summary_header"), 255, 215, 95, 255, sh_sc)
+
+    local sum_left = {
+        { lbl = Locale.t("save_summary_tracks"), val = UI.format_tracks_count(#stages), bad = is_orig and compat.tracks_bad, ignored = false },
+        { lbl = Locale.t("opt_laps"),            val = ((App.opt_laps_override or 0) == 0) and Locale.t("val_per_stage") or Locale.t("laps_forced_fmt", App.opt_laps_override), bad = false, ignored = false },
+        { lbl = Locale.t("opt_pickups"),         val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off"), bad = false, ignored = is_orig },
+        { lbl = Locale.t("opt_cpu_pool"),        val = pool_forced and Locale.t("pool_custom_forced") or (App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")), bad = false, ignored = is_orig },
+    }
+    local sum_right = {
+        { lbl = Locale.t("opt_cpus"),      val = Locale.t("cars_total_fmt", App.opt_cpu_count or 0, total_cars), bad = is_orig and compat.cars_bad, ignored = false },
+        { lbl = Locale.t("opt_points"),    val = (scheme and scheme.name) or Locale.t("scheme_cup"), bad = false, ignored = false },
+        { lbl = Locale.t("opt_cpu_class"), val = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx), bad = is_orig and compat.class_bad, ignored = false },
+        { lbl = Locale.t("opt_cpu_skins"), val = App.opt_cpu_custom_skins and Locale.t("skins_custom") or Locale.t("skins_stock"), bad = false, ignored = is_orig },
+    }
+
+    local sum_sc = compact and 0.46 or 0.52
+    local col_w  = math.floor((sum_w - 36) / 2)
+    local lx_col = sum_x + 14
+    local rx_col = lx_col + col_w + 12
+    local sy_row = sum_y + sum_hdr_h + (compact and 3 or 5)
+    for r_i = 1, 4 do
+        local function draw_sum_cell(cx, item)
+            local lbl_s = sprite_safe(item.lbl .. ": ")
+            local lw = measure_ui_text(lbl_s, sum_sc) or 90
+            local lr, lg, lb, vr, vg, vb
+            if item.bad then
+                lr, lg, lb = 255, 100, 100
+                vr, vg, vb = 255,  78,  78
+            elseif item.ignored then
+                lr, lg, lb = 105, 112, 128
+                vr, vg, vb = 115, 122, 138
+            else
+                lr, lg, lb = 165, 190, 225
+                vr, vg, vb = 235, 240, 255
+            end
+            draw_ui_text(cx, sy_row, lbl_s, lr, lg, lb, 255, sum_sc)
+            local fit_v = UI.truncate_ui_text(item.val or "", math.max(50, col_w - lw - 4), sum_sc)
+            draw_ui_text(cx + lw, sy_row, fit_v, vr, vg, vb, 255, sum_sc)
+        end
+        draw_sum_cell(lx_col, sum_left[r_i])
+        draw_sum_cell(rx_col, sum_right[r_i])
+        sy_row = sy_row + sum_row_h
+    end
+
+    -- 2. FORM ROWS (1 Save Type, 2-4 Mandatory, 5-7 Original-only)
+    local max_qualify = clamp(total_cars, 1, MAX_NATIVE_CARS)
     local blink = (math.floor((ml.time_now() or 0) * 2.4) % 2 == 0)
     local caret = blink and "_" or " "
 
@@ -8683,93 +9676,115 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     end
     local obt_str = string.format("%d: %s", obt_opt.id, Locale.t(obt_opt.key))
 
+    local file_ext = is_orig and ".txt" or ".modcup"
+    local type_lbl = is_orig and Locale.t("save_type_original") or Locale.t("save_type_mod_custom")
+
     local rows = {
-        { label = Locale.t("save_fld_name"),       kind = "text",   val = form.cup_name or "",  suffix = "" },
-        { label = Locale.t("save_fld_filename"),   kind = "text",   val = form.file_name or "", suffix = ".txt" },
-        { label = Locale.t("save_fld_difficulty"), kind = "select", val = "< " .. diff_str .. " >" },
-        { label = Locale.t("save_fld_obtain"),     kind = "select", val = "< " .. obt_str .. " >" },
-        { label = Locale.t("save_fld_tries"),      kind = "select", val = "< " .. tostring(form.num_tries or 3) .. " >" },
-        { label = Locale.t("save_fld_qualify"),    kind = "select", val = "< " .. tostring(form.qualify_pos or 3) .. " >" },
+        { label = Locale.t("save_fld_type"),       kind = "select", val = "< " .. type_lbl .. " >",                disabled = false, is_type = true },
+        { label = Locale.t("save_fld_name"),       kind = "text",   val = form.cup_name or "",  suffix = "",       disabled = false },
+        { label = Locale.t("save_fld_filename"),   kind = "text",   val = form.file_name or "", suffix = file_ext, disabled = false },
+        { label = Locale.t("save_fld_difficulty"), kind = "select", val = "< " .. diff_str .. " >",                disabled = false },
+        { label = Locale.t("save_fld_obtain"),     kind = "select", val = "< " .. obt_str .. " >",                 disabled = not is_orig },
+        { label = Locale.t("save_fld_tries"),      kind = "select", val = "< " .. tostring(form.num_tries or 3) .. " >", disabled = not is_orig },
+        { label = Locale.t("save_fld_qualify"),    kind = "select", val = "< " .. tostring(clamp(form.qualify_pos or 3, 1, max_qualify)) .. " >", disabled = not is_orig },
     }
 
-    local row_y    = my + 74
-    local row_step = 56
-    local box_h    = 44
-    local sel_h    = 48
-    local sc       = 0.62
-    local _, th    = measure_ui_text("Ag", sc)
-    th = (th and th > 0) and th or 16
+    local row_y = sum_y + sum_box_h + (compact and 10 or 14)
+    local sc    = compact and 0.54 or 0.60
+    local _, th = measure_ui_text("Ag", sc)
+    th = (th and th > 0) and th or 15
 
     for i, r in ipairs(rows) do
-        local sel = (form.cursor == i)
+        local sel = (form.cursor == i) and (not r.disabled)
         if sel then
-            draw_panel(mx + 26, row_y - 2, mw - 52, sel_h, 230, 194, 0, 220, 0.72)
+            draw_panel(mx + 26, row_y - 2, mw - 52, sel_h, 230, 194, 0, 220, 0.70)
+        elseif r.disabled then
+            ml.draw_rect(mx + 30, row_y, mw - 60, box_h, 20, 23, 34, 130)
         else
-            ml.draw_rect(mx + 30, row_y, mw - 60, box_h, 28, 34, 52, 160)
+            ml.draw_rect(mx + 30, row_y, mw - 60, box_h, 28, 34, 52, 165)
         end
         local ty = row_y + math.floor((box_h - th) / 2)
-        local lr, lg, lb = sel and 255 or 195, sel and 255 or 215, sel and 255 or 240
+        local lr, lg, lb
+        if r.disabled then
+            lr, lg, lb = 105, 112, 128
+        else
+            lr, lg, lb = sel and 255 or 195, sel and 255 or 215, sel and 255 or 240
+        end
         UI.draw_shadowed_text(mx + 44, ty, sprite_safe(r.label), lr, lg, lb, 255, sc, sel)
 
         if r.kind == "text" then
-            local box_w = 430
+            local box_w = math.min(460, math.floor(mw * 0.52))
             local bx = mx + mw - 44 - box_w
-            ml.draw_rect(bx, row_y + 4, box_w, box_h - 8, sel and 18 or 16, sel and 22 or 20, sel and 36 or 32, 220)
+            ml.draw_rect(bx, row_y + 3, box_w, box_h - 6, sel and 18 or 16, sel and 22 or 20, sel and 36 or 32, 225)
             local raw_txt = r.val .. (sel and caret or "")
             local suf_w = (r.suffix ~= "") and (measure_ui_text(r.suffix, sc) or 0) or 0
             local fit_v = UI.truncate_ui_text(raw_txt, box_w - 22 - suf_w, sc)
-            local disp  = fit_v .. ((r.suffix ~= "") and ("{96C8FF}" .. r.suffix .. "{FFFFFF}") or "")
+            local suf_col = is_orig and "{66CCFF}" or "{66EE88}"
+            local disp = fit_v .. ((r.suffix ~= "") and (suf_col .. r.suffix .. "{FFFFFF}") or "")
             draw_ui_text(bx + 10, ty, sprite_safe(disp), 255, 245, 165, 255, sc)
         else
             local val_safe = sprite_safe(r.val)
             local vw = measure_ui_text(val_safe, sc) or 0
-            UI.draw_shadowed_text(mx + mw - 44 - vw, ty, val_safe, sel and 255 or 255, sel and 250 or 240, sel and 190 or 140, 255, sc, sel)
+            local vr, vg, vb
+            if r.disabled then
+                vr, vg, vb = 105, 112, 128
+            elseif r.is_type then
+                if is_orig then
+                    vr, vg, vb = 105, 205, 255
+                else
+                    vr, vg, vb = 110, 240, 145
+                end
+            else
+                vr, vg, vb = 255, sel and 250 or 240, sel and 190 or 140
+            end
+            UI.draw_shadowed_text(mx + mw - 44 - vw, ty, val_safe, vr, vg, vb, 255, sc, sel)
         end
         row_y = row_y + row_step
     end
 
-    -- Row 7: Save Cup to the file button
+    -- 3. ROW 8: SAVE CUP TO THE FILE BUTTON
     local form_err = UI.get_save_form_lock_error(form)
     local btn_w = mw - 120
     local btn_x = mx + 60
-    local btn_y = my + mh - 86
-    UI.draw_action_button(btn_x, btn_y, btn_w, 56, Locale.t("save_btn_commit"), nil,
-        (form.cursor == 7), (form_err ~= nil), tr, tg, tb, 0.72, 0.78)
+    local btn_y = row_y + (compact and 6 or 10)
+    UI.draw_action_button(btn_x, btn_y, btn_w, btn_h, Locale.t("save_btn_commit"), nil,
+        (form.cursor == 8), (form_err ~= nil), tr, tg, tb, compact and 0.66 or 0.72, 0.76)
 
-    -- Description / validation hint box directly below the Pre-Save window
-    local desc_y = my + mh + 22
-    local desc_h = 68
-    ml.draw_rect(mx - 8, desc_y - 6, mw + 16, desc_h + 12, 14, 16, 26, 225)
-    draw_frame(mx, desc_y, mw, desc_h, tr, tg, tb, 235, 0.72)
+    -- 4. DESCRIPTION / VALIDATION HINT BOX DIRECTLY BELOW MODAL
+    local desc_y = my + mh + desc_gap
+    ml.draw_rect(mx - 8, desc_y - 6, mw + 16, desc_h + 12, 14, 16, 26, 228)
+    draw_frame(mx, desc_y, mw, desc_h, tr, tg, tb, 235, 0.70)
 
     local desc_txt
     local dr, dg, db = 200, 225, 255
-    if form.cursor == 7 and form_err then
+    if form.cursor == 8 and form_err then
         desc_txt = form_err
-        dr, dg, db = 255, 145, 105
+        dr, dg, db = 255, 125, 95
     elseif form.cursor == 1 then
-        desc_txt = Locale.t("save_desc_name")
+        desc_txt = Locale.t(is_orig and "save_desc_type_original" or "save_desc_type_mod_custom")
     elseif form.cursor == 2 then
-        desc_txt = Locale.t("save_desc_filename")
+        desc_txt = Locale.t("save_desc_name")
     elseif form.cursor == 3 then
-        desc_txt = Locale.t("save_desc_difficulty")
+        desc_txt = Locale.t(is_orig and "save_desc_filename_orig" or "save_desc_filename_mod")
     elseif form.cursor == 4 then
-        desc_txt = Locale.t("save_desc_obtain")
+        desc_txt = Locale.t("save_desc_difficulty")
     elseif form.cursor == 5 then
-        desc_txt = Locale.t("save_desc_tries")
+        desc_txt = Locale.t("save_desc_obtain")
     elseif form.cursor == 6 then
+        desc_txt = Locale.t("save_desc_tries")
+    elseif form.cursor == 7 then
         desc_txt = Locale.t("save_desc_qualify", max_qualify)
     else
-        desc_txt = Locale.t("save_desc_commit")
+        desc_txt = Locale.t(is_orig and "save_desc_commit_orig" or "save_desc_commit_mod")
     end
-    UI.draw_wrapped_centered(mx + mw / 2, desc_y + 12, desc_txt, mw - 56, 0.54, dr, dg, db, 22)
+    UI.draw_wrapped_centered(mx + mw / 2, desc_y + (compact and 8 or 11), desc_txt, mw - 52, compact and 0.50 or 0.54, dr, dg, db, compact and 19 or 22)
 end
 
 function UI.draw_prestart_save_overwrite_modal(sw, sh, tr, tg, tb)
     local ov = App.prestart_save_overwrite
     if not ov then return end
 
-    local mw, mh = 720, 262
+    local mw, mh = 740, 266
     local mx = math.floor((sw - mw) / 2)
     local my = math.floor((sh - mh) / 2)
 
@@ -8779,9 +9794,16 @@ function UI.draw_prestart_save_overwrite_modal(sw, sh, tr, tg, tb)
 
     draw_centered_sprite_text(mx + mw / 2, my + 24, Locale.t("save_overwrite_title"), 255, 200, 75, 255, 0.82)
 
-    local msg = (ov.scope == "mod")
-        and Locale.t("save_overwrite_mod_msg", ov.matched_name or ov.cup_name, ov.matched_file or ov.file_name)
-        or Locale.t("save_overwrite_game_msg")
+    local msg
+    if ov.scope == "mod_base" then
+        msg = Locale.t("save_overwrite_base_msg", ov.matched_name or ov.cup_name, ov.matched_file or ov.file_name)
+    elseif ov.scope == "mod_custom" then
+        msg = Locale.t("save_overwrite_mod_msg", ov.matched_name or ov.cup_name, ov.matched_file or ov.file_name)
+    elseif ov.scope == "cross" then
+        msg = Locale.t("save_overwrite_cross_msg", ov.matched_name or ov.cup_name)
+    else
+        msg = Locale.t("save_overwrite_game_msg")
+    end
     UI.draw_wrapped_centered(mx + mw / 2, my + 78, msg, mw - 64, 0.58, 240, 245, 255, 28)
 
     local btn_w, btn_h = 200, 54
@@ -8793,6 +9815,43 @@ function UI.draw_prestart_save_overwrite_modal(sw, sh, tr, tg, tb)
 
     UI.draw_action_button(bx1, by, btn_w, btn_h, Locale.t("yes"), nil, (ov.choice == 1), false, tr, tg, tb, 0.72)
     UI.draw_action_button(bx2, by, btn_w, btn_h, Locale.t("no"),  nil, (ov.choice == 2), false, tr, tg, tb, 0.72)
+end
+
+-- 5-second auto-closing (skippable via Enter/Esc/Pad) post-save confirmation box
+function UI.draw_prestart_save_success_modal(dt, sw, sh, tr, tg, tb)
+    local ss = App.prestart_save_success
+    if not ss then
+        App.prestart_mode = "RIGHT_MENU"
+        return
+    end
+
+    ss.timer = (ss.timer or 5.0) - math.min(tonumber(dt) or 0, 0.1)
+    if ss.timer <= 0 then
+        App.prestart_save_success = nil
+        App.prestart_mode = "RIGHT_MENU"
+        return
+    end
+
+    local mw = math.min(860, sw - 80)
+    local mh = 216
+    local mx = math.floor((sw - mw) / 2)
+    local my = math.floor((sh - mh) / 2)
+
+    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 175)
+    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 22, 30, 246)
+    draw_frame(mx, my, mw, mh, 90, 215, 130, 255, 1.0)
+
+    local title_str = Locale.t("save_success_box_title", ss.cup_name or "Cup")
+    local fit_title = UI.truncate_ui_text(title_str, mw - 60, 0.84)
+    draw_centered_sprite_text(mx + mw / 2, my + 32, fit_title, 255, 225, 85, 255, 0.84)
+
+    local path_str = ss.file_path or ""
+    local fit_path = UI.truncate_ui_text(path_str, mw - 60, 0.58)
+    draw_centered_sprite_text(mx + mw / 2, my + 94, fit_path, 125, 240, 155, 255, 0.58)
+
+    local secs_left = math.max(1, math.ceil(ss.timer))
+    local hint_str = Locale.t("save_success_box_hint", secs_left)
+    draw_centered_sprite_text(mx + mw / 2, my + mh - 46, hint_str, 185, 215, 255, 255, 0.54)
 end
 
 function UI.draw_prestart_settings(dt)
@@ -9036,10 +10095,9 @@ function UI.draw_prestart_settings(dt)
     local ry = top_y + 24
     draw_ui_text(rx, ry, Locale.ts("settings_header"), 255, 215, 70, 255, 0.86)
 
-    local cup_def_cpus = UI.get_cup_default_cpus(cup)
-    local cup_def_pickups = (cup == nil or cup.pickups ~= false)
+    local base_cfg = UI.get_cup_baseline(cup)
     local total_selected_cars = lay.pcount + App.opt_cpu_count
-    local cpu_is_default = (App.opt_cpu_count == cup_def_cpus)
+    local cpu_is_default = (App.opt_cpu_count == base_cfg.cpu_count)
     local cpu_val
     if cpu_is_default then
         cpu_val = tostring(App.opt_cpu_count) .. " (" .. Locale.t("val_cup_default") .. ")"
@@ -9047,23 +10105,24 @@ function UI.draw_prestart_settings(dt)
         cpu_val = Locale.t("cars_total_fmt", App.opt_cpu_count, total_selected_cars)
     end
 
-    local laps_is_default = ((App.opt_laps_override or 0) == 0)
-    local laps_val = laps_is_default
+    local laps_is_default = ((App.opt_laps_override or 0) == (base_cfg.laps_override or 0))
+    local laps_val = ((App.opt_laps_override or 0) == 0)
         and Locale.t("val_per_stage")
         or Locale.t("laps_forced_fmt", App.opt_laps_override)
 
     local scheme = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
     local scheme_val = scheme and scheme.name or Locale.t("scheme_cup")
-    local scheme_is_default = ((App.opt_scheme_idx or 1) == 1)
-    local scheme_is_custom = (scheme ~= nil and scheme.id ~= nil and scheme.id:sub(1, 7) == "CUSTOM_")
+    local scheme_is_default = ((App.opt_scheme_idx or 1) == (base_cfg.scheme_idx or 1))
+    local scheme_is_file = (scheme ~= nil and scheme.id ~= nil and scheme.id:sub(1, 7) == "CUSTOM_")
 
-    local pickups_is_default = ((App.opt_pickups == true) == cup_def_pickups)
+    local pickups_is_default = ((App.opt_pickups == true) == (base_cfg.pickups == true))
     local pickups_val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off")
 
     App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
 
-    local cls_is_default = ((App.opt_cpu_class_idx or 1) == 1)
+    local cls_is_default = ((App.opt_cpu_class_idx or 1) == (base_cfg.cpu_class_idx or 1))
     local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+    local cls_is_file = (custom_cls ~= nil and not custom_cls.is_cup_embedded)
     local pool_forced_custom = (custom_cls ~= nil and custom_cls.all_custom == true)
     if pool_forced_custom then
         App.opt_allow_custom = true
@@ -9072,17 +10131,21 @@ function UI.draw_prestart_settings(dt)
     local cls_val = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx)
     local cls_missing_tag = (custom_cls and custom_cls.has_missing) and Locale.t("cls_missing_cars") or nil
 
+    local pool_is_default = ((App.opt_allow_custom == true) == (base_cfg.allow_custom == true))
     local pool_val
     if pool_forced_custom then
         pool_val = Locale.t("pool_custom_forced")
     else
         pool_val = App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")
     end
+    local skins_is_default = ((App.opt_cpu_custom_skins == true) == (base_cfg.cpu_custom_skins == true))
     local skins_val = App.opt_cpu_custom_skins and Locale.t("skins_custom") or Locale.t("skins_stock")
 
-    -- Value color tier: "default" = Gold (Cup/Stock default), "mod" = Light Blue (#66CCFF), "file" = Light Green (#66EE88)
-    local scheme_tier = scheme_is_default and "default" or (scheme_is_custom and "file" or "mod")
-    local cls_tier    = cls_is_default and "default" or (custom_cls and "file" or "mod")
+    -- Value color tier: "default" = Gold (Saved in Cup / baseline), "mod" = Light Blue (#66CCFF, changed over Cup), "file" = Light Green (#66EE88, Mod .txt)
+    local scheme_tier = scheme_is_default and "default" or (scheme_is_file and "file" or "mod")
+    local cls_tier    = cls_is_default and "default" or (cls_is_file and "file" or "mod")
+    local pool_tier   = pool_is_default and "default" or "mod"
+    local skins_tier  = skins_is_default and "default" or "mod"
 
     local items = {
         { label = Locale.t("opt_cpus"),      value = "< " .. cpu_val .. " >",     color_tier = cpu_is_default and "default" or "mod" },
@@ -9090,8 +10153,8 @@ function UI.draw_prestart_settings(dt)
         { label = Locale.t("opt_points"),    value = scheme_val, wrap_arrows = true, color_tier = scheme_tier },
         { label = Locale.t("opt_pickups"),   value = "< " .. pickups_val .. " >", color_tier = pickups_is_default and "default" or "mod" },
         { label = Locale.t("opt_cpu_class"), value = cls_val, wrap_arrows = true, missing_tag = cls_missing_tag, color_tier = cls_tier },
-        { label = Locale.t("opt_cpu_pool"),  value = pool_forced_custom and pool_val or ("< " .. pool_val .. " >"), locked = pool_forced_custom, color_tier = App.opt_allow_custom and "mod" or "default" },
-        { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >",   color_tier = App.opt_cpu_custom_skins and "mod" or "default" },
+        { label = Locale.t("opt_cpu_pool"),  value = pool_forced_custom and pool_val or ("< " .. pool_val .. " >"), locked = pool_forced_custom and (not pool_is_default), color_tier = pool_tier },
+        { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >",   color_tier = skins_tier },
     }
 
     local bcfg         = UI.PRESTART_BTN_CFG
@@ -9236,6 +10299,8 @@ function UI.draw_prestart_settings(dt)
     elseif App.prestart_mode == "SAVE_CONFIRM_OVERWRITE" then
         UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         UI.draw_prestart_save_overwrite_modal(sw, sh, tr, tg, tb)
+    elseif App.prestart_mode == "SAVE_SUCCESS" then
+        UI.draw_prestart_save_success_modal(dt, sw, sh, tr, tg, tb)
     end
 
     -- ====================================================================================================
@@ -9262,6 +10327,8 @@ function UI.draw_prestart_settings(dt)
         hint_key = "prestart_hint_save_form"
     elseif App.prestart_mode == "SAVE_CONFIRM_OVERWRITE" then
         hint_key = "prestart_hint_save_over"
+    elseif App.prestart_mode == "SAVE_SUCCESS" then
+        hint_key = "save_blocked_hint"
     elseif App.prestart_cursor == 8 then
         hint_key = "prestart_hint_actions"
     elseif App.prestart_cursor == PRESTART_ITEM_COUNT and lay.max_scroll > 0 then
@@ -10745,7 +11812,7 @@ end
 function MenuFlow.open_save_cup_form()
     local cup = App.cup_data
     local pcount = math.max(1, tonumber(App.player_count) or 1)
-    local total_cars = clamp(pcount + (App.opt_cpu_count or 0), 4, MAX_NATIVE_CARS)
+    local max_qualify = clamp(pcount + (App.opt_cpu_count or 0), 1, MAX_NATIVE_CARS)
 
     local effective_plain = select(1, UI.get_effective_cup_title())
     local base_name = (cup and (cup.base_name or cup.name)) or "Custom Cup"
@@ -10755,17 +11822,19 @@ function MenuFlow.open_save_cup_form()
     local default_diff = (cup and cup.cup_difficulty ~= nil) and clamp(cup.cup_difficulty, 0, 4) or 0
     local default_obt  = (cup and cup.obtain ~= nil) and clamp(cup.obtain, -1, 4) or 0
     local default_try  = (cup and cup.num_tries ~= nil) and clamp(cup.num_tries, 0, 100) or 3
-    local default_qual = (cup and cup.qualify_pos ~= nil) and clamp(cup.qualify_pos, 1, total_cars) or math.min(3, total_cars)
+    local default_qual = (cup and cup.qualify_pos ~= nil) and clamp(cup.qualify_pos, 1, max_qualify) or math.min(3, max_qualify)
 
+    -- Always default Save Type to 'mod_custom' (Mod custom cup save); start cursor on Row 1 (Save Type)
     App.prestart_save_form = {
-        cursor          = 1,
-        cup_name        = default_name,
-        file_name       = default_file,
-        file_edited     = false,
-        difficulty      = default_diff,
-        obtain          = default_obt,
-        num_tries       = default_try,
-        qualify_pos     = default_qual,
+        cursor      = 1,
+        save_type   = "mod_custom",
+        cup_name    = default_name,
+        file_name   = default_file,
+        file_edited = false,
+        difficulty  = default_diff,
+        obtain      = default_obt,
+        num_tries   = default_try,
+        qualify_pos = default_qual,
     }
     App.prestart_save_overwrite = nil
     App.prestart_mode = "SAVE_CUP_FORM"
@@ -10776,65 +11845,116 @@ function MenuFlow.commit_save_cup_form()
     local cup = App.cup_data
     if not form or not cup then return end
 
-    local ok, _, meta = CupParser.export_cup_to_mod_dir(form, App)
+    local is_orig = (form.save_type == "original")
+    local ok, _, meta
+    if is_orig then
+        ok, _, meta = CupParser.export_original_cup(form, App)
+    else
+        ok, _, meta = CupParser.export_mod_custom_cup(form, App)
+    end
+
     if not ok or not meta then
         ml.play_2d_sound(SFX.CANCEL, 100, 44100)
         if ml.announce then
-            ml.announce(Locale.t("save_failed_msg", tostring(form.file_name or "")), 3.5)
+            local ext = is_orig and ".txt" or ".modcup"
+            ml.announce(Locale.t("save_failed_msg", tostring(form.file_name or "") .. ext), 3.5)
         end
         App.prestart_save_overwrite = nil
         App.prestart_mode = "SAVE_CUP_FORM"
         return
     end
 
-    -- Sync active cup baseline to the newly saved cup so (MOD)/(CR) suffix clears cleanly
+    -- Bake forced laps into every stage and reset Laps override back to Cup Default (Per Stage)
     if meta.forced_laps then
         for _, st in ipairs(cup.stages or {}) do
             st.laps = meta.forced_laps
         end
         App.opt_laps_override = 0
     end
+
     cup.name            = meta.name
     cup.base_name       = meta.name
     cup.folder          = meta.file_stem
-    cup.source          = "mod"
-    cup.catalog         = "mod"
-    cup.cup_key         = "mod:" .. string.lower(meta.file_stem)
     cup.source_path     = meta.full_path
     cup.cup_difficulty  = meta.difficulty
-    cup.obtain          = meta.obtain
-    cup.num_tries       = meta.num_tries
-    cup.qualify_pos     = meta.qualify_pos
-    cup.unlock_pos      = meta.unlock_pos
     cup.num_cars        = meta.num_cars
     cup.points          = meta.points
     cup.classes         = meta.classes
-    cup.pickups         = (App.opt_pickups == true)
     cup.original_stages = CupParser.clone_stages(cup.stages)
     CupParser.recompute_special_dir(cup)
     CupParser.recompute_missing_state(cup)
 
-    App.cup_source        = "mod"
-    App.cup_last_key      = cup.cup_key
-    App.point_schemes     = PointSchemes.build_list(cup.points)
-    App.opt_scheme_idx    = 1
-    App.opt_cpu_class_idx = 1
-    App.mod_cups_count    = CupParser.count_mod_cups()
+    if meta.save_type == "mod_custom" then
+        cup.source               = "mod_custom"
+        cup.catalog              = "mod_custom"
+        cup.cup_key              = "mod_custom:" .. string.lower(meta.file_stem)
+        cup.is_modcup            = true
+        cup.point_system_mode    = meta.point_system_mode
+        cup.custom_points_name   = meta.custom_points_name
+        cup.cpu_class_mode       = meta.cpu_class_mode
+        cup.custom_cpu_class_def = meta.custom_cpu_class_def
+        cup.cpu_car_pool         = meta.cpu_car_pool
+        cup.cpu_custom_skins     = meta.cpu_custom_skins
+        cup.pickups              = meta.pickups
+        -- Re-apply full .modcup baseline so all 7 rules match the saved file (all Gold, clears (CR)/(MOD))
+        MenuFlow.apply_cup_baseline_to_prestart(cup, false)
+    else
+        -- Original RVGL .txt saved to base_cups/:
+        -- Keep active session's Pickups / Pool / Skins so nothing silently flips before racing,
+        -- while syncing cup.baseline to what the .txt file actually stores.
+        local keep_pickups = App.opt_pickups
+        local keep_pool    = App.opt_allow_custom
+        local keep_skins   = App.opt_cpu_custom_skins
 
+        cup.source               = "mod_base"
+        cup.catalog              = "mod_base"
+        cup.cup_key              = "mod_base:" .. string.lower(meta.file_stem)
+        cup.is_modcup            = false
+        cup.obtain               = meta.obtain
+        cup.num_tries            = meta.num_tries
+        cup.qualify_pos          = meta.qualify_pos
+        cup.unlock_pos           = meta.unlock_pos
+        cup.pickups              = true
+        cup.point_system_mode    = nil
+        cup.custom_points_name   = nil
+        cup.cpu_class_mode       = nil
+        cup.custom_cpu_class_def = nil
+        MenuFlow.apply_cup_baseline_to_prestart(cup, false)
+
+        App.opt_pickups          = keep_pickups
+        App.opt_allow_custom     = keep_pool
+        App.opt_cpu_custom_skins = keep_skins
+    end
+
+    App.cup_source                  = cup.source
+    App.cup_last_key                = cup.cup_key
     App.prestart_save_form          = nil
     App.prestart_save_overwrite     = nil
     App.prestart_save_block_reasons = nil
-    App.prestart_mode               = "RIGHT_MENU"
-    Persistence.save_prestart_settings()
+    App.prestart_save_success       = {
+        cup_name  = meta.name,
+        file_path = meta.full_path,
+        timer     = 5.0,
+    }
+    App.prestart_mode               = "SAVE_SUCCESS"
+    App.input_unlock_time           = ml.time_now() + 0.18
 
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-    if ml.announce then
-        ml.announce(Locale.t("save_success_msg", meta.name, meta.file_stem), 4.0)
-    end
 end
 
 function MenuFlow.handle_save_cup_key(key, action)
     local mode = App.prestart_mode
+
+    -- 0. 5-second post-save confirmation box (skip immediately on Enter / Esc / Pad)
+    if mode == "SAVE_SUCCESS" then
+        if is_accept_input(key, action) or is_back_input(key, action) then
+            App.prestart_save_success = nil
+            App.prestart_mode = "RIGHT_MENU"
+            App.input_unlock_time = ml.time_now() + 0.18
+            ml.play_2d_sound(SFX.CONFIRM, 85, 44100)
+        end
+        return
+    end
 
     -- A. Blocked reasons info popup (SAVE_BLOCKED | START_BLOCKED)
     if mode == "SAVE_BLOCKED" or mode == "START_BLOCKED" then
@@ -10877,18 +11997,36 @@ function MenuFlow.handle_save_cup_key(key, action)
         return
     end
 
-    -- C. Pre-Save Form modal (7 rows: 1-2 text input, 3-6 selectors, 7 Save button)
+    -- C. Pre-Save Form modal (8 rows: 1 Save Type, 2-3 text input, 4 Difficulty, 5-7 Original-only, 8 Save button)
     local form = App.prestart_save_form
     if not form then
         App.prestart_mode = "RIGHT_MENU"
         return
     end
 
-    local on_text_row = (form.cursor == 1 or form.cursor == 2)
-    local raw_back   = (key == KEY.ESCAPE or key == PAD.B or key == PAD.BACK or key == PAD.START)
-    local raw_up     = (key == KEY.UP or key == PAD.DPAD_UP)
-    local raw_down   = (key == KEY.DOWN or key == PAD.DPAD_DOWN)
-    local raw_accept = (key == KEY.RETURN or key == KEY.KP_ENTER or key == PAD.A)
+    local is_orig = (form.save_type == "original")
+    local function is_row_enabled(r)
+        if r < 1 or r > 8 then return false end
+        if (not is_orig) and (r >= 5 and r <= 7) then return false end
+        return true
+    end
+    local function step_row(cur, delta)
+        local nxt = cur
+        for _ = 1, 8 do
+            nxt = ((nxt - 1 + delta) % 8) + 1
+            if is_row_enabled(nxt) then return nxt end
+        end
+        return 1
+    end
+    if not is_row_enabled(form.cursor) then
+        form.cursor = 1
+    end
+
+    local on_text_row = (form.cursor == 2 or form.cursor == 3)
+    local raw_back    = (key == KEY.ESCAPE or key == PAD.B or key == PAD.BACK or key == PAD.START)
+    local raw_up      = (key == KEY.UP or key == PAD.DPAD_UP)
+    local raw_down    = (key == KEY.DOWN or key == PAD.DPAD_DOWN)
+    local raw_accept  = (key == KEY.RETURN or key == KEY.KP_ENTER or key == PAD.A)
 
     -- Back / Cancel
     if (on_text_row and raw_back) or ((not on_text_row) and is_back_input(key, action)) then
@@ -10898,22 +12036,22 @@ function MenuFlow.handle_save_cup_key(key, action)
         return
     end
 
-    -- Up / Down row navigation (raw keys on text rows so W/S/etc. type letters instead of moving!)
+    -- Up / Down row navigation (skips disabled Original-only rows 5-7 when mod_custom is active)
     if (on_text_row and raw_up) or ((not on_text_row) and is_up_input(key, action)) then
-        form.cursor = ((form.cursor - 2) % 7) + 1
+        form.cursor = step_row(form.cursor, -1)
         ml.play_2d_sound(SFX.NAV, 100)
         return
     end
     if (on_text_row and raw_down) or ((not on_text_row) and is_down_input(key, action)) then
-        form.cursor = (form.cursor % 7) + 1
+        form.cursor = step_row(form.cursor, 1)
         ml.play_2d_sound(SFX.NAV, 100)
         return
     end
 
-    -- Keyboard typing on Row 1 (Cup Name) & Row 2 (Cup File Name)
+    -- Keyboard typing on Row 2 (Cup Name) & Row 3 (Cup File Name)
     if on_text_row then
         if key == KEY.BACKSPACE or key == KEY.DELETE then
-            if form.cursor == 1 then
+            if form.cursor == 2 then
                 local cur = form.cup_name or ""
                 if #cur > 0 then
                     form.cup_name = cur:sub(1, #cur - 1)
@@ -10934,14 +12072,14 @@ function MenuFlow.handle_save_cup_key(key, action)
         end
 
         if raw_accept then
-            form.cursor = math.min(7, form.cursor + 1)
+            form.cursor = step_row(form.cursor, 1)
             ml.play_2d_sound(SFX.NAV, 100)
             return
         end
 
-        local ch = MenuFlow.sdl_key_to_char(key, form.cursor == 2)
+        local ch = MenuFlow.sdl_key_to_char(key, form.cursor == 3)
         if ch then
-            if form.cursor == 1 then
+            if form.cursor == 2 then
                 local cur = form.cup_name or ""
                 if #cur < 48 then
                     form.cup_name = cur .. ch
@@ -10962,16 +12100,19 @@ function MenuFlow.handle_save_cup_key(key, action)
         return
     end
 
-    -- Left / Right value cycling on Rows 3..6
+    -- Left / Right value cycling on Row 1 (Save Type), Row 4 (Difficulty), Rows 5..7 (when Original)
     local dir = 0
     if is_left_input(key, action) then dir = -1
     elseif is_right_input(key, action) then dir = 1 end
     if dir ~= 0 then
         local c = form.cursor
-        if c == 3 then
-            form.difficulty = (form.difficulty + dir) % 5
+        if c == 1 then
+            form.save_type = is_orig and "mod_custom" or "original"
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 4 then
+            form.difficulty = (form.difficulty + dir) % 5
+            ml.play_2d_sound(SFX.NAV, 100)
+        elseif c == 5 and is_orig then
             local opts = CupParser.OBTAIN_OPTIONS
             local pos = 2
             for i = 1, #opts do
@@ -10980,14 +12121,14 @@ function MenuFlow.handle_save_cup_key(key, action)
             local next_pos = ((pos - 1 + dir) % #opts) + 1
             form.obtain = opts[next_pos].id
             ml.play_2d_sound(SFX.NAV, 100)
-        elseif c == 5 then
+        elseif c == 6 and is_orig then
             local step = (last_input_mode == "keyboard" and ml.is_key_down and (ml.is_key_down(KEY.LSHIFT) or ml.is_key_down(KEY.RSHIFT))) and 5 or 1
             local next_t = clamp((form.num_tries or 3) + dir * step, 0, 100)
             if next_t ~= form.num_tries then
                 form.num_tries = next_t
                 ml.play_2d_sound(SFX.NAV, 100)
             end
-        elseif c == 6 then
+        elseif c == 7 and is_orig then
             local pcount = math.max(1, tonumber(App.player_count) or 1)
             local max_q = clamp(pcount + (App.opt_cpu_count or 0), 1, MAX_NATIVE_CARS)
             local next_q = clamp((form.qualify_pos or 3) + dir, 1, max_q)
@@ -10999,26 +12140,27 @@ function MenuFlow.handle_save_cup_key(key, action)
         return
     end
 
-    -- Accept on Rows 3..7
+    -- Accept on non-text rows (1, 4, 5..8)
     if is_accept_input(key, action) then
-        if form.cursor < 7 then
-            form.cursor = form.cursor + 1
+        if form.cursor < 8 then
+            form.cursor = step_row(form.cursor, 1)
             ml.play_2d_sound(SFX.NAV, 100)
             return
         end
 
-        -- Row 7: Save Cup to the file
+        -- Row 8: Save Cup to the file
         local err = UI.get_save_form_lock_error(form)
         if err then
             ml.play_2d_sound(SFX.CANCEL, 100, 44100)
             return
         end
 
-        local dup_scope, dup_name, dup_file = CupParser.find_duplicate(form.cup_name, form.file_name)
+        local dup_scope, dup_name, dup_file = CupParser.find_duplicate(form.cup_name, form.file_name, form.save_type)
         if dup_scope then
             App.prestart_save_overwrite = {
                 choice       = 2, -- Default "No" for safety
                 scope        = dup_scope,
+                save_type    = form.save_type,
                 cup_name     = trim(form.cup_name),
                 file_name    = trim(form.file_name),
                 matched_name = dup_name,
@@ -11043,7 +12185,7 @@ local function handle_prestart_key(key, action)
     -- ----------------------------------------------------------------------------------------------------
     -- 0. CUP SAVING & START-BLOCKED MODALS (SAVE_BLOCKED | START_BLOCKED | SAVE_CUP_FORM | SAVE_CONFIRM_OVERWRITE)
     -- ----------------------------------------------------------------------------------------------------
-    if mode == "SAVE_BLOCKED" or mode == "START_BLOCKED" or mode == "SAVE_CUP_FORM" or mode == "SAVE_CONFIRM_OVERWRITE" then
+    if mode == "SAVE_BLOCKED" or mode == "START_BLOCKED" or mode == "SAVE_CUP_FORM" or mode == "SAVE_CONFIRM_OVERWRITE" or mode == "SAVE_SUCCESS" then
         MenuFlow.handle_save_cup_key(key, action)
         return
     end
@@ -11070,18 +12212,11 @@ local function handle_prestart_key(key, action)
                     CupParser.recompute_special_dir(cup)
                     CupParser.recompute_missing_state(cup)
                 end
-                App.opt_cpu_count        = UI.get_cup_default_cpus(cup)
-                App.opt_laps_override    = 0
-                App.opt_scheme_idx       = 1
-                App.opt_pickups          = (cup and cup.pickups ~= false)
-                App.opt_cpu_class_idx    = 1
-                App.opt_allow_custom     = false
-                App.opt_cpu_custom_skins = false
+                MenuFlow.apply_cup_baseline_to_prestart(cup, false)
                 App.prestart_track_cursor = 1
                 App.prestart_track_scroll = 0
                 App.prestart_editor       = nil
                 App.prestart_mode         = "RIGHT_MENU"
-                Persistence.save_prestart_settings()
                 ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
                 log_info("Reset CUP tracks and Pre-Start settings to Cup defaults")
             else
@@ -11603,7 +12738,6 @@ local function handle_prestart_key(key, action)
     -- 7. RIGHT MENU MODE (Championship Rules, 3 Action Buttons, START CHAMPIONSHIP)
     -- ----------------------------------------------------------------------------------------------------
     if is_back_input(key, action) then
-        Persistence.save_prestart_settings()
         ml.play_2d_sound(SFX.CANCEL, 100, 44100)
         if App.is_single_player then
             -- Single Player: return directly to GUI 5 (Car Selection) so Player 1 can swap cars immediately
@@ -11759,7 +12893,6 @@ local function handle_prestart_key(key, action)
                 return
             end
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-            Persistence.save_prestart_settings()
             local scheme = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
             local effective_cup_name = select(1, UI.get_effective_cup_title())
             App.cup_name          = effective_cup_name
@@ -12167,11 +13300,14 @@ function on_profile_change(previous_profile, current_profile)
     App.active_yesno_mode      = nil
     App.gui20_remember         = false
     App.gui2_remember          = false
+    App.cup_parse_error_modal       = nil
     App.prestart_mode               = "RIGHT_MENU"
     App.prestart_editor             = nil
     App.prestart_save_form          = nil
     App.prestart_save_block_reasons = nil
     App.prestart_save_overwrite     = nil
+    App.prestart_save_success       = nil
+    CustomCpuClasses.cup_embedded_class = nil
 end
 
 function on_quit()

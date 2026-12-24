@@ -91,7 +91,7 @@ An example file is included in this repository at `mods/splitscreen_championship
   - **All entries missing:** Class is omitted from the selection screen and logged to `modloader.log`.
 - Explicit car folders bypass `CPUSelectable` (so special cars like `ufo` and `trolley` work cleanly), while class preset keywords respect `CPUSelectable` (matching built-in rating classes).
 - **CPU Car Pool** (`Stock Only` vs `Stock + Custom`) is respected for mixed classes; if all valid cars in a custom class are custom cars (e.g. `SuperPro` alone or custom-only folders), **CPU Car Pool** is automatically forced to `Stock + Custom`.
-- Selecting any custom CPU class disables **Save Cup settings to the file** (custom CPU classes are not supported in vanilla RVGL cup files).
+- Selecting any custom CPU class prevents saving in `Original revolt cup` (`.txt`) format (highlighted red inside the Save Cup window), while **`Mod custom cup save` (`.modcup`)** embeds the full custom class definition inside the cup file so it works on any PC even without a matching entry in `custom_cpu_classes.txt`.
 
 ### Example
 
@@ -160,15 +160,16 @@ The CPUs took over the podium!
 
 ## Runtime Data Files
 
-At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship_data/` (created automatically when saving). If the mod data directory (`DATA_DIR`) is ever renamed or moved, the displayed Cup Selector directory path (`mods/splitscreen_championship_data/cups/`), save dialog descriptions, and `scripts/deploy.ps1` paths must be updated to match:
+At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship_data/` (created automatically when saving). If the mod data directory (`DATA_DIR`) is ever renamed or moved, update `DATA_DIR`, save dialog descriptions, `scripts/deploy.ps1`, and the documentation to match:
 
-| File | Purpose |
+| File / Directory | Purpose |
 | :--- | :--- |
-| `save_state_<profile>.txt` | Automatic per-profile championship checkpoint (cleared upon completion or when starting a New Cup). |
-| `prestart_settings_<profile>.txt` | Per-profile saved Pre-Start Championship Setup options (saved on **START CHAMPIONSHIP**, **Reset to Cup defaults**, or backing out with `Esc` / `B`; persists across completed/new cups). |
-| `cups/<file>.txt` | User-saved custom cups exported via Pre-Start **Save the Cup** in 100% standard RVGL format (loaded immediately in the unified Split-Screen Cup Selector; copy into `<RVGL>/cups/` to also use in vanilla RVGL). |
+| `save_state_<profile>.txt` | Automatic per-profile Split-Screen championship checkpoint (cleared upon completion or when starting a New Cup). |
+| `save_state_sp_<profile>.txt` | Automatic per-profile Single-Player championship checkpoint (isolated from Split-Screen checkpoints). |
+| `base_cups/<file>.txt` | User-saved cups exported via **`Original revolt cup`** in 100% standard RVGL `.txt` format (appears under `Original Cups` tab; copy into `<RVGL>/cups/` for vanilla RVGL). |
+| `mod_cups/<file>.modcup` | User-saved cups exported via **`Mod custom cup save`** in the custom INI-based `.modcup` format storing all rules, stages (up to 50), embedded custom points, and embedded custom CPU classes (appears under `Mod Custom Cups` tab). |
 | `point_schemes.txt` | Optional user-defined point systems. |
-| `custom_cpu_classes.txt` | Optional user-defined **CPU Car Class** car pools (`[Class Name]` sections; ships with `[Ufo]`, `[Trolley]`, and `[Adeon vs Zipper]`). |
+| `custom_cpu_classes.txt` | Optional user-defined **CPU Car Class** car pools (`[Class Name]` sections). |
 | `podium_messages.txt` | Optional language-independent randomized Stage 9 podium messages (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`). |
 
 ---

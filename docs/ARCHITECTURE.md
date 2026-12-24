@@ -1,6 +1,6 @@
 # Code Architecture & Technical Reference
 
-Complete technical documentation for `mods/splitscreen_championship.lua` (~12,029 lines, `162 / 200` top-level locals).
+Complete technical documentation for `mods/splitscreen_championship.lua` (~13,304 lines, `158 / 200` top-level locals).
 
 ---
 
@@ -77,11 +77,11 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `PODIUM_CONFIG` — centralized static tuning block for the 13-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
 - **Paths & Save Format:**
   - `DATA_DIR = "splitscreen_championship_data"` — base mod data folder under `<RVGL>/mods/`.
-    > **Note on Mod Directory Renames:** `CupParser.MOD_CUPS_REL` (`"mods/" .. DATA_DIR .. "/cups"`) derives from `DATA_DIR` (while the Cup Selector details row displays the shortened `mods/mod_data/cups/<file>.txt` prefix for compactness). If the mod data directory is ever changed or relocated, update `DATA_DIR` along with any hardcoded path references in `STRINGS` (`save_desc_*`, `save_success_msg`, `mod_cups_subtitle`), `scripts/deploy.ps1`, and the documentation.
+    > **Note on Mod Directory Renames:** `CupParser.BASE_CUPS_REL` (`"mods/" .. DATA_DIR .. "/base_cups"`) and `CupParser.MOD_CUPS_REL` (`"mods/" .. DATA_DIR .. "/mod_cups"`) derive from `DATA_DIR`. If the mod data directory is ever changed or relocated, update `DATA_DIR` along with any hardcoded path references in `STRINGS`, `scripts/deploy.ps1`, and the documentation.
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
   - `PODIUM_MESSAGES_REL = "mods/splitscreen_championship_data/podium_messages.txt"`
   - `CUSTOM_CPU_CLASSES_REL = "mods/splitscreen_championship_data/custom_cpu_classes.txt"`
-  - `SAVE_VERSION = 2`, `PRESTART_SETTINGS_VERSION = 1`
+  - `SAVE_VERSION = 2` (active mid-cup checkpoints only; per-profile Pre-Start preset persistence was removed in favor of direct Cup-file baselines).
 - **Input & Audio Constants:**
   - SDL keycodes grouped in `KEY`: `KEY.RETURN (13)`, `KEY.ESCAPE (27)`, `KEY.F8`, `KEY.KP_ENTER (1073741912)`, `KEY.RIGHT`, `KEY.LEFT`, `KEY.DOWN`, `KEY.UP`, `KEY.LSHIFT`.
   - SDL GameController button keycodes grouped in `PAD` (`1000 + SDL_GameControllerButton`): `PAD.A (1000)`, `PAD.B (1001)`, `PAD.BACK (1004)`, `PAD.START (1006)`, `PAD.DPAD_UP (1011)`, `PAD.DPAD_DOWN (1012)`, `PAD.DPAD_LEFT (1013)`, `PAD.DPAD_RIGHT (1014)` (`PAD.KEY_MIN = 1000 .. PAD.KEY_MAX = 1020`).
@@ -134,12 +134,12 @@ Responsible for inspecting both RVGL's loaded championship API and the raw `cups
   - `CupParser.clone_stages(stages)` (preserves `missing`), `CupParser.is_stage_missing(st)`, `CupParser.count_missing_stages(cup)`, `CupParser.recompute_missing_state(cup)`, `CupParser.format_missing_names(names, max_show)`, `CupParser.stages_equal(a, b)`, `CupParser.recompute_special_dir(cup)`.
   - `CupParser.can_level_reverse(entry)`: Lazily cached check verifying `levels/<folder>/reversed/` contains `.pan`, `.fan`, `.taz` (plus reversed `.inf`/`ENDPOSREV` for Sprint tracks) and `ml.get_level_length(lid, true) > 0`.
   - `CupParser.get_selectable_tracks()`: Cached by `ml.get_total_levels_count()`; returns all installed `Normal` (`type == 0`) and `Sprint` (`type == 4`) race tracks (stock + custom, including locked) in native RVGL level order.
-  - **Unified Cup Catalog & Exporter (`cups/` + `mods/splitscreen_championship_data/cups/`):** `CupParser.parse()` (reads raw `STAGE` lines from `cups/<folder>.txt` so missing stages stay in-order with `missing = true`), `CupParser.parse_from_txt()`, `CupParser.build_unified_cup_list()` (Vanilla `stock` → Game `game` A–Z → Mod `mod` A–Z), `CupParser.filter_unified_cups()` (source + multi-word filter), `CupParser.find_duplicate()`, `CupParser.build_export_classes()`, `CupParser.build_export_points()`, and `CupParser.export_cup_to_mod_dir()`.
+  - **Unified Cup Catalog, `.modcup` Parser & Dual Exporters (`cups/` + `base_cups/` + `mod_cups/`):** `CupParser.parse()` & `CupParser.parse_from_txt()` (supporting quoted space-containing `STAGE` folders via `parse_txt_stage_rest()`), `CupParser.parse_from_modcup()` (line-tracked INI `.modcup` parser with per-field default recovery, full support for spaces in all names, embedded `[CustomPoints]`/`[CustomCpuClass]`, and visible `parse_error = { line, reason }` stubs on fatal syntax errors), `CupParser.list_base_cups()`, `CupParser.list_mod_custom_cups()`, `CupParser.build_unified_cup_list()` (`stock` → `game` → `mod_base` → `mod_custom`), `CupParser.filter_unified_cups()` (`all` | `original` | `mod_custom` + multi-word filter), `CupParser.find_duplicate(cup_name, file_stem, save_type)`, `CupParser.export_original_cup()` (`base_cups/*.txt`, max `16` stages, `4–16` cars), and `CupParser.export_mod_custom_cup()` (`mod_cups/*.modcup`, up to `50` stages, `2–30` cars, all custom rules + embedded points/CPU class).
 
 ### Module 3 — `PointSchemes`
 
-- `PointSchemes.build_list(cup_points)`:
-  - Builds the 5 built-in schemes: `CUP_DEFAULT`, `CLASSIC` (`10,6,4,3,2,1`), `EXTENDED_12` (`15,12,10,8,6,5,4,3,2,1`), `EXTENDED_20` (`25,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1`), and `FULL_GRID_30` (`30,29,28,...,3,2,1`).
+- `PointSchemes.build_list(cup_points, cup_points_name)`:
+  - Builds the 5 built-in schemes: `CUP_DEFAULT` (displays `"Cup Default (<Name>)"` when a `.modcup` embeds a named `[CustomPoints]` section), `CLASSIC` (`10,6,4,3,2,1`), `EXTENDED_12` (`15,12,10,8,6,5,4,3,2,1`), `EXTENDED_20` (`25,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1`), and `FULL_GRID_30` (`30,29,28,...,3,2,1`).
   - If `mods/splitscreen_championship_data/point_schemes.txt` exists, parses every non-comment (`#`, `;`, `--`) `Name=values` line into `CUSTOM_<n>` schemes.
 
 ### Module 4 — `SettingsBackup`
@@ -222,17 +222,7 @@ Per-profile plain-text key-value storage under `mods/splitscreen_championship_da
 - **`Persistence.clear(is_sp)`:** Truncates the mode's save file to `""` and clears `App.pending_save` (does not touch the other mode's save or `prestart_settings_<profile>.txt`).
 - **`Persistence.load(is_sp)`:** Validates `SAVE_VERSION == 2`, stage level IDs against currently installed levels (`ml.get_level_name(lid)`), `stage_index <= #stages`, and `player_count == 1` (SP) or `2..4` (Split-Screen).
 - **`Persistence.apply_loaded_save(saved)`:** Hydrates `App` state (`is_single_player`, `player_count`, roster, stages) and reconstructs `App.human_players` from the loaded roster.
-
-#### Pre-Start Settings Preset (`prestart_settings_<sanitized_profile>.txt`)
-
-- **Format (`PRESTART_SETTINGS_VERSION = 1`):**
-  - Keys: `version`, `profile`, `cpu_count`, `laps_override`, `point_scheme_id`, `point_scheme_name`, `pickups`, `cpu_class_mode`, `allow_custom`, `cpu_custom_skins`.
-- **`Persistence.save_prestart_settings()`:** Called in `handle_prestart_key()` both when confirming **START CHAMPIONSHIP** and when pressing back (`Esc` / `B` / `Start` / `PAUSE`) so tweaks persist when returning to Difficulty/Names/Cars. Writes sanitized values for the active profile.
-- **`Persistence.load_prestart_settings()` & `Persistence.apply_prestart_settings(saved)`:** Called at the end of `MenuFlow.open_prestart_from_gui6()` after Cup defaults, `CarCatalogCache` flags, and `App.point_schemes` are populated. Covers all corner cases:
-  - Clamps `cpu_count` to `min_cpu .. MAX_TOTAL_CARS - player_count` (`1..29` in Single Player, `0..30-player_count` in Split-Screen, handling shared preset transitions cleanly).
-  - Clamps `laps_override` to `0 .. MAX_LAPS_OVERRIDE`.
-  - Resolves built-in point schemes by stable language-independent `id` (surviving English ↔ Polish switches) and custom `point_schemes.txt` schemes by name (surviving reordering, falling back to `CUP_DEFAULT` if deleted).
-  - Applies `allow_custom` before validating `cpu_class_mode` via `CustomCpuClasses.find_idx_by_mode()` + `sanitize_cpu_class_idx()` (`RATING_SUPERPRO` falls back to `RATING_PRO` when unavailable; `RATING_CLOCKWORK` or removed/broken `CUSTOM_CLASS:<name>` falls back to `CUP_CLASSES`; legacy `RATING_UFO` / `RATING_TROLLEY` map cleanly onto custom classes named `Ufo` / `Trolley`; all-custom classes force `opt_allow_custom = true`).
+- **Cup-Driven Pre-Start Baseline (`MenuFlow.apply_cup_baseline_to_prestart(cup)`):** Per-profile `prestart_settings_<profile>.txt` was removed. Pre-Start always initializes all 7 Championship Rules directly from the loaded Cup file (`cup.baseline`): Original `.txt` cups supply `.txt` fields + defaults (`Laps = Per Stage`, `CPU Car Class = Cup Classes`, `CPU Car Pool = Stock + Custom`, `CPU Custom Skins = Use Custom Skins`), while `.modcup` cups supply all 7 rules plus embedded `[CustomPoints]` and `[CustomCpuClass]` (validated via shared `CustomCpuClasses.resolve_entries()` into cup-scoped `CustomCpuClasses.cup_embedded_class`, falling back safely to `Cup Classes` with an `ml.announce` + `modloader.log` warning if 0 cars are installed).
 
 ### Race Launch & Scoring Engine
 
@@ -297,8 +287,8 @@ Handles all native RVGL menu integration, unified Split-Screen Cup Selection, fr
 
 | Function | Active State(s) | Purpose |
 | :--- | :--- | :--- |
-| `UI.draw_unified_cup_selector()` | `SELECT_CUP` | Unified Split-Screen Cup Selector (replaces `GUI 17` only for Split-Screen Championship): `All` / `Game Cups` / `Mod Cups` source tabs (`TAB`/`Y`), live multi-word keyboard search box (greyed + `wavs/boxslide.wav` on 0 matches; first `Esc` clears filter), carousel with 3 color-coded title badges (Gold `[STOCK]`, Cyan-Blue `[Custom]`, Green `[Mod]`), metadata strip merging file path (`cups/<file>.txt` or shortened `mods/mod_data/cups/<file>.txt`) with Difficulty/Cars/Tracks + points preview, and `Up`/`Down` scrollable track preview showing missing stages in-order with raw cup-file names + red `(MISSING)`. |
-| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout with sub-mode state machine (`RIGHT_MENU`, `LEFT_TRACKS`, `TRACK_ACTION_MENU`, `EDIT_MAP`, `EDIT_LAPS`, `MOVE_MAP`, `CONFIRM_RESET`, `SAVE_BLOCKED`, `START_BLOCKED`, `SAVE_CUP_FORM`, `SAVE_CONFIRM_OVERWRITE`): Cup Summary + `(CR)`/`(MOD)` suffix + clipped scrollable selectable track list (`UI.PRESTART_TRACK_CFG`) with M/R-oriented `gfx` thumbnails (`UI.TRACK_THUMB_USE_UV_FLIP` with corner badge fallback, shared with Podium Stage 12), red `?`/`(MISSING)` rows + missing counter/warning note for unresolved stages, colored lap counts, and bottom-aligned 1–4 player summary (left); 7 rules + points preview + 3-button action bar (`Edit Cup Tracks` auto-focused on missing tracks, `Save the Cup`, `Reset to Cup defaults`) + Start button (`UI.PRESTART_BTN_CFG`, border-only unselected / filled selected; both `Save the Cup` and `START CHAMPIONSHIP` greyed out and opening blocking-reason modals while missing tracks remain) (right); Pre-Save form with raw-SDL keyboard typing & field hint box; and context-aware footer bar. |
+| `UI.draw_unified_cup_selector()` | `SELECT_CUP` | Unified Cup Selector (`All` / `Original Cups` / `Mod Custom Cups` via `TAB`/`Y`), live multi-word keyboard search, carousel with 4 title badges (Gold `[STOCK]`, Blue `[Custom]`, Green `[Mod Base]`, Green `[Mod Custom]`, plus red `[PARSE ERROR]` / `[MISSING TRACKS]`), 3-line metadata strip (complete GameDir-relative path colored Gold/Blue/Green regardless of tab, `Difficulty | Cars | Tracks`, `Points:` preview), corrupt `.modcup` line-error display & popup guard, and `Up`/`Down` scrollable track preview. |
+| `UI.draw_prestart_settings()` | `PRE_START_SETTINGS` | Two-column layout with sub-mode state machine (`RIGHT_MENU`, `LEFT_TRACKS`, `TRACK_ACTION_MENU`, `EDIT_MAP`, `EDIT_LAPS`, `MOVE_MAP`, `CONFIRM_RESET`, `SAVE_BLOCKED`, `START_BLOCKED`, `SAVE_CUP_FORM`, `SAVE_CONFIRM_OVERWRITE`, `SAVE_SUCCESS`): Cup Summary + `(CR)`/`(MOD)` suffix + clipped scrollable track list (left); 7 rules colored Gold (cup baseline) / Blue (changed over cup) / Green (external mod `.txt`) + CPU Pool & Points previews + 3-button action bar + Start button (right); overhauled single-column `SAVE_CUP_FORM` (Rules Summary with red Original-format compatibility highlights, top `Save Type` toggle focused on open and defaulting to `Mod custom cup save`, mandatory fields with live `.txt`/`.modcup` extension, greyed/skipped Original-only options at the bottom under `Mod custom cup save`, responsive 720p/1080p heights); 5-second skippable `SAVE_SUCCESS` box (`"<CUPNAME> Saved!"` + GameDir-relative path); and context-aware footer bar. |
 | `UI.draw_waiting_for_confirm_prompt()` | `WAITING_FOR_CONFIRM` | Bottom framed prompt banner over RVGL's native end-of-race table. |
 | `UI.draw_post_race_standings(dt)` | `POST_RACE_PRE_TALLY`, `POST_RACE_TALLYING`, `POST_RACE_FINAL` | Adaptive row sizing (`<=8`, `<=12`, `>12` racers), smooth vertical `visual_slot` lerp, clipped scrollable single-column viewport (`ml.set_clip_rect`) + scrollbar when rows exceed screen height (`>18` racers), rank-delta badges, carboxes, finish/estimated times, live `PTS` + `+PTS` tally, and phase-specific footer prompt. |
 | `UI.draw_stage_transition_fade(dt)` | `STAGE_TRANSITION_FADE` | Draws Pre-Start Setup, Post-Race Standings, or the live frontend (on Resume) underneath a `2.0s` black fade with centered `NEXT TRACK` / `PREPARING FINAL PODIUM...` title (`0.5s` fade-in, `1.0s` hold, `0.5s` fade-out). |
