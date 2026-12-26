@@ -168,6 +168,7 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | `save_state_sp_<profile>.txt` | Automatic per-profile Single-Player championship checkpoint (isolated from Split-Screen checkpoints). |
 | `base_cups/<file>.txt` | User-saved cups exported via **`Original revolt cup`** in 100% standard RVGL `.txt` format (appears under `Original Cups` tab; copy into `<RVGL>/cups/` for vanilla RVGL). |
 | `mod_cups/<file>.modcup` | User-saved cups exported via **`Mod custom cup save`** in the custom INI-based `.modcup` format storing all rules, stages (up to 50), embedded custom points, and embedded custom CPU classes (appears under `Mod Custom Cups` tab). |
+| `cup_results/<name>.csv` & `<name>_Details.txt` | Exported end-of-cup results (semicolon-delimited CSV + companion details/points `.txt`) saved by pressing `S` on Podium Stage 11 (`FINAL_STANDINGS`) or Stage 12 (`FINAL_RACE_SUMMARY`). |
 | `point_schemes.txt` | Optional user-defined point systems. |
 | `custom_cpu_classes.txt` | Optional user-defined **CPU Car Class** car pools (`[Class Name]` sections). |
 | `podium_messages.txt` | Optional language-independent randomized Stage 9 podium messages (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`). |

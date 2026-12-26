@@ -256,6 +256,7 @@ local PODIUM_CONFIG = {
 | **`ENTER` / `A` / `FIRE`** | **Two-step smart skip:** On multi-step stages (Stages 4–6 & Stage 9), 1st press completes the stage into its `HOLD` view, 2nd press advances; single-step stages advance immediately. (`0.28s` debounce.) | Advances to Stage 12 (`FINAL_RACE_SUMMARY`) | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
 | **`Esc` / `B` / `Back` / `Start` / `PAUSE`** | **Jump directly to Stage 11:** reveals/places all Top-3 cars, VFX & trophy, snaps camera to `PODIUM`, and opens Final Standings. | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Starts `EXIT_CAM_GLIDE` back to `GUI 0` | Snaps immediately to `GUI 0` & exits |
 | **`UP` / `DOWN` / `LEFT` / `RIGHT` (or `D-Pad`)** | Ignored | Scrolls Final Standings vertically (`±1` / `±6` rows) when `> 18` racers | 2D scroll: `UP/DOWN` (`D-Pad Up/Down`) scrolls cars (`±1`, `LShift`: `±5`); `LEFT/RIGHT` (`D-Pad Left/Right`) scrolls track columns (`±1`, `LShift`: `±3`) | Ignored |
+| **`S`** *(Keyboard)* | Ignored | Opens **Save Cup Results to CSV** modal (editable filename pre-filled with auto-numbered default, e.g. `001_CupName`), exporting `<name>.csv` (`;` delimiter) + `<name>_Details.txt` to `mods/splitscreen_championship_data/cup_results/` with a 5-second green-bordered confirmation box (re-pressing `S` re-shows the saved paths without creating duplicates) | Same as Stage 11 | Ignored |
 
 ### 6.2 Built-In `-dev` Mock Podium Preview
 

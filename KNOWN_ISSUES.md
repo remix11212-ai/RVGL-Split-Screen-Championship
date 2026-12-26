@@ -53,4 +53,20 @@ Reason:
 That's not supported by original RVGL, sorry
 
 Potential soliution:
-For custom cup format, save names within ""
+Fixed in custom cup format, as it supports names with spaces
+Orginal cup format needs simply ommit these tracks, or later, in cup customizaiton fix them manually every time
+
+
+## Custom Cup mod doesn't work with XMenu
+
+What:
+While using https://www.revoltworld.net/dl/xmenu-rvgl/ Custom cup doesn't work! 
+While menu LUA changes seems to work fine, when cup/race starts, all custom settings are ignored and most likely replaced with revolt defaults.
+
+Reason:
+Most likely it forces per race XMenu changes ignoring all LUA changes.
+This is how XMenu works, cannot do anything in that from the mod perspective. 
+
+Potential solution:
+Fix is needed in XMenu to read LUA functions/config in the race as well. 
+As a workaround (for e.g. Chaos mod) - LUA SMenu works fine. https://www.revoltworld.net/dl/smenu-rvgl/

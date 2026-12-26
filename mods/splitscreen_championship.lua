@@ -178,6 +178,7 @@ local KEY = {
     RETURN    = 13,
     ESCAPE    = 27,
     SPACE     = 32,
+    S         = 115,
     DELETE    = 127,
     F8        = 1073741889,
     KP_ENTER  = 1073741912,
@@ -256,7 +257,7 @@ local DEFAULT_CLOCKWORK_FOLDERS = {
     wincar  = true,
     wincar2 = true,
     wincar3 = true,
-    wincar4 = true,
+    wincar4 = false,
 }
 
 local RATING_NAMES = {
@@ -1056,8 +1057,19 @@ local STRINGS = {
         podium_title               = "CHAMPIONSHIP COMPLETE!",
         podium_standings           = "FINAL CHAMPIONSHIP STANDINGS",
         podium_race_summary        = "ALL RACES SUMMARY",
-        podium_standings_next_hint     = "Press ENTER for All Races Summary  |  ESC: Main Menu",
+        podium_standings_next_hint     = "ENTER: All Races Summary  |  S: Save CSV  |  ESC: Main Menu",
         podium_standings_next_hint_pad = "Press A for All Races Summary  |  B / START: Main Menu",
+        csv_export_title               = "SAVE CUP RESULTS TO CSV",
+        csv_export_field_label         = "File Name:",
+        csv_export_path_preview        = "Path: %s",
+        csv_export_overwrite_warn      = "File already exists - ENTER will overwrite",
+        csv_export_empty_err           = "Enter a file name first",
+        csv_export_write_err           = "Failed to write cup result files!",
+        csv_export_edit_hint           = "Type to edit  |  ENTER: Save  |  ESC: Cancel",
+        csv_export_saved_title         = "Cup Results Saved!",
+        csv_export_already_title       = "Cup Results Already Saved",
+        csv_export_saved_hint          = "ENTER / ESC: Continue (closing in %ds)",
+        csv_export_saved_hint_pad      = "A / B: Continue (closing in %ds)",
         summary_skip_cell          = "SKIP",
         summary_scroll_rows        = "UP/DOWN: Cars (%d-%d / %d)",
         summary_scroll_rows_pad    = "D-PAD UP/DOWN: Cars (%d-%d / %d)",
@@ -1075,7 +1087,7 @@ local STRINGS = {
         podium_better_all  = "Better luck next time!",
         podium_skip_hint       = "Press ENTER to continue",
         podium_skip_hint_pad   = "Press A to continue",
-        podium_hint            = "Press ENTER to return to Main Menu",
+        podium_hint            = "ENTER: Main Menu  |  S: Save CSV",
         podium_hint_pad        = "Press A to return to Main Menu",
         podium_hint_scroll     = "UP/DOWN: Scroll (%d-%d / %d) | ENTER: Main Menu",
         podium_hint_scroll_pad = "D-PAD UP/DOWN: Scroll (%d-%d / %d) | A: Main Menu",
@@ -1341,8 +1353,19 @@ local STRINGS = {
         podium_title               = "MISTRZOSTWA ZAKONCZONE!",
         podium_standings           = "KONCOWA KLASYFIKACJA MISTRZOSTW",
         podium_race_summary        = "PODSUMOWANIE WSZYSTKICH WYSCIGOW",
-        podium_standings_next_hint     = "ENTER: Podsumowanie wyscigow  |  ESC: Menu glowne",
+        podium_standings_next_hint     = "ENTER: Podsumowanie wyscigow  |  S: Zapisz CSV  |  ESC: Menu glowne",
         podium_standings_next_hint_pad = "A: Podsumowanie wyscigow  |  B / START: Menu glowne",
+        csv_export_title               = "ZAPISZ WYNIKI PUCHARU DO CSV",
+        csv_export_field_label         = "Nazwa pliku:",
+        csv_export_path_preview        = "Sciezka: %s",
+        csv_export_overwrite_warn      = "Plik juz istnieje - ENTER nadpisze plik",
+        csv_export_empty_err           = "Wpisz najpierw nazwe pliku",
+        csv_export_write_err           = "Nie udalo sie zapisac plikow wynikow!",
+        csv_export_edit_hint           = "Pisz aby edytowac  |  ENTER: Zapisz  |  ESC: Anuluj",
+        csv_export_saved_title         = "Wyniki pucharu zapisane!",
+        csv_export_already_title       = "Wyniki pucharu sa juz zapisane",
+        csv_export_saved_hint          = "ENTER / ESC: Dalej (zamkniecie za %ds)",
+        csv_export_saved_hint_pad      = "A / B: Dalej (zamkniecie za %ds)",
         summary_skip_cell          = "POMIN.",
         summary_scroll_rows        = "GORA/DOL: Auta (%d-%d / %d)",
         summary_scroll_rows_pad    = "D-PAD GORA/DOL: Auta (%d-%d / %d)",
@@ -1360,7 +1383,7 @@ local STRINGS = {
         podium_better_all  = "Powodzenia nastepnym razem!",
         podium_skip_hint       = "Nacisnij ENTER aby kontynuowac",
         podium_skip_hint_pad   = "Nacisnij A aby kontynuowac",
-        podium_hint            = "Nacisnij ENTER aby wrocic do menu glownego",
+        podium_hint            = "ENTER: Menu glowne  |  S: Zapisz CSV",
         podium_hint_pad        = "Nacisnij A aby wrocic do menu glownego",
         podium_hint_scroll     = "GORA/DOL: Przewijaj (%d-%d / %d) | ENTER: Menu glowne",
         podium_hint_scroll_pad = "D-PAD GORA/DOL: Przewijaj (%d-%d / %d) | A: Menu glowne",
@@ -5046,6 +5069,7 @@ function Persistence.save()
         "cpu_class_idx=" .. tostring(App.opt_cpu_class_idx or 1),
         "cpu_class_mode=" .. esc_field(CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx or 1)),
         "allow_custom=" .. tostring(App.opt_allow_custom == true),
+        "cpu_custom_skins=" .. tostring(App.opt_cpu_custom_skins ~= false),
     }
 
     local pts_str = {}
@@ -5210,6 +5234,7 @@ function Persistence.load(is_sp)
         active_points     = pts,
         cpu_class_idx     = loaded_cls_idx,
         allow_custom      = (kv.allow_custom == "true"),
+        cpu_custom_skins  = (kv.cpu_custom_skins ~= "false"),
         stages            = stages,
         roster            = roster,
         stage_results     = stage_results,
@@ -5228,9 +5253,11 @@ function Persistence.apply_loaded_save(saved)
     App.opt_laps_override = saved.laps_override
     App.point_scheme_name = saved.point_scheme_name
     App.active_points     = saved.active_points
-    App.opt_cpu_class_idx = saved.cpu_class_idx
-    App.opt_allow_custom  = saved.allow_custom
-    App.stages            = saved.stages
+    App.opt_cpu_class_idx    = saved.cpu_class_idx
+    App.opt_allow_custom     = saved.allow_custom
+    App.opt_cpu_custom_skins = (saved.cpu_custom_skins ~= false)
+    App.opt_cpu_count        = math.max(0, #saved.roster - saved.player_count)
+    App.stages               = saved.stages
     App.roster            = saved.roster
     App.stage_results     = saved.stage_results or {}
     App.human_players     = {}
@@ -6446,6 +6473,8 @@ function Podium.begin(is_mock)
         msg_blocks      = msg_info.msg_blocks,
         msg_step        = 0,
         msg_max_step    = msg_info.msg_max_step,
+        csv_modal       = nil, -- { mode = "EDIT"|"SAVED", ... }
+        csv_exported    = nil, -- { stem, csv_path, pts_path } prevents duplicate exports in same podium
     }
 
     if is_3d then
@@ -6862,13 +6891,381 @@ function Podium.exit_to_main_menu()
     ml.open_gui(0)
 end
 
+-- Cup Results CSV + Companion _Details.txt Exporter (Stage 11 & Stage 12)
+Podium.CUP_RESULTS_SUBDIR = DATA_DIR .. "/cup_results"
+Podium.CUP_RESULTS_REL    = "mods/" .. DATA_DIR .. "/cup_results"
+
+function Podium.sanitize_csv_stem(raw)
+    local s = trim(tostring(raw or ""))
+    -- Strip accidental extension suffix if user typed .csv or _Details.txt
+    s = s:gsub("%.[Cc][Ss][Vv]$", "")
+    s = s:gsub("_[Dd][Ee][Tt][Aa][Ii][Ll][Ss]%.[Tt][Xx][Tt]$", "")
+    s = s:gsub("_[Pp][Oo][Ii][Nn][Tt][Ss]%.[Tt][Xx][Tt]$", "")
+    s = s:gsub("%s+", "_")
+    s = s:gsub("[^A-Za-z0-9_%-]", "")
+    s = s:gsub("_+", "_")
+    s = s:gsub("^[%_%-]+", ""):gsub("[%_%-]+$", "")
+    if #s > 64 then
+        s = s:sub(1, 64):gsub("[%_%-]+$", "")
+    end
+    return s
+end
+
+function Podium.build_default_csv_stem()
+    local cup_slug = Podium.sanitize_csv_stem(App.cup_name or App.cup_folder or "Cup")
+    if cup_slug == "" then cup_slug = "Cup" end
+
+    -- Future-proof: use os.date if a newer Modloader version ever exposes Lua's os library
+    if type(os) == "table" and type(os.date) == "function" then
+        local ok_dt, dt_str = pcall(os.date, "%Y-%m-%d_%H-%M-%S")
+        if ok_dt and type(dt_str) == "string" and dt_str ~= "" then
+            local base = Podium.sanitize_csv_stem(dt_str .. "_" .. cup_slug)
+            local candidate = base
+            local suf = 2
+            while ml.file_exists(Podium.CUP_RESULTS_REL .. "/" .. candidate .. ".csv")
+                or ml.file_exists(Podium.CUP_RESULTS_REL .. "/" .. candidate .. "_Details.txt") do
+                candidate = base .. "_" .. tostring(suf)
+                suf = suf + 1
+            end
+            return candidate
+        end
+    end
+
+    -- Fallback for sandboxed Modloader without os.date: auto-incrementing 3-digit prefix
+    local max_num = 0
+    local entries = ml.list_files and ml.list_files(Podium.CUP_RESULTS_REL) or nil
+    if type(entries) == "table" then
+        for _, fname in ipairs(entries) do
+            if type(fname) == "string" then
+                local num_str = fname:match("^(%d+)_")
+                if num_str then
+                    local n = tonumber(num_str)
+                    if n and n > max_num then max_num = n end
+                end
+            end
+        end
+    end
+
+    local next_num = max_num + 1
+    local candidate = Podium.sanitize_csv_stem(string.format("%03d_%s", next_num, cup_slug))
+    while ml.file_exists(Podium.CUP_RESULTS_REL .. "/" .. candidate .. ".csv")
+        or ml.file_exists(Podium.CUP_RESULTS_REL .. "/" .. candidate .. "_Details.txt") do
+        next_num = next_num + 1
+        candidate = Podium.sanitize_csv_stem(string.format("%03d_%s", next_num, cup_slug))
+    end
+    return candidate
+end
+
+function Podium.csv_escape(val)
+    local s = tostring(val or ""):gsub("{%x%x%x%x%x%x}", "")
+    if s:find('[;"\r\n]') then
+        s = '"' .. s:gsub('"', '""') .. '"'
+    end
+    return s
+end
+
+function Podium.format_stage_csv_header(st, stage_idx)
+    local name = (st and st.name and st.name ~= "") and st.name
+        or ((st and st.folder and st.folder ~= "") and st.folder or ("Track " .. tostring(stage_idx)))
+    name = name:gsub("{%x%x%x%x%x%x}", "")
+    if st and st.mirrored and st.reversed then
+        return name .. " [MR]"
+    elseif st and st.mirrored then
+        return name .. " [M]"
+    elseif st and st.reversed then
+        return name .. " [R]"
+    end
+    return name
+end
+
+function Podium.format_csv_racer_name(entry)
+    if not entry then return "" end
+    local clean_name = tostring(entry.name or ""):gsub("{%x%x%x%x%x%x}", "")
+    if entry.is_human then
+        local car_name = nil
+        if entry.model_id ~= nil then
+            car_name = CarCatalogCache.get_car_name(entry.model_id)
+        end
+        if car_name and car_name ~= "" then
+            car_name = tostring(car_name):gsub("{%x%x%x%x%x%x}", "")
+            return string.format("%s (%s)", clean_name, car_name)
+        end
+    end
+    return clean_name
+end
+
+function Podium.get_race_difficulty_label(diff_id)
+    local d = tonumber(diff_id)
+    if d == 0 then return "Simulation"
+    elseif d == 1 then return "Arcade"
+    elseif d == 2 then return "Console"
+    elseif d == 3 then return "Junior RC"
+    end
+    return tostring(diff_id or "Unknown")
+end
+
+function Podium.get_cpu_class_english_label(idx)
+    local custom = CustomCpuClasses.get_by_idx(idx)
+    if custom then
+        return tostring(custom.name or "Custom"):gsub("{%x%x%x%x%x%x}", "")
+    end
+    local names = {
+        [1]  = "Cup Classes",
+        [2]  = "Match Players",
+        [3]  = "Any Rating (Wildcard)",
+        [4]  = "Rookie",
+        [5]  = "Amateur",
+        [6]  = "Advanced",
+        [7]  = "Semi-Pro",
+        [8]  = "Pro",
+        [9]  = "Super Pro",
+        [10] = "Clockwork Carnage",
+    }
+    return names[idx] or names[1]
+end
+
+function Podium.export_cup_results_csv(raw_stem)
+    local stem = Podium.sanitize_csv_stem(raw_stem)
+    if stem == "" then
+        return false, Locale.t("csv_export_empty_err")
+    end
+
+    local sorted     = App.podium_sorted or {}
+    local stages     = App.stages or {}
+    local results_2d = App.stage_results or {}
+
+    -- Build semicolon-delimited CSV (Header: Racer;Track 1;...;Total)
+    local csv_lines = {}
+    local hdr = { Podium.csv_escape("Racer") }
+    for s = 1, #stages do
+        hdr[#hdr + 1] = Podium.csv_escape(Podium.format_stage_csv_header(stages[s], s))
+    end
+    hdr[#hdr + 1] = Podium.csv_escape("Total")
+    csv_lines[#csv_lines + 1] = table.concat(hdr, ";")
+
+    for _, entry in ipairs(sorted) do
+        local row = { Podium.csv_escape(Podium.format_csv_racer_name(entry)) }
+        for s = 1, #stages do
+            local st_map = results_2d[s]
+            local rec    = st_map and st_map[entry.slot] or nil
+            if not rec or rec.skipped or not rec.place then
+                row[#row + 1] = "0"
+            else
+                row[#row + 1] = tostring(tonumber(rec.points) or 0)
+            end
+        end
+        row[#row + 1] = tostring(tonumber(entry.points) or 0)
+        csv_lines[#csv_lines + 1] = table.concat(row, ";")
+    end
+
+    -- Build companion _Details.txt (extended metadata with Points line first + Cup Configuration)
+    local pts = (App.active_points and #App.active_points > 0) and App.active_points or { 10, 6, 4, 3, 2, 1 }
+    local pts_str = {}
+    for i = 1, #pts do
+        pts_str[i] = tostring(tonumber(pts[i]) or 0)
+    end
+    local scheme_name = (App.point_scheme_name and App.point_scheme_name ~= "") and App.point_scheme_name or "Cup Default"
+    local clean_scheme = tostring(scheme_name):gsub("{%x%x%x%x%x%x}", "")
+    local pcount = math.max(1, tonumber(App.player_count) or 1)
+    local mode_str = (App.is_single_player or pcount <= 1)
+        and "Single Player"
+        or string.format("Split-Screen (%d Players)", pcount)
+    local cup_label = tostring(App.cup_name or App.cup_folder or "Cup"):gsub("{%x%x%x%x%x%x}", "")
+
+    local total_cars = (#sorted > 0) and #sorted or (pcount + (tonumber(App.opt_cpu_count) or 0))
+    local cpu_count  = math.max(0, total_cars - pcount)
+    local laps_ov    = tonumber(App.opt_laps_override) or 0
+    local laps_str   = (laps_ov > 0) and string.format("Forced %d", laps_ov) or "Cup Default (Per Stage)"
+    local pickups_str = (App.opt_pickups ~= false) and "ON" or "OFF"
+    local cls_idx    = App.opt_cpu_class_idx or 1
+    local custom_cls = CustomCpuClasses.get_by_idx(cls_idx)
+    local pool_forced = (custom_cls ~= nil and custom_cls.all_custom == true)
+    local pool_str   = pool_forced and "Stock + Custom (Forced)"
+        or ((App.opt_allow_custom == true) and "Stock + Custom" or "Stock Only")
+    local skins_str  = (App.opt_cpu_custom_skins ~= false) and "Use Custom Skins" or "Stock Only"
+
+    local txt_lines = {
+        "Points: " .. table.concat(pts_str, ", "),
+        "Cup: " .. cup_label,
+        "Point System: " .. clean_scheme,
+        "Mode: " .. mode_str,
+        "Difficulty: " .. Podium.get_race_difficulty_label(App.difficulty),
+        "",
+        "Cup Configuration:",
+        "Tracks: " .. tostring(#stages),
+        string.format("CPU Opponents: %d (%d total)", cpu_count, total_cars),
+        "Laps: " .. laps_str,
+        "Point System: " .. clean_scheme,
+        "Pickups: " .. pickups_str,
+        "CPU Car Class: " .. Podium.get_cpu_class_english_label(cls_idx),
+        "CPU Car Pool: " .. pool_str,
+        "CPU Custom Skins: " .. skins_str,
+    }
+
+    ml.create_dir(DATA_DIR)
+    ml.create_dir(Podium.CUP_RESULTS_SUBDIR)
+
+    local csv_rel_under_mods = Podium.CUP_RESULTS_SUBDIR .. "/" .. stem .. ".csv"
+    local pts_rel_under_mods = Podium.CUP_RESULTS_SUBDIR .. "/" .. stem .. "_Details.txt"
+
+    local ok_csv = ml.write_file(csv_rel_under_mods, table.concat(csv_lines, "\n") .. "\n", false)
+    local ok_pts = ok_csv and ml.write_file(pts_rel_under_mods, table.concat(txt_lines, "\n") .. "\n", false)
+    if not (ok_csv and ok_pts) then
+        return false, Locale.t("csv_export_write_err")
+    end
+
+    local res = {
+        stem     = stem,
+        dir_path = Podium.CUP_RESULTS_REL .. "/",
+        csv_name = stem .. ".csv",
+        pts_name = stem .. "_Details.txt",
+        csv_path = "mods/" .. csv_rel_under_mods,
+        pts_path = "mods/" .. pts_rel_under_mods,
+    }
+    if Podium.rt then
+        Podium.rt.csv_exported = res
+    end
+    log_info(string.format("Exported cup results CSV -> %s (+ %s)", res.csv_path, res.pts_path))
+    return true, res
+end
+
+function Podium.sdl_key_to_csv_char(key)
+    if type(key) ~= "number" or key < 32 or key > 126 then
+        return nil
+    end
+    local shift = ml.is_key_down and (ml.is_key_down(KEY.LSHIFT) or ml.is_key_down(KEY.RSHIFT)) or false
+    if key == 32 then
+        return "_"
+    elseif key >= 97 and key <= 122 then
+        return shift and string.char(key - 32) or string.char(key)
+    elseif key >= 48 and key <= 57 then
+        if not shift then return string.char(key) end
+        return nil
+    elseif key == 45 then
+        return shift and "_" or "-"
+    elseif key == 95 then
+        return "_"
+    end
+    return nil
+end
+
+function Podium.open_csv_export()
+    local rt = Podium.rt
+    if not rt then return end
+    if rt.phase ~= "FINAL_STANDINGS" and rt.phase ~= "FINAL_RACE_SUMMARY" then return end
+    if rt.phase == "FINAL_RACE_SUMMARY" and UI.is_anim_blocking("PODIUM_SUMMARY") then return end
+
+    if rt.csv_exported then
+        rt.csv_modal = {
+            mode     = "SAVED",
+            already  = true,
+            dir_path = rt.csv_exported.dir_path,
+            csv_name = rt.csv_exported.csv_name,
+            pts_name = rt.csv_exported.pts_name,
+            csv_path = rt.csv_exported.csv_path,
+            pts_path = rt.csv_exported.pts_path,
+            timer    = 5.0,
+        }
+        App.input_unlock_time = ml.time_now() + 0.18
+        ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        return
+    end
+
+    rt.csv_modal = {
+        mode      = "EDIT",
+        file_name = Podium.build_default_csv_stem(),
+        error_msg = nil,
+    }
+    App.input_unlock_time = ml.time_now() + 0.18
+    ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+end
+
+function Podium.handle_csv_modal_key(key, action)
+    local rt = Podium.rt
+    local modal = rt and rt.csv_modal or nil
+    if not modal then return false end
+
+    if modal.mode == "SAVED" then
+        if ml.time_now() >= (App.input_unlock_time or 0) and (is_accept_input(key, action) or is_back_input(key, action)) then
+            rt.csv_modal = nil
+            App.input_unlock_time = ml.time_now() + 0.20
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        end
+        return true
+    end
+
+    -- mode == "EDIT" (use raw keys so WASD typing is never hijacked by car action bindings)
+    local raw_back   = (key == KEY.ESCAPE or key == PAD.B or key == PAD.BACK or key == PAD.START)
+    local raw_accept = (key == KEY.RETURN or key == KEY.KP_ENTER or key == PAD.A)
+
+    if raw_back then
+        rt.csv_modal = nil
+        App.input_unlock_time = ml.time_now() + 0.20
+        ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+        return true
+    end
+
+    if key == KEY.BACKSPACE or key == KEY.DELETE then
+        local cur = modal.file_name or ""
+        if #cur > 0 then
+            modal.file_name = cur:sub(1, #cur - 1)
+            modal.error_msg = nil
+            ml.play_2d_sound(SFX.NAV, 70)
+        end
+        return true
+    end
+
+    if raw_accept then
+        local ok, res_or_err = Podium.export_cup_results_csv(modal.file_name)
+        if ok then
+            rt.csv_modal = {
+                mode     = "SAVED",
+                already  = false,
+                dir_path = res_or_err.dir_path,
+                csv_name = res_or_err.csv_name,
+                pts_name = res_or_err.pts_name,
+                csv_path = res_or_err.csv_path,
+                pts_path = res_or_err.pts_path,
+                timer    = 5.0,
+            }
+            App.input_unlock_time = ml.time_now() + 0.22
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        else
+            modal.error_msg = res_or_err
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+        end
+        return true
+    end
+
+    local ch = Podium.sdl_key_to_csv_char(key)
+    if ch then
+        local cur = modal.file_name or ""
+        if #cur < 64 then
+            modal.file_name = cur .. ch
+            modal.error_msg = nil
+            ml.play_2d_sound(SFX.NAV, 60)
+        end
+    end
+    return true
+end
+
 -- -dev Mock Podium Preview (F8 = Human Winner, LShift+F8 = CPU Winner; active ONLY in -dev mode)
 function Podium.start_mock_podium(cpu_wins)
     local total_models = math.max(1, ml.get_total_car_models_count() or 8)
     local function safe_mid(m) return m % total_models end
 
-    App.cup_name     = "Platinum"
-    App.cup_folder   = "platinum"
+    App.cup_name             = "Platinum"
+    App.cup_folder           = "platinum"
+    App.is_single_player     = false
+    App.difficulty           = 1
+    App.active_points        = { 10, 6, 4, 3, 2, 1 }
+    App.point_scheme_name    = "Classic Re-Volt"
+    App.opt_cpu_count        = cpu_wins and 6 or 5
+    App.opt_laps_override    = 0
+    App.opt_pickups          = true
+    App.opt_cpu_class_idx    = 1
+    App.opt_allow_custom     = true
+    App.opt_cpu_custom_skins = true
 
     -- Collect up to 10 real installed race tracks so Stage 12 previews real gfx thumbnails & horizontal scrolling
     local mock_stages = {}
@@ -11481,6 +11878,112 @@ function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
     UI.end_xf()
 end
 
+function UI.draw_podium_csv_modal(dt, sw, sh, tr, tg, tb, rt)
+    local modal = rt and rt.csv_modal or nil
+    if not modal then return end
+
+    if modal.mode == "SAVED" then
+        modal.timer = (modal.timer or 5.0) - math.min(tonumber(dt) or 0, 0.1)
+        if modal.timer <= 0 then
+            rt.csv_modal = nil
+            return
+        end
+
+        local mw = math.min(960, sw - 80)
+        local mh = 286
+        local mx = math.floor((sw - mw) / 2)
+        local my = math.floor((sh - mh) / 2)
+
+        ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 175)
+        ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 22, 30, 246)
+        draw_frame(mx, my, mw, mh, 90, 215, 130, 255, 1.0)
+
+        local title_key = modal.already and "csv_export_already_title" or "csv_export_saved_title"
+        local fit_title = UI.truncate_ui_text(Locale.t(title_key), mw - 60, 0.82)
+        draw_centered_sprite_text(mx + mw / 2, my + 26, fit_title, 255, 225, 85, 255, 0.82)
+
+        local dir_str = modal.dir_path or (Podium.CUP_RESULTS_REL .. "/")
+        local fit_dir = UI.truncate_ui_text(Locale.t("csv_export_path_preview", dir_str), mw - 60, 0.54)
+        draw_centered_sprite_text(mx + mw / 2, my + 86, fit_dir, 255, 255, 255, 255, 0.54)
+
+        local fit_csv = UI.truncate_ui_text(modal.csv_name or "", mw - 60, 0.54)
+        draw_centered_sprite_text(mx + mw / 2, my + 124, fit_csv, 105, 205, 255, 255, 0.54)
+
+        local fit_pts = UI.truncate_ui_text(modal.pts_name or "", mw - 60, 0.54)
+        draw_centered_sprite_text(mx + mw / 2, my + 162, fit_pts, 125, 240, 155, 255, 0.54)
+
+        local secs_left = math.max(1, math.ceil(modal.timer))
+        local hint_str = Locale.t("csv_export_saved_hint", secs_left)
+        draw_centered_sprite_text(mx + mw / 2, my + mh - 48, hint_str, 185, 215, 255, 255, 0.54)
+        return
+    end
+
+    -- mode == "EDIT": Editable filename modal pre-filled with auto-numbered default
+    local mw = math.min(960, sw - 80)
+    local mh = 344
+    local mx = math.floor((sw - mw) / 2)
+    local my = math.floor((sh - mh) / 2)
+
+    ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 175)
+    ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 20, 32, 246)
+    draw_frame(mx, my, mw, mh, tr, tg, tb, 255, 1.0)
+
+    local fit_title = UI.truncate_ui_text(Locale.t("csv_export_title"), mw - 60, 0.78)
+    draw_centered_sprite_text(mx + mw / 2, my + 22, fit_title, 255, 225, 85, 255, 0.78)
+
+    local row_y = my + 74
+    local box_h = 46
+    local sc    = 0.58
+    local _, th = measure_ui_text("Ag", sc)
+    th = (th and th > 0) and th or 16
+    local ty = row_y + math.floor((box_h - th) / 2)
+
+    draw_panel(mx + 26, row_y - 2, mw - 52, box_h + 4, 230, 194, 0, 220, 0.70)
+    local lbl_safe = sprite_safe(Locale.t("csv_export_field_label"))
+    UI.draw_shadowed_text(mx + 42, ty, lbl_safe, 255, 255, 255, 255, sc, true)
+
+    local lbl_w = measure_ui_text(lbl_safe, sc) or 140
+    local inp_x = mx + 56 + lbl_w
+    local inp_w = (mx + mw - 42) - inp_x
+    ml.draw_rect(inp_x, row_y + 4, inp_w, box_h - 8, 18, 22, 36, 230)
+
+    local blink = (math.floor((ml.time_now() or 0) * 2.4) % 2 == 0)
+    local caret = blink and "_" or " "
+    local raw_name = modal.file_name or ""
+    local suf_w = measure_ui_text(".csv", sc) or 50
+    local fit_val = UI.truncate_ui_text(raw_name .. caret, math.max(60, inp_w - 22 - suf_w), sc)
+    draw_ui_text(inp_x + 10, ty, sprite_safe(fit_val .. "{66CCFF}.csv{FFFFFF}"), 255, 245, 165, 255, sc)
+
+    -- Live directory path (ending with '/') + separate filename preview lines & overwrite/error warning
+    local stem = Podium.sanitize_csv_stem(raw_name)
+    if modal.exists_checked_stem ~= stem then
+        modal.exists_checked_stem = stem
+        modal.exists_warn = (stem ~= "") and (
+            ml.file_exists(Podium.CUP_RESULTS_REL .. "/" .. stem .. ".csv")
+            or ml.file_exists(Podium.CUP_RESULTS_REL .. "/" .. stem .. "_Details.txt")
+        ) or false
+    end
+    local dir_preview = Podium.CUP_RESULTS_REL .. "/"
+    local fit_dir = UI.truncate_ui_text(Locale.t("csv_export_path_preview", dir_preview), mw - 60, 0.52)
+    draw_centered_sprite_text(mx + mw / 2, my + 138, fit_dir, 255, 255, 255, 255, 0.52)
+
+    local csv_preview = (stem ~= "") and (stem .. ".csv") or "<name>.csv"
+    local pts_preview = (stem ~= "") and (stem .. "_Details.txt") or "<name>_Details.txt"
+    draw_centered_sprite_text(mx + mw / 2, my + 172, UI.truncate_ui_text(csv_preview, mw - 60, 0.52), 105, 205, 255, 255, 0.52)
+    draw_centered_sprite_text(mx + mw / 2, my + 206, UI.truncate_ui_text(pts_preview, mw - 60, 0.52), 125, 240, 155, 255, 0.52)
+
+    if modal.error_msg and modal.error_msg ~= "" then
+        local fit_err = UI.truncate_ui_text(modal.error_msg, mw - 60, 0.52)
+        draw_centered_sprite_text(mx + mw / 2, my + 244, fit_err, 255, 105, 95, 255, 0.52)
+    elseif modal.exists_warn then
+        local fit_warn = UI.truncate_ui_text(Locale.t("csv_export_overwrite_warn"), mw - 60, 0.52)
+        draw_centered_sprite_text(mx + mw / 2, my + 244, fit_warn, 255, 185, 75, 255, 0.52)
+    end
+
+    local fit_hint = UI.truncate_ui_text(Locale.t("csv_export_edit_hint"), mw - 60, 0.54)
+    draw_centered_sprite_text(mx + mw / 2, my + mh - 46, fit_hint, 185, 215, 255, 255, 0.54)
+end
+
 function UI.draw_podium_overlay(dt)
     if not ensure_gui_utility() then return end
     local rt = Podium.rt
@@ -11718,12 +12221,18 @@ function UI.draw_podium_overlay(dt)
     -- Stage 11: Full-screen Single-Column Final Championship Standings over live PODIUM
     if p == "FINAL_STANDINGS" then
         draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
+        if rt.csv_modal then
+            UI.draw_podium_csv_modal(dt, sw, sh, tr, tg, tb, rt)
+        end
         return
     end
 
     -- Stage 12: Full-screen 2D-Scrollable All-Cars & All-Races Summary over live PODIUM
     if p == "FINAL_RACE_SUMMARY" then
         UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+        if rt.csv_modal then
+            UI.draw_podium_csv_modal(dt, sw, sh, tr, tg, tb, rt)
+        end
     end
 end
 
@@ -13078,6 +13587,18 @@ function on_key_pressed(key, action, player_id)
     end
 
     if App.state == "PODIUM_CEREMONY" then
+        if Podium.rt and Podium.rt.csv_modal then
+            Podium.handle_csv_modal_key(key, action)
+            return
+        end
+
+        if Podium.rt and (Podium.rt.phase == "FINAL_STANDINGS" or Podium.rt.phase == "FINAL_RACE_SUMMARY") then
+            if key == KEY.S then
+                Podium.open_csv_export()
+                return
+            end
+        end
+
         if Podium.rt and Podium.rt.phase == "FINAL_STANDINGS" then
             local scroll_delta = 0
             if is_up_input(key, action) then scroll_delta = -1
