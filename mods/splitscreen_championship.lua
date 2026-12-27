@@ -3361,11 +3361,12 @@ end
 -- ################################################################################################################################ --
 
 local SettingsBackup = {
-    saved_settings           = nil,
-    cup_unlocks_cache        = nil,
-    pause_str_backup         = nil,
-    finish_prompt_str_backup = nil,
-    pause_override           = false,
+    saved_settings             = nil,
+    cup_unlocks_cache          = nil,
+    pause_str_backup           = nil,
+    finish_prompt_str_backup   = nil,
+    post_race_gui1_btns_backup = nil,
+    pause_override             = false,
     standings_override      = false,
     gui1_lock               = false,
     standings_pause         = false,
@@ -3773,7 +3774,19 @@ function SettingsBackup.set_finish_prompt_hidden(hidden)
     end
 end
 
+function SettingsBackup.restore_post_race_pause_buttons()
+    local list = SettingsBackup.post_race_gui1_btns_backup
+    if not list then return end
+    SettingsBackup.post_race_gui1_btns_backup = nil
+    if ml.replace_gui_button then
+        for _, b in ipairs(list) do
+            ml.replace_gui_button(1, b.idx, b.sid, b.selectable ~= false)
+        end
+    end
+end
+
 function SettingsBackup.restore_all()
+    SettingsBackup.restore_post_race_pause_buttons()
     SettingsBackup.set_finish_prompt_hidden(false)
     SettingsBackup.set_standings_pause(false)
     SettingsBackup.restore_pause_patch()
@@ -5480,6 +5493,7 @@ local function start_current_stage()
         return
     end
 
+    SettingsBackup.restore_post_race_pause_buttons()
     SettingsBackup.set_finish_prompt_hidden(false)
     SettingsBackup.set_standings_pause(false)
     SettingsBackup.restore_pause_patch()
@@ -5746,9 +5760,10 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
         end
     end
 
-    -- Hide race HUD, restore native finish prompt string, lock hidden Pause Menu (GUI 1) to block
-    -- Up/Down spectate switching & Esc, and slow all CPU cars down to a ~2.5 MPH crawl.
+    -- Hide race HUD, restore native finish prompt & post-race pause buttons, lock hidden Pause Menu
+    -- (GUI 1) to block Up/Down spectate switching & Esc, and slow all CPU cars down to a ~2.5 MPH crawl.
     ml.enable_hud(false)
+    SettingsBackup.restore_post_race_pause_buttons()
     SettingsBackup.set_finish_prompt_hidden(false)
     SettingsBackup.set_standings_override(true)
     SettingsBackup.set_standings_pause(true, all_cpu_cids)
@@ -8658,6 +8673,99 @@ function MenuFlow.update_pause_menu()
         end
     elseif gui ~= 21 or App.active_yesno_mode ~= "SKIP_TRACK" then
         SettingsBackup.restore_pause_patch()
+    end
+end
+
+-- Post-race GUI 1 button string_ids to grey out & disable during WAITING_FOR_CONFIRM:
+-- 124 = Next Track, 136 = Restart Race, 139 = View Replay
+MenuFlow.POST_RACE_BLOCKED_GUI1_SIDS = {
+    [124] = true,
+    [136] = true,
+    [139] = true,
+}
+
+function MenuFlow.update_post_race_pause_menu()
+    if App.state ~= "WAITING_FOR_CONFIRM" or not ml.is_in_race() then
+        SettingsBackup.restore_post_race_pause_buttons()
+        App.post_race_gui1_last_dir = 1
+        return
+    end
+
+    local gui = ml.get_gui and ml.get_gui() or -1
+    if gui ~= 1 then
+        SettingsBackup.restore_post_race_pause_buttons()
+        App.post_race_gui1_last_dir = 1
+        return
+    end
+
+    if not ml.replace_gui_button then return end
+
+    local is_first_pass = (SettingsBackup.post_race_gui1_btns_backup == nil)
+    if is_first_pass then
+        local backup = {}
+        local raw_diag = {}
+        -- Scan RAW Menu[1] slots (which include hidden/conditional buttons such as View Replay / Save Replay)
+        -- instead of visible button indices, so ml.replace_gui_button targets the exact slot for View Replay!
+        for k = 0, 31 do
+            local sid = get_gui_button_str_id(1, k)
+            if sid ~= nil and sid >= 0 then
+                local raw_txt = ml.read_string and (ml.read_string(sid) or "") or ""
+                local should_block = (MenuFlow.POST_RACE_BLOCKED_GUI1_SIDS[sid] == true)
+                if not should_block and raw_txt ~= "" then
+                    local txt = raw_txt:lower()
+                    if txt:find("restart race", 1, true) or txt:find("next track", 1, true) or txt:find("view replay", 1, true) then
+                        should_block = true
+                    end
+                end
+                local orig_sel = (not ml.get_gui_button_selectable) or (ml.get_gui_button_selectable(1, k) ~= false)
+                if should_block then
+                    backup[#backup + 1] = { idx = k, sid = sid, selectable = orig_sel }
+                    local ok = ml.replace_gui_button(1, k, sid, false)
+                    local after_sel = ml.get_gui_button_selectable and ml.get_gui_button_selectable(1, k)
+                    raw_diag[#raw_diag + 1] = string.format("raw[%d]%d:'%s'(BLOCKED ok=%s sel:%s->%s)",
+                        k, sid, raw_txt, tostring(ok), tostring(orig_sel), tostring(after_sel))
+                else
+                    raw_diag[#raw_diag + 1] = string.format("raw[%d]%d:'%s'(sel=%s)",
+                        k, sid, raw_txt, tostring(orig_sel))
+                end
+            end
+        end
+        SettingsBackup.post_race_gui1_btns_backup = backup
+        if #raw_diag > 0 then
+            log_info("Post-race RAW GUI 1 slots: " .. table.concat(raw_diag, ", "))
+        end
+    else
+        -- Re-assert selectable=false on our tracked raw slots in case RVGL refreshes View Replay dynamically
+        for _, b in ipairs(SettingsBackup.post_race_gui1_btns_backup) do
+            local cur_sel = (not ml.get_gui_button_selectable) or (ml.get_gui_button_selectable(1, b.idx) ~= false)
+            if cur_sel then
+                ml.replace_gui_button(1, b.idx, b.sid, false)
+            end
+        end
+    end
+
+    -- Safety net: if cursor ever lands on a blocked visible button (e.g. initial highlight), step cleanly in last_dir
+    if ml.get_current_gui_buttons_count and ml.get_current_gui_button_string_id
+        and ml.get_current_gui_selected_response and ml.set_current_gui_selected_response then
+        local cnt = ml.get_current_gui_buttons_count() or 0
+        local sel = ml.get_current_gui_selected_response()
+        if cnt > 0 and sel ~= nil and sel >= 0 and sel < cnt then
+            local sid = ml.get_current_gui_button_string_id(sel)
+            local on_blocked = (sid ~= nil and MenuFlow.POST_RACE_BLOCKED_GUI1_SIDS[sid] == true)
+            if on_blocked then
+                local step = ((App.post_race_gui1_last_dir or 1) < 0) and -1 or 1
+                for offset = 1, cnt do
+                    local cand = (sel + offset * step) % cnt
+                    local csid = ml.get_current_gui_button_string_id(cand)
+                    local cblk = (csid ~= nil and MenuFlow.POST_RACE_BLOCKED_GUI1_SIDS[csid] == true)
+                    local csel = (not ml.get_current_gui_button_selectable) or (ml.get_current_gui_button_selectable(cand) ~= false)
+                    if not cblk and csel then
+                        ml.set_current_gui_selected_response(cand)
+                        break
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -13670,6 +13778,7 @@ function on_level_start()
         MenuFlow.cancel_prevmenu_repair()
         App.cup_cam_pulse_active = false
         SettingsBackup.restore_gui2_patch()
+        SettingsBackup.restore_post_race_pause_buttons()
         SettingsBackup.set_finish_prompt_hidden(false)
         SettingsBackup.set_standings_pause(false)
         SettingsBackup.set_standings_override(false)
@@ -13703,6 +13812,7 @@ function on_race_start()
         App.race_max_zone     = 1
         App.race_last_zone    = {}
         App.all_cars_finished = false
+        SettingsBackup.restore_post_race_pause_buttons()
         SettingsBackup.set_standings_pause(false)
         SettingsBackup.restore_pause_patch()
         SettingsBackup.set_standings_override(false)
@@ -13761,7 +13871,16 @@ function on_key_pressed(key, action, player_id)
     end
 
     if App.state == "WAITING_FOR_CONFIRM" then
-        if ml.get_gui() == -1 and ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
+        local cur_gui = ml.get_gui and ml.get_gui() or -1
+        if cur_gui == 1 then
+            if is_down_input(key, action) then
+                App.post_race_gui1_last_dir = 1
+            elseif is_up_input(key, action) then
+                App.post_race_gui1_last_dir = -1
+            end
+            return
+        end
+        if cur_gui == -1 and ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
             compute_standings_rows_and_open_pre_tally(false)
         end
@@ -13955,11 +14074,8 @@ function update(dt)
         if are_all_roster_cars_finished() or (#App.roster <= MAX_NATIVE_CARS and ml.is_race_finished(true)) then
             App.all_cars_finished = true
         end
-        -- Leave native GUI untouched while CPUs still drive (allowing Up/Down spectating & normal Esc pause);
-        -- once all cars finish, auto-close RVGL's native Restart/Next Track/Quit popup so it cannot hijack Enter.
-        if App.all_cars_finished and ml.get_gui() == 1 then
-            ml.close_gui()
-        end
+        -- Allow normal Esc pause & Up/Down spectating until Enter; grey out Restart Race / Next Track / View Replay if GUI 1 opens
+        MenuFlow.update_post_race_pause_menu()
         if ml.get_gui() == -1 then
             UI.draw_waiting_for_confirm_prompt()
         end

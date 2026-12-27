@@ -15,6 +15,7 @@ Force load a mapi with singleplayer/splitscreen mode in LUA MOD doesn't have pro
 Potential Solution:
 LUA mod change to add support for these bool flags while forcing track load in specific mode.
 
+
 ## Menu potential softlocks
 
 What: 
@@ -36,7 +37,6 @@ Level images are not visible while selecting levels.
 Reason:
 The mod is adjusted for default ReVolt instalation. In that case, the "gfx" directory is right next to the exe file.
 In some instalations (most likely with RV launcher) these files might be in different location which might cause issues. 
-
 
 Potential solution:
 On your end, just copy "gfx" directry with all game and levels graphic next to the RVGL.exe.
@@ -69,4 +69,19 @@ This is how XMenu works, cannot do anything in that from the mod perspective.
 
 Potential solution:
 Fix is needed in XMenu to read LUA functions/config in the race as well. 
-As a workaround (for e.g. Chaos mod) - LUA SMenu works fine. https://www.revoltworld.net/dl/smenu-rvgl/
+As a workaround (for e.g. any Chaos mod) - LUA SMenu works fine. https://www.revoltworld.net/dl/smenu-rvgl/
+
+
+
+# Post-race car slowness is a bit wierd
+
+What:
+After race is finished and custom standings shows, cars are driving slowly (no pausse or completely stop)
+
+Reason:
+Workaround for issues while trying to add game pause or full car stop.
+Disable AI breaks split-screen, and rest of the methods looks clunky without direct lua functions for full stop or something.
+
+Potential solution:
+Already done car slowness, maybe future refactor will make it better.
+Alternative - LUA finctions update for game/physics pause.
