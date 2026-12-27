@@ -3361,18 +3361,24 @@ end
 -- ################################################################################################################################ --
 
 local SettingsBackup = {
-    saved_settings     = nil,
-    cup_unlocks_cache  = nil,
-    pause_str_backup   = nil,
-    pause_override     = false,
-    standings_override = false,
-    cup_cam_override   = false,
-    gui20_override     = false,
-    gui2_override      = false,
-    gui2_str_backup    = nil,
-    podium_backup      = nil,
-    track_sfx_muted    = false,
-    nav_sfx_muted      = false,
+    saved_settings          = nil,
+    cup_unlocks_cache       = nil,
+    pause_str_backup        = nil,
+    pause_override          = false,
+    standings_override      = false,
+    gui1_lock               = false,
+    standings_pause         = false,
+    standings_pause_pos   = nil,
+    standings_pause_color = nil,
+    standings_slowed_cpus = nil,
+    gui1_normal_pos       = nil,
+    cup_cam_override        = false,
+    gui20_override          = false,
+    gui2_override           = false,
+    gui2_str_backup         = nil,
+    podium_backup           = nil,
+    track_sfx_muted         = false,
+    nav_sfx_muted           = false,
 }
 
 function SettingsBackup.capture_game_settings()
@@ -3582,7 +3588,165 @@ function SettingsBackup.set_standings_override(enabled)
     end
 end
 
+-- Target crawl speed (MPH) applied to all CPU cars on Cup Standings entry
+SettingsBackup.STANDINGS_CPU_CRAWL_SPEED_MPH = 1.0
+
+-- Slows ALL CPU cars down to a gentle ~2.5 MPH crawl via top_speed only (without touching car
+-- controllers or wheel parameters, avoiding both Split-Screen controller=0 crashes and AI stuck resets).
+function SettingsBackup.slow_cpu_cars(cpu_cids)
+    if SettingsBackup.standings_slowed_cpus ~= nil then return end
+    if not ml.is_in_race or not ml.is_in_race() then return end
+    if not ml.get_car_top_speed or not ml.set_car_top_speed then return end
+
+    local slowed = {}
+    local count = ml.get_car_count and ml.get_car_count() or 0
+    local crawl_mph = SettingsBackup.STANDINGS_CPU_CRAWL_SPEED_MPH or 2.5
+
+    for _, cid in ipairs(cpu_cids or {}) do
+        if type(cid) == "number" and cid >= 0 and cid < count then
+            local orig_speed = ml.get_car_top_speed(cid)
+            ml.set_car_top_speed(cid, crawl_mph)
+            slowed[#slowed + 1] = { cid = cid, top_speed = orig_speed }
+        end
+    end
+
+    SettingsBackup.standings_slowed_cpus = slowed
+    if #slowed > 0 then
+        log_info(string.format("Slowed %d CPU car(s) to %.1f MPH crawl for Cup Standings.", #slowed, crawl_mph))
+    end
+end
+
+function SettingsBackup.restore_cpu_cars()
+    local slowed = SettingsBackup.standings_slowed_cpus
+    SettingsBackup.standings_slowed_cpus = nil
+    if not slowed or not ml.is_in_race or not ml.is_in_race() then return end
+    if not ml.set_car_top_speed then return end
+
+    local count = ml.get_car_count and ml.get_car_count() or 0
+    for _, rec in ipairs(slowed) do
+        if rec.cid >= 0 and rec.cid < count and rec.top_speed ~= nil then
+            ml.set_car_top_speed(rec.cid, rec.top_speed)
+        end
+    end
+end
+
+-- Holds an input-locked, off-screen native Pause Menu (GUI 1) during POST_RACE_* and in-race
+-- STAGE_TRANSITION_FADE so Up/Down spectator car-switching and Esc are locked cleanly.
+function SettingsBackup.maintain_gui1_lock()
+    if not SettingsBackup.gui1_lock then return end
+    if not ml.is_in_race() then
+        SettingsBackup.set_standings_pause(false)
+        return
+    end
+
+    SettingsBackup.set_standings_override(true)
+    SettingsBackup.set_nav_sfx_muted(true)
+
+    local gui = ml.get_gui and ml.get_gui() or -1
+    if gui ~= 1 then
+        if SettingsBackup.standings_pause_color == nil and ml.get_gui_color then
+            SettingsBackup.standings_pause_color = ml.get_gui_color()
+        end
+        ml.open_gui(1)
+        if SettingsBackup.standings_pause_color ~= nil and ml.set_gui_color then
+            ml.set_gui_color(SettingsBackup.standings_pause_color)
+        end
+        gui = ml.get_gui and ml.get_gui() or -1
+    end
+
+    if gui == 1 then
+        if SettingsBackup.standings_pause_color ~= nil and ml.set_gui_color then
+            if ml.get_gui_color and ml.get_gui_color() ~= SettingsBackup.standings_pause_color then
+                ml.set_gui_color(SettingsBackup.standings_pause_color)
+            end
+        end
+        if ml.get_gui_pos and ml.set_gui_pos then
+            local gx, gy = ml.get_gui_pos()
+            if gx ~= nil and gy ~= nil and gx > -2000 and gy > -2000 then
+                if SettingsBackup.standings_pause_pos == nil then
+                    SettingsBackup.standings_pause_pos = { x = gx, y = gy }
+                end
+                SettingsBackup.gui1_normal_pos = { x = gx, y = gy }
+            end
+            if gx == nil or gy == nil or gx > -2000 or gy > -2000 then
+                ml.set_gui_pos(-4000, -4000)
+            end
+        end
+        -- Pin hidden Pause Menu cursor to row 0 (Continue) so Left/Right in -dev mode never cycles Edit Mode
+        if ml.set_current_gui_selected_response then
+            local sel = ml.get_current_gui_selected_response and ml.get_current_gui_selected_response()
+            if sel ~= 0 then
+                ml.set_current_gui_selected_response(0)
+            end
+        end
+    end
+end
+
+function SettingsBackup.set_gui1_lock(enabled)
+    if enabled then
+        if not SettingsBackup.gui1_lock then
+            SettingsBackup.gui1_lock = true
+            if ml.get_gui_color then
+                SettingsBackup.standings_pause_color = ml.get_gui_color()
+            end
+        end
+        SettingsBackup.maintain_gui1_lock()
+    else
+        local was_active = SettingsBackup.gui1_lock
+        local saved_pos  = SettingsBackup.standings_pause_pos
+        local saved_col  = SettingsBackup.standings_pause_color
+        SettingsBackup.gui1_lock             = false
+        SettingsBackup.standings_pause_pos   = nil
+        SettingsBackup.standings_pause_color = nil
+
+        if was_active or saved_pos ~= nil then
+            local gui = ml.get_gui and ml.get_gui() or -1
+            if gui == 1 then
+                local restore_pos = saved_pos or SettingsBackup.gui1_normal_pos
+                if restore_pos and ml.set_gui_pos then
+                    ml.set_gui_pos(restore_pos.x, restore_pos.y)
+                end
+                if ml.close_gui then
+                    ml.close_gui()
+                end
+            end
+            if saved_col ~= nil and ml.set_gui_color then
+                ml.set_gui_color(saved_col)
+            end
+            SettingsBackup.set_nav_sfx_muted(false)
+        end
+    end
+end
+
+-- Keeps spectator car-switching/Esc locked via hidden GUI 1 during Post-Race Standings
+-- and the in-race Stage Transition Fade.
+function SettingsBackup.maintain_standings_pause()
+    if not SettingsBackup.standings_pause then return end
+    if not ml.is_in_race() then
+        SettingsBackup.set_standings_pause(false)
+        return
+    end
+
+    SettingsBackup.maintain_gui1_lock()
+end
+
+function SettingsBackup.set_standings_pause(enabled, cpu_cids)
+    if enabled then
+        if not SettingsBackup.standings_pause then
+            SettingsBackup.standings_pause = true
+            SettingsBackup.set_gui1_lock(true)
+            SettingsBackup.slow_cpu_cars(cpu_cids)
+        end
+        SettingsBackup.maintain_standings_pause()
+    else
+        SettingsBackup.standings_pause = false
+        SettingsBackup.restore_cpu_cars()
+        SettingsBackup.set_gui1_lock(false)
+    end
+end
+
 function SettingsBackup.restore_all()
+    SettingsBackup.set_standings_pause(false)
     SettingsBackup.restore_pause_patch()
     SettingsBackup.restore_gui2_patch()
     SettingsBackup.set_standings_override(false)
@@ -5287,6 +5451,7 @@ local function start_current_stage()
         return
     end
 
+    SettingsBackup.set_standings_pause(false)
     SettingsBackup.restore_pause_patch()
     SettingsBackup.set_standings_override(false)
     SettingsBackup.set_track_sfx_muted(false)
@@ -5541,12 +5706,21 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
         end
     end
 
-    -- Hide race HUD & suppress RVGL post-race menu cleanly (never strip car controllers mid-finish to avoid RVGL engine crash)
+    -- Collect all CPU car IDs (both finished and unfinished; human cars stay untouched)
+    local all_cpu_cids = {}
+    local min_cpu_cid = App.player_count or 1
+    for _, entry in ipairs(App.roster or {}) do
+        local cid = entry.car_id
+        if not entry.is_human and cid ~= nil and cid >= min_cpu_cid then
+            all_cpu_cids[#all_cpu_cids + 1] = cid
+        end
+    end
+
+    -- Hide race HUD, lock hidden Pause Menu (GUI 1) to block Up/Down spectate switching & Esc,
+    -- and slow all CPU cars down to a ~2.5 MPH crawl.
     ml.enable_hud(false)
     SettingsBackup.set_standings_override(true)
-    if ml.get_gui() == 1 then
-        ml.close_gui()
-    end
+    SettingsBackup.set_standings_pause(true, all_cpu_cids)
 
     -- Build animated standings rows starting in previous standings order
     App.standings_rows          = {}
@@ -8415,6 +8589,16 @@ function MenuFlow.update_pause_menu()
 
     local gui = ml.get_gui()
     if gui == 1 then
+        if ml.get_gui_pos then
+            local gx, gy = ml.get_gui_pos()
+            if gx ~= nil and gy ~= nil then
+                if gx > -2000 and gy > -2000 then
+                    SettingsBackup.gui1_normal_pos = { x = gx, y = gy }
+                elseif SettingsBackup.gui1_normal_pos and ml.set_gui_pos then
+                    ml.set_gui_pos(SettingsBackup.gui1_normal_pos.x, SettingsBackup.gui1_normal_pos.y)
+                end
+            end
+        end
         if not SettingsBackup.pause_str_backup then
             local idx, sid = find_gui1_next_track_button()
             App.pause_skip_btn_idx = idx
@@ -8511,7 +8695,10 @@ function MenuFlow.on_gui_response(gui_id, response)
         end
     end
 
-    -- 0. Ignore any synthetic responses from the Cup Summary camera pulse GUI
+    -- 0. Ignore any synthetic responses from the Cup Summary camera pulse GUI or hidden Post-Race Pause GUI
+    if (SettingsBackup.gui1_lock or SettingsBackup.standings_pause) and gui_id == 1 then
+        return
+    end
     if SettingsBackup.cup_cam_override and (gui_id == App.cup_cam_pulse_gui or gui_id == MenuFlow.CUP_SELECT_CAM_GUI_ID) then
         return
     end
@@ -13452,6 +13639,7 @@ function on_level_start()
         MenuFlow.cancel_prevmenu_repair()
         App.cup_cam_pulse_active = false
         SettingsBackup.restore_gui2_patch()
+        SettingsBackup.set_standings_pause(false)
         SettingsBackup.set_standings_override(false)
         SettingsBackup.set_gui20_override(false)
         SettingsBackup.set_gui2_override(false)
@@ -13472,7 +13660,7 @@ function on_level_start()
 end
 
 function on_race_start()
-    if App.state == "LOADING_RACE" or App.state == "RACING" then
+    if App.state == "LOADING_RACE" or App.state == "RACING" or App.state == "WAITING_FOR_CONFIRM" then
         App.state             = "RACING"
         App.race_processed    = false
         App.race_finish_times = {}
@@ -13483,6 +13671,7 @@ function on_race_start()
         App.race_max_zone     = 1
         App.race_last_zone    = {}
         App.all_cars_finished = false
+        SettingsBackup.set_standings_pause(false)
         SettingsBackup.restore_pause_patch()
         SettingsBackup.set_standings_override(false)
 
@@ -13539,7 +13728,7 @@ function on_key_pressed(key, action, player_id)
     end
 
     if App.state == "WAITING_FOR_CONFIRM" then
-        if ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
+        if ml.get_gui() == -1 and ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
             compute_standings_rows_and_open_pre_tally(false)
         end
@@ -13715,7 +13904,6 @@ function update(dt)
 
         if all_humans_done then
             SettingsBackup.restore_pause_patch()
-            SettingsBackup.set_standings_override(true)
             local roster_done = are_all_roster_cars_finished()
             if #App.roster > MAX_NATIVE_CARS then
                 App.all_cars_finished = roster_done
@@ -13730,24 +13918,26 @@ function update(dt)
 
     if App.state == "WAITING_FOR_CONFIRM" then
         poll_newly_finished_cars()
-        -- Suppress RVGL's post-race pause/end menu so Enter/FIRE cannot accidentally trigger Restart/Quit
-        if ml.get_gui() == 1 then
-            ml.close_gui()
-        end
         if are_all_roster_cars_finished() or (#App.roster <= MAX_NATIVE_CARS and ml.is_race_finished(true)) then
             App.all_cars_finished = true
         end
-        UI.draw_waiting_for_confirm_prompt()
+        -- Leave native GUI untouched while CPUs still drive (allowing Up/Down spectating & normal Esc pause);
+        -- once all cars finish, auto-close RVGL's native Restart/Next Track/Quit popup so it cannot hijack Enter.
+        if App.all_cars_finished and ml.get_gui() == 1 then
+            ml.close_gui()
+        end
+        if ml.get_gui() == -1 then
+            UI.draw_waiting_for_confirm_prompt()
+        end
         return
     end
 
     if App.state == "STAGE_TRANSITION_FADE" then
-        if ml.get_gui() == 1 then
-            ml.close_gui()
-        end
+        SettingsBackup.maintain_standings_pause()
         App.fade_timer = App.fade_timer + (dt or 0)
         UI.draw_stage_transition_fade(dt)
         if App.fade_timer >= FADE_SECONDS then
+            SettingsBackup.set_standings_pause(false)
             SettingsBackup.set_standings_override(false)
             if App.stage_index <= #App.stages then
                 start_current_stage()
@@ -13760,9 +13950,7 @@ function update(dt)
     end
 
     if App.state == "POST_RACE_PRE_TALLY" or App.state == "POST_RACE_TALLYING" or App.state == "POST_RACE_FINAL" then
-        if ml.get_gui() == 1 then
-            ml.close_gui()
-        end
+        SettingsBackup.maintain_standings_pause()
 
         if App.state == "POST_RACE_TALLYING" then
             App.tally_timer = App.tally_timer + (dt or 0)
