@@ -3361,10 +3361,11 @@ end
 -- ################################################################################################################################ --
 
 local SettingsBackup = {
-    saved_settings          = nil,
-    cup_unlocks_cache       = nil,
-    pause_str_backup        = nil,
-    pause_override          = false,
+    saved_settings           = nil,
+    cup_unlocks_cache        = nil,
+    pause_str_backup         = nil,
+    finish_prompt_str_backup = nil,
+    pause_override           = false,
     standings_override      = false,
     gui1_lock               = false,
     standings_pause         = false,
@@ -3745,7 +3746,35 @@ function SettingsBackup.set_standings_pause(enabled, cpu_cids)
     end
 end
 
+-- RVGL string_id 526 = "Press Pause to continue" (universal across all RVGL language files)
+SettingsBackup.FINISH_PROMPT_STR_ID = 526
+
+function SettingsBackup.set_finish_prompt_hidden(hidden)
+    if hidden then
+        if SettingsBackup.finish_prompt_str_backup ~= nil then return end
+        if not ml.read_string or not ml.replace_string then return end
+        local sid = SettingsBackup.FINISH_PROMPT_STR_ID
+        local orig = ml.read_string(sid, 1)
+        if orig ~= nil and orig ~= "" then
+            SettingsBackup.finish_prompt_str_backup = { string_id = sid, original_text = orig }
+            local ok = ml.replace_string(sid, " ", 1)
+            local after = ml.read_string(sid, 1)
+            log_info(string.format("Hidden native finish prompt string_id=%d ('%s' -> '%s', ok=%s)",
+                sid, orig, tostring(after), tostring(ok)))
+        end
+    else
+        local b = SettingsBackup.finish_prompt_str_backup
+        if b then
+            SettingsBackup.finish_prompt_str_backup = nil
+            if ml.replace_string then
+                ml.replace_string(b.string_id, b.original_text, 1)
+            end
+        end
+    end
+end
+
 function SettingsBackup.restore_all()
+    SettingsBackup.set_finish_prompt_hidden(false)
     SettingsBackup.set_standings_pause(false)
     SettingsBackup.restore_pause_patch()
     SettingsBackup.restore_gui2_patch()
@@ -5451,6 +5480,7 @@ local function start_current_stage()
         return
     end
 
+    SettingsBackup.set_finish_prompt_hidden(false)
     SettingsBackup.set_standings_pause(false)
     SettingsBackup.restore_pause_patch()
     SettingsBackup.set_standings_override(false)
@@ -5716,9 +5746,10 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
         end
     end
 
-    -- Hide race HUD, lock hidden Pause Menu (GUI 1) to block Up/Down spectate switching & Esc,
-    -- and slow all CPU cars down to a ~2.5 MPH crawl.
+    -- Hide race HUD, restore native finish prompt string, lock hidden Pause Menu (GUI 1) to block
+    -- Up/Down spectate switching & Esc, and slow all CPU cars down to a ~2.5 MPH crawl.
     ml.enable_hud(false)
+    SettingsBackup.set_finish_prompt_hidden(false)
     SettingsBackup.set_standings_override(true)
     SettingsBackup.set_standings_pause(true, all_cpu_cids)
 
@@ -13639,6 +13670,7 @@ function on_level_start()
         MenuFlow.cancel_prevmenu_repair()
         App.cup_cam_pulse_active = false
         SettingsBackup.restore_gui2_patch()
+        SettingsBackup.set_finish_prompt_hidden(false)
         SettingsBackup.set_standings_pause(false)
         SettingsBackup.set_standings_override(false)
         SettingsBackup.set_gui20_override(false)
@@ -13674,6 +13706,7 @@ function on_race_start()
         SettingsBackup.set_standings_pause(false)
         SettingsBackup.restore_pause_patch()
         SettingsBackup.set_standings_override(false)
+        SettingsBackup.set_finish_prompt_hidden(true)
 
         ml.enable_hud(true)
         ml.set_race_laps(App.race_laps)
@@ -13904,6 +13937,7 @@ function update(dt)
 
         if all_humans_done then
             SettingsBackup.restore_pause_patch()
+            SettingsBackup.set_finish_prompt_hidden(true)
             local roster_done = are_all_roster_cars_finished()
             if #App.roster > MAX_NATIVE_CARS then
                 App.all_cars_finished = roster_done
