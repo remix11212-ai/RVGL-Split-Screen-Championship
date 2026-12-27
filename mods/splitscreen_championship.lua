@@ -3958,6 +3958,18 @@ function App.get_min_cpu_count()
     return App.is_single_player and 1 or 0
 end
 
+-- Returns RVGL's live race lap count (reflecting any mid-race external mod changes such as Chaos Mode),
+-- falling back to App.race_laps if ml.get_race_laps() is unavailable or returns 0.
+function App.get_live_race_laps()
+    if ml.get_race_laps then
+        local live = ml.get_race_laps()
+        if type(live) == "number" and live > 0 then
+            return live
+        end
+    end
+    return math.max(1, tonumber(App.race_laps) or 1)
+end
+
 -- ################################################################################################################################ --
 -- MODULE 5: ROSTER MANAGER & REVERSE GRID
 -- ################################################################################################################################ --
@@ -5572,12 +5584,13 @@ end
 local function poll_newly_finished_cars()
     if App.race_processed then return end
     local live_car_count = ml.get_car_count() or 0
+    local live_race_laps = App.get_live_race_laps()
     local newly = {}
     for _, entry in ipairs(App.roster) do
         local cid = entry.car_id
         if cid ~= nil and cid >= 0 and cid < live_car_count and App.race_finish_times[cid] == nil then
             local lap = ml.get_car_lap(cid) or 0
-            if lap > App.race_laps then
+            if lap > live_race_laps then
                 newly[#newly + 1] = {
                     cid  = cid,
                     rank = (ml.get_car_ranking_position and ml.get_car_ranking_position(cid)) or 999,
@@ -5598,6 +5611,7 @@ end
 
 local function are_all_roster_cars_finished()
     local live_car_count = ml.get_car_count() or 0
+    local live_race_laps = App.get_live_race_laps()
     local checked = 0
     for _, entry in ipairs(App.roster) do
         local cid = entry.car_id
@@ -5605,7 +5619,7 @@ local function are_all_roster_cars_finished()
             checked = checked + 1
             if App.race_finish_times[cid] == nil then
                 local lap = ml.get_car_lap(cid) or 0
-                if lap <= App.race_laps then
+                if lap <= live_race_laps then
                     return false
                 end
             end
@@ -5644,6 +5658,7 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
     else
         local now_race_time  = ml.get_race_time() or 0
         local live_car_count = ml.get_car_count() or #App.roster
+        local live_race_laps = App.get_live_race_laps()
         local finished_list   = {}
         local unfinished_list = {}
 
@@ -5656,7 +5671,7 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
             local fseq      = has_live_car and App.race_finish_order[cid] or nil
             local frank     = has_live_car and App.race_finish_ranks[cid] or nil
 
-            if ftime ~= nil or cur_lap > App.race_laps then
+            if ftime ~= nil or cur_lap > live_race_laps then
                 finished_list[#finished_list + 1] = {
                     entry       = entry,
                     cid         = cid,
@@ -5672,7 +5687,7 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
                 local vz = has_live_car and ml.get_car_track_zone(cid, true) or 0
                 if not vz or vz < 0 then vz = (has_live_car and App.race_last_zone[cid]) or 0 end
                 local max_z = math.max(1, App.race_max_zone, vz)
-                local frac = (completed_laps + (vz / max_z)) / math.max(1, App.race_laps)
+                local frac = (completed_laps + (vz / max_z)) / math.max(1, live_race_laps)
                 frac = clamp(frac, 0.05, 0.99)
                 local est_time = (now_race_time > 0) and (now_race_time / frac) or 0
                 unfinished_list[#unfinished_list + 1] = {
@@ -5686,8 +5701,8 @@ local function compute_standings_rows_and_open_pre_tally(was_skipped)
             end
         end
 
-        log_info(string.format("Locked race results: finished=%d unfinished=%d race_time=%.2f",
-            #finished_list, #unfinished_list, now_race_time))
+        log_info(string.format("Locked race results: finished=%d unfinished=%d laps=%d race_time=%.2f",
+            #finished_list, #unfinished_list, live_race_laps, now_race_time))
 
         -- Sort finished cars strictly by true finish crossing order (never by drifted post-finish live rank!)
         table.sort(finished_list, function(a, b)
@@ -13829,7 +13844,7 @@ end
 function on_car_lap_complete(car_id, new_lap)
     if App.state ~= "RACING" and App.state ~= "WAITING_FOR_CONFIRM" then return end
     if type(new_lap) ~= "number" then return end
-    if new_lap > App.race_laps then
+    if new_lap > App.get_live_race_laps() then
         record_car_finish(car_id, "lap_cb")
     end
 end
@@ -14044,11 +14059,12 @@ function update(dt)
         MenuFlow.update_pause_menu()
         poll_newly_finished_cars()
 
-        -- Check if all human players have finished
+        -- Check if all human players have finished (using RVGL's live lap count in case external mods changed laps)
+        local live_race_laps = App.get_live_race_laps()
         local all_humans_done = true
         for p = 0, App.player_count - 1 do
             local lap = ml.get_car_lap(p) or 0
-            if lap <= App.race_laps and App.race_finish_times[p] == nil then
+            if lap <= live_race_laps and App.race_finish_times[p] == nil then
                 all_humans_done = false
                 break
             end
