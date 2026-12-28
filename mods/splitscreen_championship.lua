@@ -114,7 +114,12 @@ local PODIUM_CONFIG = {
         podium_showcase_sec = 15.0, -- Stage 8 unobstructed full-podium showcase duration
         msg_step_sec        = 2.00, -- Stage 9 delay between message parts (Option 1)
         msg_hold_sec        = 15.0, -- Stage 10 completed messages hold duration
-        cards_2d_hold_sec   = 8.00, -- Custom-frontend 2D Gold/Silver/Bronze cards hold duration
+        cards_2d_start_delay_sec   = 0.35, -- Custom-frontend 2D: brief lead-in before first card box appears
+        cards_2d_content_delay_sec = 1.00, -- Custom-frontend 2D: delay from card box+title -> carbox+name+points
+        cards_2d_next_place_sec    = 1.80, -- Custom-frontend 2D: delay after place content -> next place box
+        cards_2d_anim_sec          = 0.38, -- Custom-frontend 2D: smooth fade + rise/drop duration per step
+        cards_2d_flash_sec         = 0.85, -- Custom-frontend 2D: golden highlight flash duration on 1st-place reveal
+        cards_2d_hold_sec          = 8.00, -- Custom-frontend 2D: final hold after 1st-place winner before FINAL_MESSAGES
         skip_debounce_sec   = 0.28, -- Anti double-skip debounce for ENTER/FIRE & Esc
     },
 
@@ -6444,7 +6449,7 @@ local function podium_enter_phase(phase)
     elseif phase == "CUP_FINISHED" then
         if rt.is_3d then podium_snap_cam("PODIUMSTART") end
     elseif phase == "FALLBACK_2D_CARDS" then
-        podium_start_fireworks()
+        Podium.init_cards_2d(rt)
     elseif phase == "REVEAL_3RD" then
         rt.reveal_place = 3
         rt.reveal_sub   = "CAM_GLIDE"
@@ -6900,6 +6905,149 @@ local function podium_update_reveal_stage(dt, place, next_phase)
     end
 end
 
+function Podium.init_cards_2d(rt)
+    local sorted = App.podium_sorted or {}
+    local steps = {}
+    -- Sequential 3rd -> 2nd -> 1st reveal (auto-skips missing places when cup has < 3 racers)
+    for _, pl in ipairs({ 3, 2, 1 }) do
+        if sorted[pl] then
+            steps[#steps + 1] = { place = pl, part = "box" }
+            steps[#steps + 1] = { place = pl, part = "content" }
+        end
+    end
+
+    local tm = PODIUM_CONFIG.timings or {}
+    rt.cards_2d = {
+        steps        = steps,
+        next_idx     = 1,
+        wait_timer   = 0,
+        wait_target  = (#steps > 0) and (tm.cards_2d_start_delay_sec or 0.35) or 0,
+        done         = (#steps == 0),
+        hold_timer   = 0,
+        exiting      = false,
+        exit_elapsed = 0,
+        winner_flash = nil,
+        places       = {
+            [1] = { box_shown = false, box_elapsed = 0, content_shown = false, content_elapsed = 0 },
+            [2] = { box_shown = false, box_elapsed = 0, content_shown = false, content_elapsed = 0 },
+            [3] = { box_shown = false, box_elapsed = 0, content_shown = false, content_elapsed = 0 },
+        },
+    }
+end
+
+function Podium.complete_cards_2d(rt)
+    local c2d = rt and rt.cards_2d
+    if not c2d then return end
+    local sorted = App.podium_sorted or {}
+    local winner_was_shown = c2d.places[1] and c2d.places[1].content_shown
+    podium_start_fireworks()
+    for _, pl in ipairs({ 3, 2, 1 }) do
+        local pst = c2d.places[pl]
+        if pst and sorted[pl] then
+            pst.box_shown       = true
+            pst.box_elapsed     = 10.0
+            pst.content_shown   = true
+            pst.content_elapsed = 10.0
+        end
+    end
+    c2d.next_idx   = #c2d.steps + 1
+    c2d.done       = true
+    c2d.hold_timer = 0
+    if not winner_was_shown and sorted[1] then
+        c2d.winner_flash = 0
+        ml.play_2d_sound(SFX.FANFARE, 150)
+    end
+end
+
+function Podium.begin_exit_cards_2d(rt)
+    local c2d = rt and rt.cards_2d
+    local dur = (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.slide_duration) or 0
+    if c2d and dur > 0.001 then
+        c2d.exiting      = true
+        c2d.exit_elapsed = 0
+    else
+        podium_enter_phase("FINAL_MESSAGES")
+    end
+end
+
+function Podium.update_cards_2d(rt, dt)
+    local c2d = rt and rt.cards_2d
+    if not c2d then
+        Podium.init_cards_2d(rt)
+        c2d = rt.cards_2d
+    end
+    local tm = PODIUM_CONFIG.timings or {}
+
+    -- Advance per-card animation timers and 1st-place golden flash timer
+    for pl = 1, 3 do
+        local pst = c2d.places[pl]
+        if pst then
+            if pst.box_shown and pst.box_elapsed < 10.0 then
+                pst.box_elapsed = pst.box_elapsed + dt
+            end
+            if pst.content_shown and pst.content_elapsed < 10.0 then
+                pst.content_elapsed = pst.content_elapsed + dt
+            end
+        end
+    end
+    if c2d.winner_flash ~= nil and c2d.winner_flash < 10.0 then
+        c2d.winner_flash = c2d.winner_flash + dt
+    end
+
+    if c2d.exiting then
+        c2d.exit_elapsed = (c2d.exit_elapsed or 0) + dt
+        local exit_dur = (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.slide_duration) or 0.35
+        if c2d.exit_elapsed >= exit_dur then
+            podium_enter_phase("FINAL_MESSAGES")
+        end
+        return
+    end
+
+    if not c2d.done then
+        c2d.wait_timer = c2d.wait_timer + dt
+        while not c2d.done and c2d.wait_timer >= c2d.wait_target do
+            c2d.wait_timer = c2d.wait_timer - c2d.wait_target
+            local step = c2d.steps[c2d.next_idx]
+            if not step then
+                c2d.done       = true
+                c2d.hold_timer = 0
+                break
+            end
+            local pst = c2d.places[step.place]
+            if step.part == "box" then
+                pst.box_shown   = true
+                pst.box_elapsed = 0
+                if c2d.next_idx == 1 then
+                    podium_start_fireworks()
+                end
+                ml.play_2d_sound(SFX.NAV, 100)
+                c2d.wait_target = tm.cards_2d_content_delay_sec or 1.00
+            else
+                pst.content_shown   = true
+                pst.content_elapsed = 0
+                if step.place == 1 then
+                    c2d.winner_flash = 0
+                    ml.play_2d_sound(SFX.FANFARE, 150)
+                else
+                    ml.play_2d_sound(SFX.CONFIRM, 110, 44100)
+                end
+                c2d.wait_target = tm.cards_2d_next_place_sec or 1.80
+            end
+            c2d.next_idx = c2d.next_idx + 1
+            if c2d.next_idx > #c2d.steps then
+                c2d.done       = true
+                c2d.hold_timer = 0
+                break
+            end
+        end
+    else
+        c2d.hold_timer = c2d.hold_timer + dt
+        if c2d.hold_timer >= (tm.cards_2d_hold_sec or 8.0) then
+            Podium.begin_exit_cards_2d(rt)
+        end
+    end
+end
+
 function Podium.update(dt)
     local step_dt = math.min(dt or 0.016, 0.1)
     if ml.get_gui() == 0 then
@@ -6956,7 +7104,6 @@ function Podium.update(dt)
                 end
                 podium_enter_phase("CAM_TO_START")
             else
-                ml.play_2d_sound(SFX.FANFARE, 150)
                 podium_enter_phase("CUP_FINISHED")
             end
         end
@@ -6974,10 +7121,7 @@ function Podium.update(dt)
             end
         end
     elseif p == "FALLBACK_2D_CARDS" then
-        rt.phase_timer = rt.phase_timer + step_dt
-        if rt.phase_timer >= (tm.cards_2d_hold_sec or 8.0) then
-            podium_enter_phase("FINAL_MESSAGES")
-        end
+        Podium.update_cards_2d(rt, step_dt)
     elseif p == "REVEAL_3RD" then
         podium_update_reveal_stage(step_dt, 3, "REVEAL_2ND")
     elseif p == "REVEAL_2ND" then
@@ -7070,7 +7214,14 @@ function Podium.handle_accept()
             podium_enter_phase("FALLBACK_2D_CARDS")
         end
     elseif p == "FALLBACK_2D_CARDS" then
-        podium_enter_phase("FINAL_MESSAGES")
+        -- Two-step smart skip: 1st press reveals all remaining cards into final hold; 2nd press slides cards down to FINAL_MESSAGES
+        if rt.cards_2d and not rt.cards_2d.done then
+            Podium.complete_cards_2d(rt)
+        elseif rt.cards_2d and not rt.cards_2d.exiting then
+            Podium.begin_exit_cards_2d(rt)
+        else
+            podium_enter_phase("FINAL_MESSAGES")
+        end
     elseif p == "REVEAL_3RD" or p == "REVEAL_2ND" or p == "REVEAL_1ST" then
         local place = (p == "REVEAL_3RD") and 3 or ((p == "REVEAL_2ND") and 2 or 1)
         local next_phase = (p == "REVEAL_3RD") and "REVEAL_2ND" or ((p == "REVEAL_2ND") and "REVEAL_1ST" or "CAM_TO_PODIUM")
@@ -12508,36 +12659,96 @@ function UI.draw_podium_overlay(dt)
         return
     end
 
-    -- Custom Frontend Fallback: 2D Gold / Silver / Bronze Podium Cards
+    -- Custom Frontend Fallback: 2D Gold / Silver / Bronze Podium Cards (sequential 3rd -> 2nd -> 1st reveal + slide-down exit)
     if p == "FALLBACK_2D_CARDS" then
+        local tm        = PODIUM_CONFIG.timings or {}
+        local anim_sec  = math.max(0.05, tm.cards_2d_anim_sec or 0.38)
+        local flash_sec = math.max(0.10, tm.cards_2d_flash_sec or 0.85)
+        local c2d       = rt.cards_2d
+
+        local exit_oy = 0
+        if c2d and c2d.exiting then
+            local exit_dur = math.max(0.001, (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.slide_duration) or 0.35)
+            local et = clamp((c2d.exit_elapsed or 0) / exit_dur, 0.0, 1.0)
+            exit_oy = math.floor(sh * et)
+        end
+
         local top_w = math.min(1040, sw - 120)
         local top_x = (sw - top_w) / 2
-        ml.draw_rect(top_x - 6, 34, top_w + 12, 84, 12, 15, 24, 195)
+        UI.begin_xf(0, exit_oy, 1.0)
+        UI.rect(top_x - 6, 34, top_w + 12, 84, 12, 15, 24, 195)
         draw_frame(top_x, 38, top_w, 76, 230, 194, 0, 255, 0.9)
         draw_centered_sprite_text(sw / 2, 58, podium_text("cup_finished", "podium_cup_done", App.cup_name), 255, 225, 80, 255, 0.88)
+        UI.end_xf()
+
+        -- Vertically center the podium cluster so the 3rd-place box midpoint sits at sh/2 (with aligned bottoms)
+        local h3 = 300
+        local bottom_y = math.floor(sh / 2 + h3 / 2)
+        local min_bottom = 126 + 390
+        local max_bottom = sh - 66
+        if min_bottom <= max_bottom then
+            bottom_y = clamp(bottom_y, min_bottom, max_bottom)
+        end
 
         local podium_cfg = {
-            { place = 2, label = podium_text("place_2nd", "podium_place_2nd"), col = { 200, 210, 225 }, offset_x = -330, offset_y = 70, h = 340 },
-            { place = 1, label = podium_text("place_1st", "podium_place_1st"), col = { 245, 205,  45 }, offset_x =    0, offset_y = 20, h = 390 },
-            { place = 3, label = podium_text("place_3rd", "podium_place_3rd"), col = { 205, 130,  70 }, offset_x =  330, offset_y = 110, h = 300 },
+            { place = 2, label = podium_text("place_2nd", "podium_place_2nd"), col = { 200, 210, 225 }, offset_x = -330, h = 340 },
+            { place = 1, label = podium_text("place_1st", "podium_place_1st"), col = { 245, 205,  45 }, offset_x =    0, h = 390 },
+            { place = 3, label = podium_text("place_3rd", "podium_place_3rd"), col = { 205, 130,  70 }, offset_x =  330, h = 300 },
         }
-        local base_y = 170
         for _, cfg in ipairs(podium_cfg) do
-            local r = sorted[cfg.place]
-            if r then
+            local r   = sorted[cfg.place]
+            local pst = c2d and c2d.places and c2d.places[cfg.place]
+            if r and (not c2d or (pst and pst.box_shown)) then
                 local cw = 290
                 local cx = (sw / 2) + cfg.offset_x - (cw / 2)
-                local cy = base_y + cfg.offset_y
-                ml.draw_rect(cx - 6, cy - 6, cw + 12, cfg.h + 12, 14, 18, 30, 210)
+                local cy = bottom_y - cfg.h
+
+                local box_t = pst and clamp((pst.box_elapsed or 0) / anim_sec, 0.0, 1.0) or 1.0
+                local box_inv = 1.0 - box_t
+                local box_ease = 1.0 - (box_inv * box_inv * box_inv)
+                local box_oy = math.floor((1.0 - box_ease) * 34)
+
+                -- Step a/c/e: Card frame + place header fade & rise smoothly into place
+                UI.begin_xf(0, box_oy + exit_oy, box_ease)
+                UI.rect(cx - 6, cy - 6, cw + 12, cfg.h + 12, 14, 18, 30, 210)
                 draw_frame(cx, cy, cw, cfg.h, cfg.col[1], cfg.col[2], cfg.col[3], 255, 1.0)
+
+                -- Brief golden highlight flash when 1st-place winner content is revealed
+                if cfg.place == 1 and c2d and c2d.winner_flash ~= nil then
+                    local ft = c2d.winner_flash / flash_sec
+                    if ft < 1.0 then
+                        local intensity
+                        if ft < 0.15 then
+                            intensity = ft / 0.15
+                        else
+                            local rem = 1.0 - (ft - 0.15) / 0.85
+                            intensity = rem * rem
+                        end
+                        UI.rect(cx + 2, cy + 2, cw - 4, cfg.h - 4, 255, 225, 95, math.floor(115 * intensity))
+                        draw_frame(cx - 3, cy - 3, cw + 6, cfg.h + 6, 255, 240, 140, math.floor(200 * intensity), 1.0)
+                    end
+                end
+
                 if cfg.place == 1 then
                     draw_bold_centered_text(cx + cw / 2, cy + 20, cfg.label, cfg.col[1], cfg.col[2], cfg.col[3], 255, 1.05)
                 else
                     draw_centered_sprite_text(cx + cw / 2, cy + 20, cfg.label, cfg.col[1], cfg.col[2], cfg.col[3], 255, 0.90)
                 end
-                draw_carbox_by_model(r.model_id, cx + (cw - 132) / 2, cy + 72, 132, 132, 255, 255, 255, 255)
-                draw_centered_sprite_text(cx + cw / 2, cy + 218, format_podium_racer_name(r, rt.human_count), 255, 255, 255, 255, 0.74)
-                draw_centered_sprite_text(cx + cw / 2, cy + 254, string.format("%d %s", r.points or 0, Locale.t("pts_short")), 255, 225, 90, 255, 0.70)
+                UI.end_xf()
+
+                -- Step b/d/f: Carbox + racer name + points fade & drop gently in
+                if not c2d or (pst and pst.content_shown) then
+                    local cnt_t = pst and clamp((pst.content_elapsed or 0) / anim_sec, 0.0, 1.0) or 1.0
+                    local cnt_inv = 1.0 - cnt_t
+                    local cnt_ease = 1.0 - (cnt_inv * cnt_inv * cnt_inv)
+                    local cnt_oy = -math.floor((1.0 - cnt_ease) * 26)
+
+                    UI.begin_xf(0, box_oy + cnt_oy + exit_oy, box_ease * cnt_ease)
+                    draw_carbox_by_model(r.model_id, cx + (cw - 132) / 2, cy + 72, 132, 132, 255, 255, 255, 255)
+                    draw_centered_sprite_text(cx + cw / 2, cy + 218, format_podium_racer_name(r, rt.human_count), 255, 255, 255, 255, 0.74)
+                    draw_centered_sprite_text(cx + cw / 2, cy + 254, string.format("%d %s", r.points or 0, Locale.t("pts_short")), 255, 225, 90, 255, 0.70)
+                    UI.end_xf()
+                end
             end
         end
         draw_podium_skip_hint(sw, sh)

@@ -71,7 +71,7 @@ RVGL Lua Modloader has no native API to invoke built-in `CAMPOS` IDs (`18..23`) 
 Active `CAMPOS` keys: `PODIUMSTART (18)`, `PODIUM (19)`, `PODIUMVIEW1 (20)`, `PODIUMVIEW2 (21)`, `PODIUMVIEW3 (22)`. (`PODIUMLOSE (23)` is intentionally unused.)
 
 1. **Mode 1 — Default Stock Frontend (`levels/frontend`, `>= 3` frontend cars):** Runs the full 13-stage 3D animated podium ceremony using the live-calibrated `PODIUM_CONFIG.stock_campos`, `stock_pedestals`, `trophy.absolute_pos`, and `vfx` settings.
-2. **Mode 2 — Any Custom Frontend (2D Podium Cards — `FALLBACK_2D_CARDS`):** Leaves the custom frontend's camera and cars untouched and runs: Stage 3 (`CUP_FINISHED`) → **2D Gold/Silver/Bronze Podium Cards** (`cards_2d_hold_sec = 8.0s`, with sphere-randomized Fireworks `19` launching `200` units in front of the live camera through the end of Stage 9) → Stage 9/10 (`FINAL_MESSAGES` / `MESSAGES_HOLD`) → Stage 11 (`FINAL_STANDINGS`) → Stage 12 (`FINAL_RACE_SUMMARY`) → Stage 13 (`EXIT_TO_MENU`).
+2. **Mode 2 — Any Custom Frontend (2D Podium Cards — `FALLBACK_2D_CARDS`):** Leaves the custom frontend's camera and cars untouched and runs: Stage 3 (`CUP_FINISHED`) → **Animated 2D Gold/Silver/Bronze Podium Cards** (vertically centered so the 3rd-place card midpoint sits at `sh/2` with aligned bottoms, revealing `3rd → 2nd → 1st` sequentially — rising box+title (`SFX.NAV`) then dropping carbox+name+points (`SFX.CONFIRM` / `SFX.FANFARE` + golden highlight flash on 1st), auto-skipping missing places for `< 3` racers, with two-step `ENTER` smart skip and sphere-randomized Fireworks `19` starting on the first box through the end of Stage 9, followed by `cards_2d_hold_sec = 8.0s` and a downward `MENU_ANIM_CONFIG.slide_duration` slide-out transition) → Stage 9/10 (`FINAL_MESSAGES` / `MESSAGES_HOLD`) → Stage 11 (`FINAL_STANDINGS`) → Stage 12 (`FINAL_RACE_SUMMARY`) → Stage 13 (`EXIT_TO_MENU`).
 
 ### 3.2 Look-At Math, Smooth Glides & `GUI 0` Return
 
@@ -194,7 +194,12 @@ local PODIUM_CONFIG = {
         podium_showcase_sec = 30.0,
         msg_step_sec        = 2.00,
         msg_hold_sec        = 15.0,
-        cards_2d_hold_sec   = 8.00,
+        cards_2d_start_delay_sec   = 0.35,
+        cards_2d_content_delay_sec = 1.00,
+        cards_2d_next_place_sec    = 1.80,
+        cards_2d_anim_sec          = 0.38,
+        cards_2d_flash_sec         = 0.85,
+        cards_2d_hold_sec          = 8.00,
         skip_debounce_sec   = 0.28,
     },
 
