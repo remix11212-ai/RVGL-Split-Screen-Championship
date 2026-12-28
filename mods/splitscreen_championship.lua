@@ -17,7 +17,8 @@ local MAX_CUP_STAGES    = 50   -- Safety cap on tracks per cup in Pre-Start Trac
 
 -- Custom GUI menu transition timings (seconds; set to 0 to disable)
 local MENU_ANIM_CONFIG = {
-    slide_duration = 0.35, -- Linear slide-in (from left) & slide-out (down) duration for animated custom menus
+    slide_duration          = 0.35, -- Linear slide-in (from left) & slide-out (down) duration for animated custom menus
+    podium_quit_gui1_park_y = 1550, -- Off-screen Y for hidden GUI 1 in 640x480 space (~1550 opens GUI 21 right after 0.35s standings slide-out; lower=earlier, higher=later)
 }
 
 -- ################################################################################################################################ --
@@ -1054,6 +1055,7 @@ local STRINGS = {
         prompt_to_podium_pad       = "Press A for Final Podium",
         loading_next_track         = "NEXT TRACK: %s",
         loading_podium             = "PREPARING FINAL PODIUM...",
+        podium_quit_caption        = "Proceed to Podium Ceremony?",
         podium_title               = "CHAMPIONSHIP COMPLETE!",
         podium_standings           = "FINAL CHAMPIONSHIP STANDINGS",
         podium_race_summary        = "ALL RACES SUMMARY",
@@ -1350,6 +1352,7 @@ local STRINGS = {
         prompt_to_podium_pad       = "Nacisnij A - Podium koncowe",
         loading_next_track         = "NASTEPNY TOR: %s",
         loading_podium             = "PRZYGOTOWYWANIE PODIUM...",
+        podium_quit_caption        = "Przejsc do Ceremonii Podium?",
         podium_title               = "MISTRZOSTWA ZAKONCZONE!",
         podium_standings           = "KONCOWA KLASYFIKACJA MISTRZOSTW",
         podium_race_summary        = "PODSUMOWANIE WSZYSTKICH WYSCIGOW",
@@ -3374,6 +3377,7 @@ local SettingsBackup = {
     standings_pause_color = nil,
     standings_slowed_cpus = nil,
     gui1_normal_pos       = nil,
+    gui0_normal_pos       = nil,
     cup_cam_override        = false,
     gui20_override          = false,
     gui2_override           = false,
@@ -3519,6 +3523,23 @@ function SettingsBackup.restore_gui2_patch()
     end
 end
 
+function SettingsBackup.hide_and_close_gui0()
+    local gui = ml.get_gui and ml.get_gui() or -1
+    if gui == 0 then
+        if ml.get_gui_pos and ml.set_gui_pos then
+            local gx, gy = ml.get_gui_pos()
+            if gx ~= nil and gy ~= nil and gx >= -50 and gx <= 700 and gy >= -50 and gy <= 520 then
+                SettingsBackup.gui0_normal_pos = { x = gx, y = gy }
+            end
+            -- Move off-screen before closing so GUI 0 never flashes or slides visibly on Podium entry
+            ml.set_gui_pos(-600, 1000)
+        end
+        ml.close_gui()
+    elseif gui ~= -1 then
+        ml.close_gui()
+    end
+end
+
 function SettingsBackup.restore_podium_scene()
     local pb = SettingsBackup.podium_backup
     if not pb then return end
@@ -3634,14 +3655,16 @@ end
 
 -- Holds an input-locked, off-screen native Pause Menu (GUI 1) during POST_RACE_* and in-race
 -- STAGE_TRANSITION_FADE so Up/Down spectator car-switching and Esc are locked cleanly.
-function SettingsBackup.maintain_gui1_lock()
+-- When armed_quit is true (final stage returning to a custom frontend), disables gui_override
+-- and pins cursor to quit_row (Quit, string_id 138) so RVGL's native Quit tears down cleanly.
+function SettingsBackup.maintain_gui1_lock(armed_quit, quit_row)
     if not SettingsBackup.gui1_lock then return end
     if not ml.is_in_race() then
         SettingsBackup.set_standings_pause(false)
         return
     end
 
-    SettingsBackup.set_standings_override(true)
+    SettingsBackup.set_standings_override(not (armed_quit == true))
     SettingsBackup.set_nav_sfx_muted(true)
 
     local gui = ml.get_gui and ml.get_gui() or -1
@@ -3664,21 +3687,28 @@ function SettingsBackup.maintain_gui1_lock()
         end
         if ml.get_gui_pos and ml.set_gui_pos then
             local gx, gy = ml.get_gui_pos()
-            if gx ~= nil and gy ~= nil and gx > -2000 and gy > -2000 then
+            if gx ~= nil and gy ~= nil and gx >= -50 and gx <= 700 and gy >= -50 and gy <= 520 then
                 if SettingsBackup.standings_pause_pos == nil then
                     SettingsBackup.standings_pause_pos = { x = gx, y = gy }
                 end
                 SettingsBackup.gui1_normal_pos = { x = gx, y = gy }
             end
-            if gx == nil or gy == nil or gx > -2000 or gy > -2000 then
-                ml.set_gui_pos(-4000, -4000)
+            local park_y = (MENU_ANIM_CONFIG and MENU_ANIM_CONFIG.podium_quit_gui1_park_y) or 1550
+            if park_y < 680 then park_y = 680 end
+            if gx == nil or gy == nil or gx > -400 or gy < (park_y - 50) then
+                -- Park off the LEFT edge (x = -600) so RVGL's left-entry slide-in never crosses the
+                -- visible screen (avoiding any diagonal flash), while park_y (~1550) times GUI 21
+                -- to open cleanly right after POST_RACE_STANDINGS finishes sliding out.
+                ml.set_gui_pos(-600, park_y)
             end
         end
-        -- Pin hidden Pause Menu cursor to row 0 (Continue) so Left/Right in -dev mode never cycles Edit Mode
+        -- Pin hidden Pause Menu cursor: to quit_row (Quit 138) when armed for native custom-frontend exit,
+        -- otherwise to row 0 (Continue) so Left/Right in -dev mode never cycles Edit Mode.
         if ml.set_current_gui_selected_response then
+            local target_row = (armed_quit and quit_row ~= nil) and quit_row or 0
             local sel = ml.get_current_gui_selected_response and ml.get_current_gui_selected_response()
-            if sel ~= 0 then
-                ml.set_current_gui_selected_response(0)
+            if sel ~= target_row then
+                ml.set_current_gui_selected_response(target_row)
             end
         end
     end
@@ -3722,14 +3752,14 @@ end
 
 -- Keeps spectator car-switching/Esc locked via hidden GUI 1 during Post-Race Standings
 -- and the in-race Stage Transition Fade.
-function SettingsBackup.maintain_standings_pause()
+function SettingsBackup.maintain_standings_pause(armed_quit, quit_row)
     if not SettingsBackup.standings_pause then return end
     if not ml.is_in_race() then
         SettingsBackup.set_standings_pause(false)
         return
     end
 
-    SettingsBackup.maintain_gui1_lock()
+    SettingsBackup.maintain_gui1_lock(armed_quit, quit_row)
 end
 
 function SettingsBackup.set_standings_pause(enabled, cpu_cids)
@@ -6582,6 +6612,8 @@ local function podium_prepare_final_messages(sorted)
 end
 
 function Podium.begin(is_mock)
+    -- Immediately hide & dismiss GUI 0 before any other podium work so the native Main Menu never flashes
+    SettingsBackup.hide_and_close_gui0()
     if not is_mock then
         Persistence.clear()
     end
@@ -6613,10 +6645,6 @@ function Podium.begin(is_mock)
     App.podium_summary_scroll_col_vis = 0
     App.state                         = "PODIUM_CEREMONY"
     App.input_unlock_time    = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
-
-    if ml.get_gui() ~= -1 then
-        ml.close_gui()
-    end
 
     local folder = ml.get_current_level_folder() or ""
     local is_3d, campos, pedestals = resolve_podium_scene(folder)
@@ -6875,7 +6903,7 @@ end
 function Podium.update(dt)
     local step_dt = math.min(dt or 0.016, 0.1)
     if ml.get_gui() == 0 then
-        ml.close_gui()
+        SettingsBackup.hide_and_close_gui0()
     end
 
     local rt = Podium.rt
@@ -7128,6 +7156,9 @@ function Podium.exit_to_main_menu()
     App.stage_results = {}
     App.podium_cam    = nil
     ml.open_gui(0)
+    if SettingsBackup.gui0_normal_pos and ml.set_gui_pos and (ml.get_gui and ml.get_gui() == 0) then
+        ml.set_gui_pos(SettingsBackup.gui0_normal_pos.x, SettingsBackup.gui0_normal_pos.y)
+    end
 end
 
 -- Cup Results CSV + Companion _Details.txt Exporter (Stage 11 & Stage 12)
@@ -8379,6 +8410,16 @@ function MenuFlow.update_frontend()
     if gui == 0 and App.state == "IDLE" then
         App.menu_stack_dirty       = false
         App.idle_missing_gui_since = nil
+        if ml.get_gui_pos then
+            local gx, gy = ml.get_gui_pos()
+            if gx ~= nil and gy ~= nil then
+                if gx >= -50 and gx <= 700 and gy >= -50 and gy <= 520 then
+                    SettingsBackup.gui0_normal_pos = { x = gx, y = gy }
+                elseif SettingsBackup.gui0_normal_pos and ml.set_gui_pos then
+                    ml.set_gui_pos(SettingsBackup.gui0_normal_pos.x, SettingsBackup.gui0_normal_pos.y)
+                end
+            end
+        end
     end
 
     -- 1. Inject native Championship button onto GUI 20 (Multi-Player Mode Menu)
@@ -8668,7 +8709,7 @@ function MenuFlow.update_pause_menu()
         if ml.get_gui_pos then
             local gx, gy = ml.get_gui_pos()
             if gx ~= nil and gy ~= nil then
-                if gx > -2000 and gy > -2000 then
+                if gx >= -50 and gx <= 700 and gy >= -50 and gy <= 520 then
                     SettingsBackup.gui1_normal_pos = { x = gx, y = gy }
                 elseif SettingsBackup.gui1_normal_pos and ml.set_gui_pos then
                     ml.set_gui_pos(SettingsBackup.gui1_normal_pos.x, SettingsBackup.gui1_normal_pos.y)
@@ -8799,7 +8840,92 @@ function MenuFlow.update_post_race_pause_menu()
     end
 end
 
+function MenuFlow.is_custom_frontend_selected()
+    if ml.get_selected_frontend and ml.get_level_folder then
+        local fe_id = ml.get_selected_frontend()
+        if fe_id ~= nil then
+            local fe_folder = ml.get_level_folder(fe_id)
+            if fe_folder and fe_folder ~= "" then
+                return string.lower(fe_folder) ~= "frontend"
+            end
+        end
+    end
+    return false
+end
+
+function MenuFlow.find_current_gui1_quit_button()
+    if not ml.get_current_gui_buttons_count or not ml.get_current_gui_button_string_id then
+        return nil
+    end
+    local cnt = ml.get_current_gui_buttons_count() or 0
+    for i = 0, cnt - 1 do
+        local sid = ml.get_current_gui_button_string_id(i)
+        if sid == 138 then
+            return i
+        end
+    end
+    for i = cnt - 1, 0, -1 do
+        local sid = ml.get_current_gui_button_string_id(i)
+        if sid and sid >= 0 and ml.read_string then
+            local txt = (ml.read_string(sid) or ""):lower()
+            if txt:find("quit", 1, true) or txt:find("wyjsc", 1, true) or txt:find("exit", 1, true) then
+                return i
+            end
+        end
+    end
+    return (cnt > 0) and (cnt - 1) or nil
+end
+
+function MenuFlow.is_native_podium_quit_armed()
+    return ml.is_in_race()
+        and App.state == "POST_RACE_FINAL"
+        and App.stage_index > #(App.stages or {})
+        and MenuFlow.is_custom_frontend_selected()
+        and (ml.time_now() or 0) >= (App.input_unlock_time or 0)
+        and not UI.is_anim_blocking("POST_RACE_STANDINGS")
+end
+
 function MenuFlow.on_gui_response(gui_id, response)
+    -- 0a. Native GUI 1 Quit -> GUI 21 confirmation for custom frontends (bypasses ml.quit_race() visibox bug)
+    if gui_id == 1 and MenuFlow.is_native_podium_quit_armed() then
+        local quit_idx = MenuFlow.find_current_gui1_quit_button()
+        if quit_idx ~= nil and response == quit_idx then
+            App.native_podium_quit_pending       = true
+            App.native_podium_quit_gui21_patched = false
+            App.state                            = "RETURNING_TO_PODIUM"
+            SettingsBackup.gui1_lock             = false
+            SettingsBackup.standings_pause       = false
+            SettingsBackup.standings_pause_pos   = nil
+            SettingsBackup.standings_pause_color = nil
+            SettingsBackup.set_standings_override(false)
+            SettingsBackup.set_nav_sfx_muted(false)
+            SettingsBackup.restore_cpu_cars()
+            if ml.set_gui_yes_or_no_text then
+                ml.set_gui_yes_or_no_text(0, Locale.t("podium_quit_caption"))
+                ml.set_gui_yes_or_no_text(1, Locale.t("yes"))
+                ml.set_gui_yes_or_no_text(2, Locale.t("no"))
+            end
+            UI.start_slide_out("POST_RACE_STANDINGS")
+            return
+        end
+    end
+
+    if gui_id == 21 and App.state == "RETURNING_TO_PODIUM" and App.native_podium_quit_pending then
+        if response == 0 then
+            App.native_podium_quit_pending       = false
+            App.native_podium_quit_gui21_patched = false
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        else
+            App.native_podium_quit_pending       = false
+            App.native_podium_quit_gui21_patched = false
+            App.state                            = "POST_RACE_FINAL"
+            App.input_unlock_time                = (ml.time_now() or 0) + 0.35
+            SettingsBackup.set_standings_pause(true)
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+        end
+        return
+    end
+
     -- 1. Handle our own isolated GUI 21 prompts
     if gui_id == 21 and App.active_yesno_mode ~= nil then
         local mode = App.active_yesno_mode
@@ -11600,7 +11726,7 @@ function UI.draw_post_race_standings(dt)
     draw_frame(wx, wy, win_w, win_h, tr, tg, tb, 255, 1.0)
 
     -- Header
-    local disp_stage = (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE") and math.max(1, App.stage_index - 1) or App.stage_index
+    local disp_stage = (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE" or App.state == "RETURNING_TO_PODIUM") and math.max(1, App.stage_index - 1) or App.stage_index
     local st = App.stages[disp_stage]
     local is_final_stage = (disp_stage >= #App.stages)
 
@@ -11693,7 +11819,7 @@ function UI.draw_post_race_standings(dt)
 
                 if row.pending_points > 0 then
                     draw_ui_text(col_add, text_y, "+" .. tostring(row.pending_points), 95, 255, 125, 255, font_sc)
-                elseif (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE") and row.awarded_points > 0 then
+                elseif (App.state == "POST_RACE_FINAL" or App.state == "STAGE_TRANSITION_FADE" or App.state == "RETURNING_TO_PODIUM") and row.awarded_points > 0 then
                     draw_ui_text(col_add, text_y, "(+" .. tostring(row.awarded_points) .. ")", 150, 210, 160, 255, font_sc * 0.88)
                 else
                     draw_ui_text(col_add, text_y, "+0", 140, 140, 150, 255, font_sc * 0.88)
@@ -13809,7 +13935,9 @@ function on_level_start()
         end
         MenuFlow.cancel_pending_transition()
         MenuFlow.cancel_prevmenu_repair()
-        App.cup_cam_pulse_active = false
+        App.cup_cam_pulse_active             = false
+        App.native_podium_quit_pending       = false
+        App.native_podium_quit_gui21_patched = false
         SettingsBackup.restore_gui2_patch()
         SettingsBackup.restore_post_race_pause_buttons()
         SettingsBackup.set_finish_prompt_hidden(false)
@@ -13821,6 +13949,7 @@ function on_level_start()
         SettingsBackup.set_nav_sfx_muted(false)
         SettingsBackup.restore_pause_patch()
         SettingsBackup.set_track_sfx_muted(false)
+        if ml.enable_hud then ml.enable_hud(true) end
 
         if App.state == "RETURNING_TO_PODIUM" then
             Podium.begin()
@@ -13929,6 +14058,10 @@ function on_key_pressed(key, action, player_id)
         elseif is_right_input(key, action) then scroll_delta = 6 end
 
         if scroll_delta ~= 0 then
+            if MenuFlow.is_native_podium_quit_armed() and ml.get_gui and ml.get_gui() == 1 and ml.set_current_gui_selected_response then
+                local qidx = MenuFlow.find_current_gui1_quit_button()
+                if qidx ~= nil then ml.set_current_gui_selected_response(qidx) end
+            end
             local _, sh = ml.get_screen_size()
             local lay = get_standings_layout(sh or 1080)
             if lay.max_scroll > 0 then
@@ -13942,6 +14075,10 @@ function on_key_pressed(key, action, player_id)
         end
 
         if ml.time_now() >= App.input_unlock_time and is_accept_input(key, action) then
+            if App.state == "POST_RACE_FINAL" and MenuFlow.is_native_podium_quit_armed() then
+                -- Let RVGL's native GUI 1 Quit button handle Enter/A so custom frontends tear down & reload cleanly
+                return
+            end
             ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
             if App.state == "POST_RACE_PRE_TALLY" then
                 App.state = "POST_RACE_TALLYING"
@@ -14116,6 +14253,32 @@ function update(dt)
         return
     end
 
+    if App.state == "RETURNING_TO_PODIUM" then
+        if App.native_podium_quit_pending then
+            local standings_sliding = (UI.anim.active and UI.anim.screen == "POST_RACE_STANDINGS")
+            local gui = ml.get_gui and ml.get_gui() or -1
+            if gui == 21 and not App.native_podium_quit_gui21_patched then
+                App.native_podium_quit_gui21_patched = true
+                if ml.set_gui_yes_or_no_text then
+                    ml.set_gui_yes_or_no_text(0, Locale.t("podium_quit_caption"))
+                    ml.set_gui_yes_or_no_text(1, Locale.t("yes"))
+                    ml.set_gui_yes_or_no_text(2, Locale.t("no"))
+                end
+                if ml.refresh_current_gui_size then
+                    ml.refresh_current_gui_size()
+                end
+                if ml.set_current_gui_selected_response then
+                    ml.set_current_gui_selected_response(0)
+                end
+            end
+
+            if standings_sliding then
+                UI.draw_post_race_standings(dt)
+            end
+        end
+        return
+    end
+
     if App.state == "STAGE_TRANSITION_FADE" then
         SettingsBackup.maintain_standings_pause()
         App.fade_timer = App.fade_timer + (dt or 0)
@@ -14134,7 +14297,9 @@ function update(dt)
     end
 
     if App.state == "POST_RACE_PRE_TALLY" or App.state == "POST_RACE_TALLYING" or App.state == "POST_RACE_FINAL" then
-        SettingsBackup.maintain_standings_pause()
+        local armed_quit = MenuFlow.is_native_podium_quit_armed()
+        local quit_row   = armed_quit and MenuFlow.find_current_gui1_quit_button() or nil
+        SettingsBackup.maintain_standings_pause(armed_quit, quit_row)
 
         if App.state == "POST_RACE_TALLYING" then
             App.tally_timer = App.tally_timer + (dt or 0)
@@ -14174,7 +14339,9 @@ function on_profile_change(previous_profile, current_profile)
     SettingsBackup.restore_all()
     Podium.rt                  = nil
     App.state                    = "IDLE"
-    App.cup_cam_pulse_active     = false
+    App.cup_cam_pulse_active             = false
+    App.native_podium_quit_pending       = false
+    App.native_podium_quit_gui21_patched = false
     App.cup_cam_pulse_gui        = nil
     App.cup_cam_pulse_target_cid = nil
     App.cup_cam_pulse_started_at = 0

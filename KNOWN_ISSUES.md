@@ -59,6 +59,8 @@ Orginal cup format needs simply ommit these tracks, or later, in cup customizait
 
 ## Custom Cup mod doesn't work with XMenu
 
+Note: Should be Fixed since v1.0.9! TODO test
+
 What:
 While using https://www.revoltworld.net/dl/xmenu-rvgl/ Custom cup doesn't work! 
 While menu LUA changes seems to work fine, when cup/race starts, all custom settings are ignored and most likely replaced with revolt defaults.
@@ -73,7 +75,7 @@ As a workaround (for e.g. any Chaos mod) - LUA SMenu works fine. https://www.rev
 
 
 
-# Post-race car slowness is a bit wierd
+## Post-race car slowness is a bit wierd
 
 What:
 After race is finished and custom standings shows, cars are driving slowly (no pausse or completely stop)
@@ -85,3 +87,16 @@ Disable AI breaks split-screen, and rest of the methods looks clunky without dir
 Potential solution:
 Already done car slowness, maybe future refactor will make it better.
 Alternative - LUA finctions update for game/physics pause.
+
+
+## YES/NO quesion before going to the podium
+
+What:
+After final track is finished and Cup ends, the YES/NO monit with "Start the podium" is visible. 
+
+Reason:
+This is a workaround for broken LUA "ml.quit_race()" ("back to the menu" function). 
+While it mostly works fine, it corrupts visivboxes for the menu. It's not an issue in the original menu as it doesn't have Visiboxes. But on cutom menus, map can be corrupted.
+
+Workaround:
+Reused original pause "quit" function with Yes/No monit which cannot be easy bypassed.
