@@ -5558,10 +5558,11 @@ local function start_current_stage()
 
     local race_mode = App.get_race_game_mode()
     Persistence.save()
-    log_info(string.format("Starting Stage %d/%d: %s (mode=%d, level_id=%d, laps=%d, cars=%d, native=%d, pickups=%s)",
-        App.stage_index, #App.stages, stage.name, race_mode, stage.level_id, laps, total_cars, native_cars, tostring(App.opt_pickups)))
+    local loading_flag = ml.is_in_loading_screen and ml.is_in_loading_screen() or false
+    log_info(string.format("Starting Stage %d/%d: %s (mode=%d, level_id=%d, laps=%d, cars=%d, native=%d, pickups=%s, loading_flag=%s)",
+        App.stage_index, #App.stages, stage.name, race_mode, stage.level_id, laps, total_cars, native_cars, tostring(App.opt_pickups), tostring(loading_flag)))
 
-    ml.start_race({
+    local started = ml.start_race({
         level_id          = stage.level_id,
         game_mode         = race_mode,
         difficulty        = App.difficulty,
@@ -5570,6 +5571,9 @@ local function start_current_stage()
         pickups           = (App.opt_pickups == true),
         car_model_id_list = model_list,
     })
+    if started == false then
+        log_info("WARNING: ml.start_race() returned false for Stage " .. tostring(App.stage_index))
+    end
 end
 
 local function record_car_finish(car_id, source)
@@ -7773,12 +7777,23 @@ end
 
 function MenuFlow.is_frontend_setup_state()
     local s = App.state
-    return s == "SELECT_CUP"
+    if s == "SELECT_CUP"
         or s == "PRE_START_SETTINGS"
         or s == "TRANSITIONING"
         or s == "SELECT_DIFFICULTY"
         or s == "SELECT_NAMES"
         or s == "SELECT_CARS"
+        or s == "RESUME_PROMPT"
+        or s == "STAGE_TRANSITION_FADE"
+        or s == "PODIUM_CEREMONY" then
+        return true
+    end
+    -- Custom frontends with identical camera points (e.g. frontendh1/h2/h4) can leave RVGL's
+    -- is_in_loading_screen() flag stuck true after menu transitions even while a native GUI is open.
+    if s == "IDLE" and (not ml.is_in_race()) and (ml.get_gui() or -1) >= 0 then
+        return true
+    end
+    return false
 end
 
 function MenuFlow.restore_cup_cam_saved_champ()
@@ -13757,6 +13772,9 @@ local function handle_prestart_key(key, action)
                 App.fade_timer  = 0
                 App.fade_source = nil
                 App.state       = "STAGE_TRANSITION_FADE"
+                if ml.is_in_loading_screen and ml.is_in_loading_screen() then
+                    log_info("Entered STAGE_TRANSITION_FADE from Pre-Start while ml.is_in_loading_screen()==true (bypassed safely).")
+                end
             end)
         else
             -- Convenience: pressing Enter on a setting advances cursor toward Start
