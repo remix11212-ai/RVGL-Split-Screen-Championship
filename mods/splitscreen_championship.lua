@@ -12,7 +12,7 @@ local draw_frame, draw_panel, draw_frame_text_box, draw_carbox_by_model
 -- USER-CONFIGURABLE SETTINGS
 -- ################################################################################################################################ --
 
-local MAX_LAPS_OVERRIDE = 50   -- Maximum selectable lap override in Pre-Start UI (RVGL supports 1..2147483647)
+local MAX_LAPS_OVERRIDE = 255  -- Maximum selectable lap override in Pre-Start UI (RVGL supports 1..2147483647)
 local MAX_CUP_STAGES    = 50   -- Safety cap on tracks per cup in Pre-Start Track Management
 
 -- Custom GUI menu transition timings (seconds; set to 0 to disable)
@@ -945,6 +945,11 @@ local STRINGS = {
         cup_diff_2                  = "Normal",
         cup_diff_3                  = "Hard",
         cup_diff_4                  = "Extreme",
+        track_diff_unknown          = "Unknown",
+        track_diff_easy             = "Easy",
+        track_diff_medium           = "Medium",
+        track_diff_hard             = "Hard",
+        track_diff_extreme          = "Extreme",
         cup_obtain_m1               = "Never",
         cup_obtain_0                = "Always",
         cup_obtain_1                = "After Easy Cup",
@@ -977,8 +982,8 @@ local STRINGS = {
         edit_map_random_hint        = "TAB to randomize map",
         edit_map_random_hint_pad    = "Y to randomize map",
         edit_laps_title    = "CHANGE LAPS",
-        edit_laps_step     = "LEFT/RIGHT: +/-1  |  UP/DOWN: +/-5",
-        edit_laps_step_pad = "D-PAD L/R: +/-1  |  U/D: +/-5",
+        edit_laps_step     = "LEFT/RIGHT: +/-1  |  LSHIFT + L/R: +/-5",
+        edit_laps_step_pad = "D-PAD L/R: +/-1  |  RT + L/R: +/-5",
         move_map_badge     = "MOVING",
         reset_title        = "RESET TO CUP DEFAULTS",
         reset_confirm_msg  = "Do you want to reset all Cup modifications to default?",
@@ -1030,8 +1035,8 @@ local STRINGS = {
         prestart_hint_edit_map_pad       = "D-PAD L/R: Map | U/D: Mirror/Rev | Y: Random | A: Accept | B: Back",
         prestart_hint_edit_map_clear     = "L/R: Map | U/D: Mir/Rev | TAB: Random | BS/ESC: Clear Filter | ENTER: OK",
         prestart_hint_edit_map_clear_pad = "D-PAD L/R: Map | U/D: Mirror/Rev | Y: Random | B: Clear Filter | A: Accept",
-        prestart_hint_edit_laps        = "LEFT/RIGHT: +/-1 | UP/DOWN: +/-5 | ENTER: Accept | ESC: Back",
-        prestart_hint_edit_laps_pad    = "D-PAD L/R: +/-1 | U/D: +/-5 | A: Accept | B: Back",
+        prestart_hint_edit_laps        = "LEFT/RIGHT: +/-1 (SHIFT +/-5) | ENTER: Accept | ESC: Back",
+        prestart_hint_edit_laps_pad    = "D-PAD L/R: +/-1 (RT +/-5) | A: Accept | B: Back",
         prestart_hint_move_map         = "UP/DOWN: Move Track Position | ENTER: Accept | ESC: Cancel",
         prestart_hint_move_map_pad     = "D-PAD U/D: Move Track Position | A: Accept | B: Cancel",
         prestart_hint_confirm_reset    = "LEFT/RIGHT: Choose | ENTER: Confirm | ESC: Cancel",
@@ -1244,6 +1249,11 @@ local STRINGS = {
         cup_diff_2                  = "Normalna",
         cup_diff_3                  = "Trudna",
         cup_diff_4                  = "Ekstremalna",
+        track_diff_unknown          = "Nieznana",
+        track_diff_easy             = "Latwa",
+        track_diff_medium           = "Srednia",
+        track_diff_hard             = "Trudna",
+        track_diff_extreme          = "Ekstremalna",
         cup_obtain_m1               = "Nigdy",
         cup_obtain_0                = "Zawsze",
         cup_obtain_1                = "Po latwym pucharze",
@@ -1276,8 +1286,8 @@ local STRINGS = {
         edit_map_random_hint        = "TAB aby wylosowac tor",
         edit_map_random_hint_pad    = "Y aby wylosowac tor",
         edit_laps_title    = "ZMIEN OKRAZENIA",
-        edit_laps_step     = "LEWO/PRAWO: +/-1  |  GORA/DOL: +/-5",
-        edit_laps_step_pad = "D-PAD L/P: +/-1  |  G/D: +/-5",
+        edit_laps_step     = "LEWO/PRAWO: +/-1  |  LSHIFT + L/P: +/-5",
+        edit_laps_step_pad = "D-PAD L/P: +/-1  |  RT + L/P: +/-5",
         move_map_badge     = "PRZESUWANIE",
         reset_title        = "PRZYWROC DOMYSLNE PUCHARU",
         reset_confirm_msg  = "Czy chcesz przywrocic wszystkie modyfikacje pucharu do domyslnych?",
@@ -1328,8 +1338,8 @@ local STRINGS = {
         prestart_hint_edit_map_pad       = "D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | A: OK | B: Cofnij",
         prestart_hint_edit_map_clear     = "L/P: Tor | G/D: Lus/Odw | TAB: Losuj | BS/ESC: Wyczysc filtr | ENTER: OK",
         prestart_hint_edit_map_clear_pad = "D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | B: Wyczysc filtr | A: OK",
-        prestart_hint_edit_laps        = "LEWO/PRAWO: +/-1 | GORA/DOL: +/-5 | ENTER: OK | ESC: Cofnij",
-        prestart_hint_edit_laps_pad    = "D-PAD L/P: +/-1 | G/D: +/-5 | A: OK | B: Cofnij",
+        prestart_hint_edit_laps        = "LEWO/PRAWO: +/-1 (SHIFT +/-5) | ENTER: OK | ESC: Cofnij",
+        prestart_hint_edit_laps_pad    = "D-PAD L/P: +/-1 (RT +/-5) | A: OK | B: Cofnij",
         prestart_hint_move_map         = "GORA/DOL: Przesun tor | ENTER: Zatwierdz | ESC: Anuluj",
         prestart_hint_move_map_pad     = "D-PAD G/D: Przesun tor | A: Zatwierdz | B: Anuluj",
         prestart_hint_confirm_reset    = "LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Anuluj",
@@ -1444,9 +1454,36 @@ end
 local CustomCpuClasses
 
 local CupParser = {
+    level_meta_cache    = {}, -- [level_id] = { difficulty, len_normal, len_reversed, rev_checked }
     track_catalog_count = -1,
     track_catalog       = {},
 }
+
+-- Cached per-level difficulty and track length lookup (avoids per-frame .pan file I/O)
+function CupParser.get_level_meta(level_id, need_reversed)
+    if level_id == nil or level_id < 0 then return nil end
+    local entry = CupParser.level_meta_cache[level_id]
+    if not entry then
+        local diff = (ml.get_level_difficulty and ml.get_level_difficulty(level_id)) or -1
+        local raw_len = (ml.get_level_length and ml.get_level_length(level_id, false)) or nil
+        local len_n = (type(raw_len) == "number" and raw_len > 0) and math.floor(raw_len + 0.5) or nil
+        entry = {
+            difficulty   = diff,
+            len_normal   = len_n,
+            len_reversed = nil,
+            rev_checked  = false,
+        }
+        CupParser.level_meta_cache[level_id] = entry
+    end
+    if need_reversed and not entry.rev_checked then
+        entry.rev_checked = true
+        local raw_r = (ml.get_level_length and ml.get_level_length(level_id, true)) or nil
+        if type(raw_r) == "number" and raw_r > 0 then
+            entry.len_reversed = math.floor(raw_r + 0.5)
+        end
+    end
+    return entry
+end
 
 function CupParser.clone_stages(stages)
     local out = {}
@@ -3943,6 +3980,7 @@ local App = {
     gui20_champ_btn_id       = nil,
     gui20_response_id        = -1,
     gui20_remember           = false,
+    gui20_is_splitscreen     = nil, -- true after GUI 19 / Split-Screen return, false after GUI 18/2/0, nil until observed
     gui2_injected            = false,
     gui2_donor               = nil,
     gui2_response_id         = -1,
@@ -8248,6 +8286,22 @@ function MenuFlow.reset_setup_nav_state(reset_prestart)
     end
 end
 
+-- Returns true only when GUI 20 was entered via local Split-Screen (GUI 19), never Online Multiplayer (GUI 18).
+function MenuFlow.is_gui20_splitscreen()
+    local gmode = ml.get_game_mode and ml.get_game_mode() or 10
+    if gmode == 4 or gmode == 6 then
+        return false
+    end
+    if App.gui20_is_splitscreen ~= nil then
+        return App.gui20_is_splitscreen == true
+    end
+    -- Fallback only when hot-reloaded (-dev Ctrl+M) directly while GUI 20 is already open
+    if gmode == 15 or gmode == 16 then
+        return true
+    end
+    return (ml.get_racing_player_count and (ml.get_racing_player_count() or 1) or 1) >= 2
+end
+
 function MenuFlow.is_frontend_setup_state()
     local s = App.state
     if s == "SELECT_CUP"
@@ -8564,6 +8618,7 @@ function MenuFlow.handle_unified_cup_key(key, action)
                     App.gui2_remember = true
                     ml.set_game_mode(10)
                 else
+                    App.gui20_is_splitscreen = true
                     App.gui20_remember = true
                     ml.set_game_mode(15)
                 end
@@ -8872,6 +8927,12 @@ function MenuFlow.update_frontend()
 
     if gui ~= nil and gui >= 0 then
         App.last_non_neg_gui = gui
+        -- Track Split-Screen (GUI 19) vs Online Multiplayer (GUI 18 -> GUI 20 without GUI 19)
+        if gui == 19 then
+            App.gui20_is_splitscreen = true
+        elseif gui == 18 or gui == 2 or gui == 0 then
+            App.gui20_is_splitscreen = false
+        end
     end
 
     if gui == 0 and App.state == "IDLE" then
@@ -8889,11 +8950,12 @@ function MenuFlow.update_frontend()
         end
     end
 
-    -- 1. Inject native Championship button onto GUI 20 (Multi-Player Mode Menu)
-    -- IMPORTANT: Never wipe App.gui20_response_id when leaving GUI 20! Also apply targeted
+    -- 1. Inject native Championship button onto GUI 20 (Multi-Player Mode Menu) — ONLY in Local Split-Screen!
+    -- In Online Multiplayer (GUI 18 -> GUI 20 without GUI 19), do NOT add Championship at all.
+    -- IMPORTANT: Never wipe App.gui20_response_id when leaving Split-Screen GUI 20! Also apply targeted
     -- gui_override ONLY while our injected Championship button is highlighted so RVGL's native
     -- GUI 2 btn[1] handler never runs concurrently and leaves is_in_loading_screen() stuck true.
-    if gui == 20 and App.state == "IDLE" then
+    if gui == 20 and App.state == "IDLE" and MenuFlow.is_gui20_splitscreen() then
         if not App.gui20_injected then
             local champ_btn = find_gui2_championship_button()
             App.gui20_response_id = ml.get_current_gui_buttons_count() or 2
@@ -8912,6 +8974,10 @@ function MenuFlow.update_frontend()
     else
         if App.gui20_injected then
             App.gui20_injected = false
+        end
+        if gui == 20 and not MenuFlow.is_gui20_splitscreen() then
+            App.gui20_response_id = -1
+            App.gui20_remember    = false
         end
         if SettingsBackup.gui20_override then
             SettingsBackup.set_gui20_override(false)
@@ -9613,6 +9679,7 @@ function MenuFlow.on_gui_response(gui_id, response)
                 if App.is_single_player then
                     App.gui2_remember = true
                 else
+                    App.gui20_is_splitscreen = true
                     App.gui20_remember = true
                 end
                 ml.open_gui(App.get_entry_gui_id())
@@ -9640,6 +9707,13 @@ function MenuFlow.on_gui_response(gui_id, response)
     end
     if SettingsBackup.cup_cam_override and (gui_id == App.cup_cam_pulse_gui or gui_id == MenuFlow.CUP_SELECT_CAM_GUI_ID) then
         return
+    end
+
+    -- 1a. Track Split-Screen (GUI 19) vs Online Multiplayer (GUI 18) menu selections before GUI 20 opens
+    if gui_id == 19 and response >= 0 then
+        App.gui20_is_splitscreen = true
+    elseif gui_id == 18 then
+        App.gui20_is_splitscreen = false
     end
 
     -- 1b. GUI 20: Esc while Championship was highlighted under targeted gui20_override -> return to GUI 19
@@ -9699,9 +9773,10 @@ function MenuFlow.on_gui_response(gui_id, response)
         return
     end
 
-    -- 2b. GUI 20: Split-Screen Championship button selected
+    -- 2b. GUI 20: Split-Screen Championship button selected (strictly disabled in Online Multiplayer)
     -- Match preserved gui20_response_id (or response >= 2 fallback, since native GUI 20 only has 0 and 1)
-    if gui_id == 20 and ((App.gui20_response_id >= 0 and response == App.gui20_response_id) or (App.gui20_response_id < 0 and response >= 2)) then
+    if gui_id == 20 and MenuFlow.is_gui20_splitscreen()
+        and ((App.gui20_response_id >= 0 and response == App.gui20_response_id) or (App.gui20_response_id < 0 and response >= 2)) then
         if App.state == "SELECT_CUP" or App.state == "RESUME_PROMPT"
             or (App.state == "TRANSITIONING" and App.transition_target == "SELECT_CUP") then
             return
@@ -9833,9 +9908,14 @@ function MenuFlow.on_gui_response(gui_id, response)
         return
     end
 
-    -- 5c. Repair corrupted RVGL PrevMenu chain (GUI 20 -> 19 -> 18 -> 2 -> 0) after returning to IDLE
+    -- 5c. Repair corrupted RVGL PrevMenu chain (GUI 20 -> 19/18 -> 18 -> 2 -> 0) after returning to IDLE
     if App.state == "IDLE" and App.menu_stack_dirty and response == -1 then
-        local back_map = { [20] = 19, [19] = 18, [18] = 2, [2] = 0 }
+        local back_map = {
+            [20] = MenuFlow.is_gui20_splitscreen() and 19 or 18,
+            [19] = 18,
+            [18] = 2,
+            [2]  = 0,
+        }
         local target_gui = back_map[gui_id]
         if target_gui ~= nil then
             MenuFlow.cancel_prevmenu_repair()
@@ -10084,12 +10164,29 @@ UI.PRESTART_TRACK_CFG = {
     thumb_w       = 72,   -- Track preview thumbnail width (px, 1.5x of 48)
     thumb_h       = 48,   -- Track preview thumbnail height (px, 1.5x of 32)
     text_scale    = 0.75, -- Track name / order number font scale (~1.5x of 0.58)
+    sub_scale     = 0.44, -- Track subtitle ("Difficulty | 333m") font scale below track name
     add_scale     = 0.70, -- "+ Add new track" label font scale
     num_col_w     = 62,   -- Width reserved for "14." order number before thumbnail (px)
     sel_thickness = 0.48, -- Selected row yellow panel border thickness (bleed ~7.7px)
     sel_inset_x   = 4,    -- Extra horizontal inset for selected panel so borders never clip
     sel_inset_y   = 11,   -- Extra vertical inset for selected panel so borders never overlap neighbors
 }
+
+-- Formats a compact "Difficulty | 333m" subtitle string for an installed track
+function UI.format_track_meta(level_id, is_reversed)
+    local meta = CupParser.get_level_meta(level_id, is_reversed == true)
+    if not meta then return nil end
+    local d = meta.difficulty
+    local diff_key = "track_diff_unknown"
+    if d == 1 then diff_key = "track_diff_easy"
+    elseif d == 2 then diff_key = "track_diff_medium"
+    elseif d == 3 then diff_key = "track_diff_hard"
+    elseif d == 4 then diff_key = "track_diff_extreme" end
+    local diff_lbl = Locale.t(diff_key)
+    local len_m = (is_reversed == true and meta.len_reversed) or meta.len_normal
+    local len_str = len_m and (tostring(len_m) .. "m") or "?m"
+    return diff_lbl .. " | " .. len_str
+end
 
 -- Fine-tuning parameters for Pre-Start Row 8 (3 action buttons), Row 9 (START), & Footer bar.
 -- Note: CustomGuiUtility draw_frame/draw_panel borders bleed outward by ~(16 * thickness) px on every side.
@@ -10419,7 +10516,7 @@ function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
     local entry      = (not no_match) and (list[ed.cat_idx] or list[1]) or nil
     local can_rev    = entry and CupParser.can_level_reverse(entry) or false
 
-    local mw, mh = 660, 516
+    local mw, mh = 660, 548
     local mx = math.floor((sw - mw) / 2)
     local my = math.floor((sh - mh) / 2)
 
@@ -10506,11 +10603,17 @@ function UI.draw_prestart_edit_map_modal(sw, sh, tr, tg, tb)
             name_colored = name_colored .. " {66CCFF}[" .. Locale.t("edit_map_sprint") .. "]{FFFFFF}"
         end
         local full_plain_w = measure_ui_text(sprite_safe(fit_name .. suffix_plain .. sprint_plain), name_scale) or 0
-        draw_ui_text(mx + math.floor((mw - full_plain_w) / 2), thumb_y + thumb_h + 18, sprite_safe(name_colored), 255, 255, 255, 255, name_scale)
+        draw_ui_text(mx + math.floor((mw - full_plain_w) / 2), thumb_y + thumb_h + 16, sprite_safe(name_colored), 255, 255, 255, 255, name_scale)
+
+        -- Track Difficulty | Length (updates live if Reversed is toggled)
+        local track_meta = UI.format_track_meta(entry.level_id, preview_stage.reversed)
+        if track_meta then
+            draw_centered_sprite_text(mx + mw / 2, thumb_y + thumb_h + 46, track_meta, 152, 166, 192, 255, 0.65)
+        end
 
         -- Catalog position counter
         local idx_str = string.format("<  %d / %d  >", ed.cat_idx, #list)
-        draw_centered_sprite_text(mx + mw / 2, thumb_y + thumb_h + 52, idx_str, 165, 200, 245, 255, 0.56)
+        draw_centered_sprite_text(mx + mw / 2, thumb_y + thumb_h + 80, idx_str, 165, 200, 245, 255, 0.56)
     end
 
     -- Mirrored (UP) & Reversed (DOWN) toggle cards
@@ -10871,8 +10974,12 @@ function UI.draw_unified_cup_selector(dt)
             local row_w   = win_w - 80 - (has_sb and 16 or 0)
             local thumb_w, thumb_h = 64, 42
             local name_sc = 0.74
+            local sub_sc  = (UI.PRESTART_TRACK_CFG and UI.PRESTART_TRACK_CFG.sub_scale) or 0.44
             local _, name_th = measure_ui_text("Ag", name_sc)
             name_th = (name_th and name_th > 0) and name_th or 18
+            local _, sub_th = measure_ui_text("Ag", sub_sc)
+            sub_th = (sub_th and sub_th > 0) and sub_th or 11
+            local sub_gap = 4
 
             if UI.set_clip(win_x + 24, list_top, win_w - 48, viewport_h) then
                 local first_row = App.cup_track_scroll + 1
@@ -10919,8 +11026,17 @@ function UI.draw_unified_cup_selector(dt)
                         local laps_txt    = " (" .. Locale.t("laps_short", st.laps or 3) .. ")"
                         local text_x      = tx + thumb_w + 16
                         local suf_w       = measure_ui_text(sprite_safe(dir_plain .. laps_txt), name_sc) or 0
-                        local fit_tn      = UI.truncate_ui_text(st.name or st.folder or "", math.max(80, (row_x + row_w - 14) - text_x - suf_w), name_sc)
-                        draw_ui_text(text_x, ty, sprite_safe(fit_tn .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"), 245, 245, 245, 255, name_sc)
+                        local max_line_w  = math.max(80, (row_x + row_w - 14) - text_x)
+                        local fit_tn      = UI.truncate_ui_text(st.name or st.folder or "", math.max(80, max_line_w - suf_w), name_sc)
+                        local track_meta  = UI.format_track_meta(st.level_id, st.reversed == true)
+                        if track_meta then
+                            local block_top = ry + math.floor((row_h - (name_th + sub_gap + sub_th)) / 2)
+                            draw_ui_text(text_x, block_top, sprite_safe(fit_tn .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"), 245, 245, 245, 255, name_sc)
+                            local fit_meta = UI.truncate_ui_text(track_meta, max_line_w, sub_sc)
+                            draw_ui_text(text_x, block_top + name_th + sub_gap, fit_meta, 152, 166, 192, 255, sub_sc)
+                        else
+                            draw_ui_text(text_x, ty, sprite_safe(fit_tn .. dir_colored .. "{96C8FF}" .. laps_txt .. "{FFFFFF}"), 245, 245, 245, 255, name_sc)
+                        end
                     end
                 end
                 UI.clear_clip()
@@ -11133,18 +11249,18 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     local sum_hdr_h = compact and 22 or 26
     local sum_row_h = compact and 21 or 26
     local sum_box_h = sum_hdr_h + (sum_row_h * 4) + (compact and 10 or 14)
-    local row_step  = compact and 38 or 48
-    local box_h     = compact and 32 or 40
-    local sel_h     = compact and 36 or 44
+    local row_step  = compact and 36 or 48
+    local box_h     = compact and 30 or 40
+    local sel_h     = compact and 34 or 44
     local btn_h     = compact and 44 or 52
-    local desc_h    = compact and 56 or 66
-    local desc_gap  = compact and 12 or 18
+    local desc_h    = compact and 54 or 66
+    local desc_gap  = 32 -- Matches Pre-Start frame-to-footer gap (32px: clears 1.0 + 0.70 outward border bleed)
     local title_h   = compact and 46 or 58
 
     local mh = title_h + sum_box_h + (compact and 10 or 14) + (row_step * 7) + (compact and 8 or 12) + btn_h + (compact and 16 or 22)
     local total_stack = mh + desc_gap + desc_h
     local mx = math.floor((sw - mw) / 2)
-    local my = math.max(10, math.floor((sh - (compact and 86 or 84) - total_stack) / 2))
+    local my = math.max(12, math.floor((sh - (compact and 116 or 84) - total_stack) / 2))
 
     ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 188)
     ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 246)
@@ -11473,10 +11589,14 @@ function UI.draw_prestart_settings(dt)
     local thumb_w       = tcfg.thumb_w or 72
     local thumb_h       = tcfg.thumb_h or 48
     local name_sc       = tcfg.text_scale or 0.84
+    local sub_sc        = tcfg.sub_scale or 0.44
     local add_sc        = tcfg.add_scale or 0.80
     local num_col_w     = tcfg.num_col_w or 62
     local _, name_th    = measure_ui_text("Ag", name_sc)
     name_th             = (name_th and name_th > 0) and name_th or 20
+    local _, sub_th     = measure_ui_text("Ag", sub_sc)
+    sub_th              = (sub_th and sub_th > 0) and sub_th or 11
+    local sub_gap       = 5
     local _, add_th     = measure_ui_text("Ag", add_sc)
     add_th              = (add_th and add_th > 0) and add_th or 19
 
@@ -11587,10 +11707,20 @@ function UI.draw_prestart_settings(dt)
                         local right_edge  = row_x + row_w - 14 - move_badge_w
                         local laps_x      = right_edge - laps_w
                         local dir_w       = measure_ui_text(sprite_safe(dir_plain), name_sc) or 0
-                        local max_name_w  = math.max(60, (laps_x - 14) - text_x - dir_w)
+                        local max_col_w   = math.max(60, (laps_x - 14) - text_x)
+                        local max_name_w  = math.max(60, max_col_w - dir_w)
                         local fit_tname   = UI.truncate_ui_text(st.name or "", max_name_w, name_sc)
                         local line_str    = fit_tname .. dir_colored
-                        UI.draw_shadowed_text(text_x, text_y, sprite_safe(line_str), row_shadow and 255 or 245, row_shadow and 255 or 245, row_shadow and 255 or 245, 255, name_sc, row_shadow)
+                        local track_meta  = UI.format_track_meta(st.level_id, st.reversed == true)
+                        if track_meta then
+                            local block_top = ry + math.floor((row_h - (name_th + sub_gap + sub_th)) / 2)
+                            UI.draw_shadowed_text(text_x, block_top, sprite_safe(line_str), row_shadow and 255 or 245, row_shadow and 255 or 245, row_shadow and 255 or 245, 255, name_sc, row_shadow)
+                            local fit_meta = UI.truncate_ui_text(track_meta, max_col_w, sub_sc)
+                            local sr, sg, sb = row_shadow and 238 or 152, row_shadow and 242 or 166, row_shadow and 250 or 192
+                            UI.draw_shadowed_text(text_x, block_top + name_th + sub_gap, fit_meta, sr, sg, sb, 255, sub_sc, row_shadow)
+                        else
+                            UI.draw_shadowed_text(text_x, text_y, sprite_safe(line_str), row_shadow and 255 or 245, row_shadow and 255 or 245, row_shadow and 255 or 245, 255, name_sc, row_shadow)
+                        end
                         UI.draw_shadowed_text(laps_x, text_y, laps_txt, row_shadow and 175 or 150, row_shadow and 230 or 200, 255, 255, name_sc, row_shadow)
                     end
                 end
@@ -14037,13 +14167,12 @@ local function handle_prestart_key(key, action)
             ml.play_2d_sound(SFX.CANCEL, 100, 44100)
             return
         end
-        local delta = 0
-        if is_left_input(key, action) then delta = -1
-        elseif is_right_input(key, action) then delta = 1
-        elseif is_up_input(key, action) then delta = 5
-        elseif is_down_input(key, action) then delta = -5 end
-        if delta ~= 0 then
-            local next_laps = clamp((ed.laps or 3) + delta, 1, MAX_LAPS_OVERRIDE)
+        local dir = 0
+        if is_left_input(key, action) then dir = -1
+        elseif is_right_input(key, action) then dir = 1 end
+        if dir ~= 0 then
+            local step = MenuFlow.is_fast_step_held() and 5 or 1
+            local next_laps = clamp((ed.laps or 3) + dir * step, 1, MAX_LAPS_OVERRIDE)
             if next_laps ~= ed.laps then
                 ed.laps = next_laps
                 ml.play_2d_sound(SFX.NAV, 100)
@@ -15099,6 +15228,8 @@ function on_profile_change(previous_profile, current_profile)
     App.cup_cam_saved_color      = nil
     App.cup_cam_saved_champ      = nil
     App.gui20_injected           = false
+    App.gui20_response_id        = -1
+    App.gui20_is_splitscreen     = false
     App.gui2_injected            = false
     App.is_single_player         = false
     MenuFlow.reset_setup_nav_state(true)

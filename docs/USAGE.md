@@ -46,12 +46,12 @@ Once the last player confirms their car, the **Championship Setup** screen opens
   - Displays the cup name with dynamic status suffixes (carried into Post-Race Standings, Save/Resume, and the Final Podium):
     - **`(CR)`** when any of the 7 Championship Rules differs from the cup's saved baseline.
     - **`(MOD)`** when any track in the cup was added, removed, reordered, swapped, or had its laps or Mirrored/Reversed flags edited (overrides `(CR)`).
-  - Shows `<N> Tracks` (plus a red `(<M> missing)` count and bottom warning note whenever missing tracks are present) above a clipped, scrollable track list where each row displays its order number, small `gfx` preview thumbnail (reflecting `Mirrored` / `Reversed` / `MR` orientation via UV flip or corner badge fallback; missing tracks show a red `?` placeholder box and red `(MISSING)` tag), track name with colored `[M]` / `[R]` / `[MR]` suffix, and effective lap count in brackets.
+  - Shows `<N> Tracks` (plus a red `(<M> missing)` count and bottom warning note whenever missing tracks are present) above a clipped, scrollable track list where each row displays its order number, small `gfx` preview thumbnail (reflecting `Mirrored` / `Reversed` / `MR` orientation via UV flip or corner badge fallback; missing tracks show a red `?` placeholder box and red `(MISSING)` tag), track name with colored `[M]` / `[R]` / `[MR]` suffix, a compact muted-grey `Difficulty | Length` subtitle (e.g. `Easy | 333m`, also shown in the Cup Selection preview rows and below the preview/name in Add/Change Map), and effective lap count in brackets.
   - Bottom-aligned `PLAYER` / `PLAYERS` summary dynamically sized for 1–4 players so fewer players leave more vertical room for tracks.
   - Stages marked `mirrored` or `reversed` show a compact bottom note explaining that they currently race in Normal direction (while preserving their flags for future cup export/support).
 - **Right Panel — Championship Rules & Action Bar** (loaded directly from the selected cup file — `.txt` defaults or full `.modcup` configuration; every option matching the cup's saved baseline renders in **Gold**, options changed over the cup render in **Blue**, and custom `point_schemes.txt` / `custom_cpu_classes.txt` selections render in **Green**):
   - **CPU Opponents:** `1–29` (`2–30` total cars) in Single Player, or `0` up to `30 - player_count` in Split-Screen (shared per-profile Pre-Start preset automatically clamps across modes). Always displays `<N> (<Total> total)` except when matching the cup's default count (`<N> (Cup Default)`).
-  - **Laps:** `Cup Default (Per Stage)` or a fixed override (`Forced 1` to `Forced 50`, configurable via `MAX_LAPS_OVERRIDE` at the top of `splitscreen_championship.lua`).
+  - **Laps:** `Cup Default (Per Stage)` or a fixed override (`Forced 1` to `Forced 255`, configurable via `MAX_LAPS_OVERRIDE` at the top of `splitscreen_championship.lua`).
   - **Point System:**
     - `Cup Default` (from `cups/<folder>.txt`, defaulting to `10, 6, 4, 3, 2, 1`)
     - `Classic Re-Volt` (`10, 6, 4, 3, 2, 1`)
@@ -75,7 +75,7 @@ Once the last player confirms their car, the **Championship Setup** screen opens
   - **Action Buttons Row (just above START CHAMPIONSHIP — border-only when unselected, filled when selected):**
     - **Edit Cup Tracks:** Auto-focused on entry whenever the loaded cup contains missing tracks. Moves control to the Left Panel track list and appends **`+ Add new track / Randomize all tracks`** at the bottom (up to `50` tracks per cup). Pressing `Enter` / `A` on an existing track opens its 5-option menu:
       - **Change map:** Browse all installed Normal & Sprint race tracks (`Left`/`Right` with classic Re-Volt `tvstatic.wav` audio; keyboard `LShift + Left/Right` jumps `±10`), randomize the track from the currently matched list (`TAB` or Gamepad `Y` anytime, plus `Space` when the search filter is empty — keeps current `Mirrored`/`Reversed` state, clearing `Reversed` if `N/A`), filter tracks live by typing multi-word queries matching track display names (same rules as the Cup Selector: `Backspace` deletes, greyed filter + `wavs/boxslide.wav` on 0 matches, first `Esc` clears filter, second `Esc` returns to options), toggle `Mirrored` (`Up`) and `Reversed` (`Down` — automatically disabled as `N/A` on tracks lacking RVGL `reversed/` files), `Enter` accepts.
-      - **Change laps:** Adjust per-stage laps (`Left`/`Right` `±1`, `Up`/`Down` `±5`; locked whenever global `Laps` is set to `Forced`).
+      - **Change laps:** Adjust per-stage laps (`Left`/`Right` `±1`, `Shift + Left`/`Right` or Gamepad `RT + D-Pad` `±5`, up to `255` laps; locked whenever global `Laps` is set to `Forced`).
       - **Move map:** Swap track position live in the list with `Up`/`Down` (`Enter` accepts, `Esc` reverts to original position).
       - **Duplicate map:** Inserts a copy of the track (with its exact laps and `Mirrored`/`Reversed` options) directly below it and focuses the new duplicate (locked on `(MISSING)` tracks or when the `50`-track limit is reached).
       - **Remove map:** Removes the track from the cup (locked when only 1 track remains).
@@ -95,8 +95,8 @@ On-screen control hints switch automatically between keyboard prompts (`UP/DOWN`
 
 | Input (Keyboard / Gamepad / Digital Car Action) | Action |
 | :--- | :--- |
-| `Up` / `Down`, `D-Pad Up` / `Down`, or digital `ACCELERATE` / `REVERSE` | Move selection cursor (or toggle Mirror/Reverse in `Change map`, `±5` laps in `Change laps`, reorder in `Move map`) |
-| `Left` / `Right`, `D-Pad Left` / `Right`, or digital `LEFT` / `RIGHT` | Change selected option (hold `Shift` or Gamepad `RT` on **CPU Opponents** / **Laps** for `±5`), move across the 3 action buttons, scroll tracks when on **START CHAMPIONSHIP**, browse maps (`LShift ±10` on keyboard), or adjust `±1` lap |
+| `Up` / `Down`, `D-Pad Up` / `Down`, or digital `ACCELERATE` / `REVERSE` | Move selection cursor (or toggle Mirror/Reverse in `Change map`, reorder in `Move map`) |
+| `Left` / `Right`, `D-Pad Left` / `Right`, or digital `LEFT` / `RIGHT` | Change selected option (hold `Shift` or Gamepad `RT` on **CPU Opponents**, **Laps**, or **Change laps** for `±5`), move across the 3 action buttons, scroll tracks when on **START CHAMPIONSHIP**, or browse maps (`LShift ±10` on keyboard) |
 | `Enter`, `A`, or digital `FIRE` | Advance cursor, activate highlighted action button, confirm track/modal edits, or launch when **START CHAMPIONSHIP** is highlighted |
 | `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Step back out of modals/track editor to Rules, or return from Rules in exact reverse setup order (**Car Selection `GUI 5` → Name `GUI 4`** for each player back to **Difficulty `GUI 3` → Cup Selection**), keeping unsaved Pre-Start edits intact until returning to Cup Selection |
 

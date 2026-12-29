@@ -70,7 +70,7 @@ flowchart TD
 Located at the top of `mods/splitscreen_championship.lua`:
 
 - **User-Configurable Settings (top of file):**
-  - `MAX_LAPS_OVERRIDE = 50` — maximum selectable fixed lap count in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
+  - `MAX_LAPS_OVERRIDE = 255` — maximum selectable lap count (both global Forced Laps and per-stage Change Laps) in the Pre-Start UI (easily editable; RVGL supports `1..2147483647`).
   - `MAX_CUP_STAGES = 50` — safety cap on tracks per cup in Pre-Start Track Management.
   - `MENU_ANIM_CONFIG` — custom GUI transition timing (`slide_duration = 0.35` for linear slide-in from left and slide-out down across Cup Selection, Pre-Start, Post-Race Standings, and Podium Stage 12 exit; set to `0` to disable).
   - `PODIUM_CONFIG` — centralized static tuning block for the 13-stage Podium Ceremony (`camera`, `stock_campos`, `stock_pedestals`, `car_drop`, `trophy`, `vfx`, `timings`, `text`, `reveal_ui`, `final_msg_ui`; see [PODIUM_SCENE.md](PODIUM_SCENE.md)).
@@ -268,7 +268,7 @@ Handles all native RVGL menu integration, unified Split-Screen Cup Selection, fr
   - `MenuFlow.is_frontend_setup_state()`: Identifies frontend setup/transition/ceremony states (`SELECT_CUP`, `PRE_START_SETTINGS`, `TRANSITIONING`, `SELECT_DIFFICULTY`, `SELECT_NAMES`, `SELECT_CARS`, `RESUME_PROMPT`, `STAGE_TRANSITION_FADE`, `PODIUM_CEREMONY`, plus `IDLE` when a native frontend GUI is visibly open `gui >= 0`) that bypass RVGL's transient/stuck frontend `ml.is_in_loading_screen()` flag (for example on custom frontends with identical camera points such as `frontendh1`/`h2`/`h4`).
   - `MenuFlow.cancel_pending_transition()` / `cancel_prevmenu_repair()` & sequence-guarded `schedule_menu_transition(delay_ms, fn, target_state)`: Cancels prior pending timeouts via `ml.clear_timeout()` and enforces a monotonic `App.transition_seq` so overlapping transitions can never race.
 - **`MenuFlow.update_frontend()`:**
-  - Injects the borrowed `GUI 2` Championship button onto `GUI 20` (`App.gui20_response_id`, `App.gui20_remember`, targeted `SettingsBackup.set_gui20_override(on_champ)`) and injects the localized `Custom Championship` button onto `GUI 2` (`App.gui2_response_id`, `App.gui2_remember`, targeted `SettingsBackup.set_gui2_override(on_custom_champ)` with immediate donor-string restoration when leaving `GUI 2`).
+  - Injects the borrowed `GUI 2` Championship button onto `GUI 20` **only when `MenuFlow.is_gui20_splitscreen()` is `true`** (entered via `GUI 19` Split-Screen player selection or returning from Split-Screen cup setup; hidden completely in Online Multiplayer entered via `GUI 18` without `GUI 19`, with `App.gui20_response_id` cleared and `gui20_override` disabled), and injects the localized `Custom Championship` button onto `GUI 2` (`App.gui2_response_id`, `App.gui2_remember`, targeted `SettingsBackup.set_gui2_override(on_custom_champ)` with immediate donor-string restoration when leaving `GUI 2`).
   - Runs a `0.75s` `TRANSITIONING` watchdog so a dropped timer can never hang menu flow.
   - Manages the `SELECT_CUP` camera pulse completion (`0.60s` cap) and rate-limits (`0.25s`) closing stray native GUIs during `SELECT_CUP` / `PRE_START_SETTINGS`.
   - Tracks progression `SELECT_DIFFICULTY (GUI 3)` ↔ `SELECT_NAMES (GUI 4)` ↔ `SELECT_CARS (GUI 5/24)` and intercepts `GUI 6` (Track Selection) via `MenuFlow.open_prestart_from_gui6()`.
