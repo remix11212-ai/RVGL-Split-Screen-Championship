@@ -866,8 +866,7 @@ local STRINGS = {
         cup_sel_title               = "SELECT CHAMPIONSHIP",
         cup_badge_stock             = "STOCK",
         cup_badge_game              = "Custom",
-        cup_badge_mod_base          = "Mod Base",
-        cup_badge_mod_custom        = "Mod Custom",
+        cup_badge_mod_custom        = "Mod",
         cup_badge_parse_error       = "PARSE ERROR",
         cup_filter_all              = "All",
         cup_filter_original         = "Original Cups",
@@ -883,10 +882,22 @@ local STRINGS = {
         cup_search_no_match         = "No matching cups",
         cup_search_no_match_sub     = "Press BACKSPACE or ESC to clear filter.",
         cup_stage_missing           = "(MISSING)",
-        cup_sel_hint                = "L/R: Cup | U/D: Tracks | TYPE: Filter | TAB: Source | ENTER: Select | ESC: Back",
+        cup_sel_hint                = "L/R: Cup | U/D: Tracks | TYPE: Filter | TAB: Source | DEL: Delete | ENTER: Select | ESC: Back",
         cup_sel_hint_pad            = "D-PAD L/R: Cup | U/D: Tracks | Y: Source | A: Select | B: Back",
-        cup_sel_hint_clear          = "L/R: Cup | U/D: Tracks | BACKSPACE/ESC: Clear Filter | TAB: Source | ENTER: Select",
+        cup_sel_hint_clear          = "L/R: Cup | U/D: Tracks | BS/ESC: Clear Filter | TAB: Source | DEL: Delete | ENTER: Select",
         cup_sel_hint_clear_pad      = "D-PAD L/R: Cup | U/D: Tracks | B: Clear Filter | Y: Source | A: Select",
+        cup_del_confirm_title       = "DELETE CUP",
+        cup_del_confirm_msg         = "Are you sure you want to delete cup '%s'?",
+        cup_del_confirm_hint        = "LEFT/RIGHT: Choose | ENTER: Confirm | ESC: Cancel",
+        cup_del_confirm_hint_pad    = "D-PAD L/R: Choose | A: Confirm | B: Cancel",
+        cup_del_cannot_title        = "CANNOT DELETE CUP",
+        cup_del_cannot_vanilla      = "Vanilla stock cups (Bronze - Platinum) cannot be deleted.",
+        cup_del_cannot_cups_dir     = "Cups in the game 'cups/' directory cannot be deleted from inside the mod due to RVGL Lua limitations. Please delete this file manually:",
+        cup_del_done_title          = "CUP DELETED",
+        cup_del_done_msg            = "Cup '%s' deleted. To fully clean up, remove the leftover file manually:",
+        cup_del_failed_msg          = "Failed to delete cup file '%s'.",
+        cup_del_ok_hint             = "ENTER / ESC: Close",
+        cup_del_ok_hint_pad         = "A / B: Close",
         save_blocked_title          = "CANNOT SAVE CUP",
         save_blocked_missing_tracks = "Resolve all missing tracks before saving (%d missing).",
         save_blocked_no_changes     = "No modifications made to the cup (requires (CR) or (MOD) changes).",
@@ -1170,8 +1181,7 @@ local STRINGS = {
         cup_sel_title               = "WYBIERZ MISTRZOSTWA",
         cup_badge_stock             = "STOCK",
         cup_badge_game              = "Wlasny",
-        cup_badge_mod_base          = "Mod Bazowy",
-        cup_badge_mod_custom        = "Mod Wlasny",
+        cup_badge_mod_custom        = "Mod",
         cup_badge_parse_error       = "BLAD PLIKU",
         cup_filter_all              = "Wszystkie",
         cup_filter_original         = "Oryginalne puchary",
@@ -1187,10 +1197,22 @@ local STRINGS = {
         cup_search_no_match         = "Brak pasujacych pucharow",
         cup_search_no_match_sub     = "Nacisnij BACKSPACE lub ESC aby wyczyscic filtr.",
         cup_stage_missing           = "(BRAK)",
-        cup_sel_hint                = "L/P: Puchar | G/D: Tory | PISZ: Filtr | TAB: Zrodlo | ENTER: Wybierz | ESC: Powrot",
+        cup_sel_hint                = "L/P: Puchar | G/D: Tory | PISZ: Filtr | TAB: Zrodlo | DEL: Usun | ENTER: Wybierz | ESC: Powrot",
         cup_sel_hint_pad            = "D-PAD L/P: Puchar | G/D: Tory | Y: Zrodlo | A: Wybierz | B: Powrot",
-        cup_sel_hint_clear          = "L/P: Puchar | G/D: Tory | BACKSPACE/ESC: Wyczysc filtr | TAB: Zrodlo | ENTER: Wybierz",
+        cup_sel_hint_clear          = "L/P: Puchar | G/D: Tory | BS/ESC: Wyczysc filtr | TAB: Zrodlo | DEL: Usun | ENTER: Wybierz",
         cup_sel_hint_clear_pad      = "D-PAD L/P: Puchar | G/D: Tory | B: Wyczysc filtr | Y: Zrodlo | A: Wybierz",
+        cup_del_confirm_title       = "USUN PUCHAR",
+        cup_del_confirm_msg         = "Czy na pewno chcesz usunac puchar '%s'?",
+        cup_del_confirm_hint        = "LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Anuluj",
+        cup_del_confirm_hint_pad    = "D-PAD L/P: Wybor | A: Zatwierdz | B: Anuluj",
+        cup_del_cannot_title        = "NIE MOZNA USUNAC PUCHARU",
+        cup_del_cannot_vanilla      = "Oryginalnych pucharow z gry (Bronze - Platinum) nie mozna usunac.",
+        cup_del_cannot_cups_dir     = "Pucharow w folderze gry 'cups/' nie mozna usunac z poziomu moda ze wzgledu na ograniczenia RVGL Lua. Usun ten plik recznie:",
+        cup_del_done_title          = "PUCHAR USUNIETY",
+        cup_del_done_msg            = "Puchar '%s' zostal usuniety. Aby calkowicie posprzatac, usun recznie pozostaly plik:",
+        cup_del_failed_msg          = "Nie udalo sie usunac pliku pucharu '%s'.",
+        cup_del_ok_hint             = "ENTER / ESC: Zamknij",
+        cup_del_ok_hint_pad         = "A / B: Zamknij",
         save_blocked_title          = "NIE MOZNA ZAPISAC PUCHARU",
         save_blocked_missing_tracks = "Usun lub zamien wszystkie brakujace tory przed zapisaniem (brak: %d).",
         save_blocked_no_changes     = "Nie wprowadzono zadnych zmian (wymagane (CR) lub (MOD)).",
@@ -1960,8 +1982,40 @@ end
 -- Unified mod cup directory under mods/splitscreen_championship_data/ (stores both .txt and .modcup; 0 top-level locals)
 CupParser.MOD_CUPS_SUBDIR     = DATA_DIR .. "/mod_cups"
 CupParser.MOD_CUPS_REL        = "mods/" .. DATA_DIR .. "/mod_cups"
+CupParser.DELETED_MARKER      = "; DELETED - safe to remove manually"
 CupParser.MAX_ORIGINAL_STAGES = 16 -- RVGL native STAGE 0..15
 CupParser.MODCUP_FORMAT_VER   = 1
+
+function CupParser.is_soft_deleted_content(content)
+    if not content then return false end
+    local s = content
+    if s:sub(1, 3) == "\239\187\191" then
+        s = s:sub(4)
+    end
+    local first_line = trim((s:gsub("\r\n", "\n"):match("^([^\n]*)")) or "")
+    return string.lower(first_line):sub(1, 9) == "; deleted"
+end
+
+-- Soft-deletes a cup file inside mods/.../mod_cups/ by overwriting it with a clear marker comment.
+-- Returns true on success (false if path is outside mods/ or write fails).
+function CupParser.soft_delete_mod_cup(cup)
+    if not cup or not cup.source_path or cup.source_path == "" then
+        return false
+    end
+    local pfx = "mods/"
+    if string.lower(cup.source_path):sub(1, #pfx) ~= pfx then
+        return false
+    end
+    local rel_under_mods = cup.source_path:sub(#pfx + 1)
+    if rel_under_mods == "" then
+        return false
+    end
+    local ok = ml.write_file(rel_under_mods, CupParser.DELETED_MARKER .. "\n", false)
+    if ok then
+        log_info(string.format("Soft-deleted cup '%s' -> %s", tostring(cup.name or cup.folder), tostring(cup.source_path)))
+    end
+    return ok == true
+end
 
 CupParser.BUILTIN_POINT_TABLES = {
     CLASSIC      = { 10, 6, 4, 3, 2, 1 },
@@ -2187,7 +2241,7 @@ end
 function CupParser.parse_from_txt(full_rel_path, file_stem, opts)
     if not full_rel_path or not ml.file_exists(full_rel_path) then return nil end
     local content = ml.read_file(full_rel_path)
-    if not content or trim(content) == "" then return nil end
+    if not content or trim(content) == "" or CupParser.is_soft_deleted_content(content) then return nil end
 
     if content:sub(1, 3) == "\239\187\191" then
         content = content:sub(4)
@@ -2391,6 +2445,9 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
         return nil
     end
     local content = ml.read_file(full_rel_path)
+    if content and CupParser.is_soft_deleted_content(content) then
+        return nil
+    end
     if not content or trim(content) == "" then
         return make_error_cup(1, "File is empty or unreadable")
     end
@@ -4032,8 +4089,9 @@ local App = {
     cup_source_filter    = "all",    -- "all" | "original" | "mod_custom"
     cup_search_text      = "",       -- live typed search filter
     cup_track_scroll     = 0,        -- 0-based scroll offset for track preview in unified selector
-    cup_last_key         = nil,      -- remembers last selected cup key across re-entry
-    cup_parse_error_modal = nil,     -- { line, reason, file } when trying to select a corrupted .modcup
+    cup_last_key          = nil,      -- remembers last selected cup key across re-entry
+    cup_parse_error_modal = nil,      -- { line, reason, file } when trying to select a corrupted .modcup
+    cup_delete_modal      = nil,      -- { kind = "confirm"|"cannot"|"done", choice, cup, title, msg, file }
     mod_cups_list        = {},       -- cached parsed mod cups
     mod_cup_idx          = 1,
     mod_cup_track_scroll = 0,
@@ -8536,6 +8594,7 @@ function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
     App.cup_count_mod         = cnt_mod_custom
     App.mod_cups_count        = cnt_mod_custom
     App.cup_parse_error_modal = nil
+    App.cup_delete_modal      = nil
     if not preserve_filter then
         App.cup_source_filter = "all"
         App.cup_search_text   = ""
@@ -8573,6 +8632,72 @@ function MenuFlow.handle_unified_cup_key(key, action)
             ml.play_2d_sound(SFX.CANCEL, 100, 44100)
         end
         return
+    end
+
+    -- 0b. Handle Delete Cup modal (confirm Yes/No, cannot-delete info, or deleted info)
+    if App.cup_delete_modal then
+        local dm = App.cup_delete_modal
+        if dm.kind == "confirm" then
+            if raw_back then
+                App.cup_delete_modal = nil
+                ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                return
+            end
+            if raw_left or raw_right or raw_up or raw_down then
+                dm.choice = (dm.choice == 1) and 2 or 1
+                ml.play_2d_sound(SFX.NAV, 100)
+                return
+            end
+            if raw_accept then
+                if dm.choice == 1 and dm.cup then
+                    local target_cup = dm.cup
+                    local prev_idx   = App.cup_sel_idx or 1
+                    local ok = CupParser.soft_delete_mod_cup(target_cup)
+                    if ok then
+                        ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+                        local all_cups, cnt_orig, cnt_mod_custom = CupParser.build_unified_cup_list()
+                        App.cup_all_list     = all_cups
+                        App.cup_count_game   = cnt_orig
+                        App.cup_count_mod    = cnt_mod_custom
+                        App.mod_cups_count   = cnt_mod_custom
+                        MenuFlow.rebuild_filtered_cups(nil)
+                        local flist = App.cup_filtered_list or {}
+                        if #flist > 0 then
+                            App.cup_sel_idx  = clamp(prev_idx, 1, #flist)
+                            App.cup_last_key = flist[App.cup_sel_idx] and flist[App.cup_sel_idx].cup_key or nil
+                        else
+                            App.cup_sel_idx  = 1
+                            App.cup_last_key = nil
+                        end
+                        App.cup_track_scroll = 0
+                        App.cup_delete_modal = {
+                            kind  = "done",
+                            title = Locale.t("cup_del_done_title"),
+                            msg   = Locale.t("cup_del_done_msg", target_cup.name or target_cup.folder or "Cup"),
+                            file  = target_cup.source_path or "",
+                        }
+                    else
+                        ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                        App.cup_delete_modal = {
+                            kind  = "cannot",
+                            title = Locale.t("cup_del_cannot_title"),
+                            msg   = Locale.t("cup_del_failed_msg", target_cup.source_path or target_cup.folder or ""),
+                            file  = "",
+                        }
+                    end
+                else
+                    App.cup_delete_modal = nil
+                    ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+                end
+            end
+            return
+        else
+            if raw_accept or raw_back then
+                App.cup_delete_modal = nil
+                ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            end
+            return
+        end
     end
 
     -- 1. TAB / Gamepad Y -> cycle quick source filter (All -> Original Cups -> Mod Custom Cups -> All)
@@ -8629,8 +8754,8 @@ function MenuFlow.handle_unified_cup_key(key, action)
         return
     end
 
-    -- 3. Backspace / Delete -> remove last character from search filter
-    if key == KEY.BACKSPACE or key == KEY.DELETE then
+    -- 3. Backspace -> remove last character from search filter
+    if key == KEY.BACKSPACE then
         local cur = App.cup_search_text or ""
         if #cur > 0 then
             App.cup_search_text = cur:sub(1, #cur - 1)
@@ -8646,6 +8771,47 @@ function MenuFlow.handle_unified_cup_key(key, action)
     end
 
     local list = App.cup_filtered_list or {}
+
+    -- 3b. Keyboard DEL -> Delete highlighted cup (read-only notice for Vanilla/cups/, Yes/No soft-delete for mod_cups/)
+    if key == KEY.DELETE then
+        local target = list[App.cup_sel_idx]
+        if not target then
+            MenuFlow.play_boxslide_sfx()
+            return
+        end
+        local sp = target.source_path or ""
+        if target.catalog == "stock" then
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            App.cup_delete_modal = {
+                kind  = "cannot",
+                title = Locale.t("cup_del_cannot_title"),
+                msg   = Locale.t("cup_del_cannot_vanilla"),
+                file  = "",
+            }
+            return
+        end
+        if string.lower(sp):sub(1, 5) ~= "mods/" then
+            local disp_file = (sp ~= "") and sp or ("cups/" .. (target.folder or "cup") .. (target.is_modcup and ".modcup" or ".txt"))
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            App.cup_delete_modal = {
+                kind  = "cannot",
+                title = Locale.t("cup_del_cannot_title"),
+                msg   = Locale.t("cup_del_cannot_cups_dir"),
+                file  = disp_file,
+            }
+            return
+        end
+        ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+        App.cup_delete_modal = {
+            kind   = "confirm",
+            choice = 2, -- Default to "No" for safety
+            cup    = target,
+            title  = Locale.t("cup_del_confirm_title"),
+            msg    = Locale.t("cup_del_confirm_msg", target.name or target.folder or "Cup"),
+            file   = sp,
+        }
+        return
+    end
 
     -- 4. Left / Right -> switch between matched cups (plays boxslide.wav when 0 matches)
     local hdir = 0
@@ -10863,15 +11029,12 @@ function UI.draw_unified_cup_selector(dt)
         App.cup_sel_idx = idx
         local cup = list[idx]
 
-        -- Path color & title badge (Gold: Vanilla, Blue: cups/, Green: mods/mod_cups/)
+        -- Format-based title badge (Gold: Vanilla [STOCK], Blue: all .txt [Custom], Green: all .modcup [Mod])
         local badge_lbl, cat_hex
         if cup.catalog == "stock" then
             badge_lbl = Locale.t("cup_badge_stock")
             cat_hex   = "{FFD740}"
-        elseif cup.catalog == "mod_base" then
-            badge_lbl = Locale.t("cup_badge_mod_base")
-            cat_hex   = "{66EE88}"
-        elseif cup.catalog == "mod_custom" then
+        elseif cup.catalog == "mod_custom" or cup.is_modcup then
             badge_lbl = Locale.t("cup_badge_mod_custom")
             cat_hex   = "{66EE88}"
         else
@@ -11067,13 +11230,65 @@ function UI.draw_unified_cup_selector(dt)
         draw_centered_sprite_text(mx + mw / 2, my + mh - 42, Locale.t("cup_parse_error_close"), 185, 215, 255, 255, 0.56)
     end
 
+    -- Delete Cup modal (Yes/No confirmation, cannot-delete notice, or deleted confirmation)
+    if App.cup_delete_modal then
+        local dm = App.cup_delete_modal
+        local mw = math.min(820, sw - 80)
+        local mh = (dm.kind == "confirm") and 292 or ((dm.file and dm.file ~= "") and 272 or 224)
+        local mx = math.floor((sw - mw) / 2)
+        local my = math.floor((sh - mh) / 2)
+        ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 188)
+        ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 246)
+        local fr, fg, fb = tr, tg, tb
+        local tr_t, tg_t, tb_t = 255, 205, 75
+        if dm.kind == "cannot" then
+            fr, fg, fb = 210, 75, 70
+            tr_t, tg_t, tb_t = 255, 115, 95
+        elseif dm.kind == "done" then
+            fr, fg, fb = 85, 205, 120
+            tr_t, tg_t, tb_t = 120, 245, 155
+        end
+        draw_frame(mx, my, mw, mh, fr, fg, fb, 255, 1.0)
+
+        draw_centered_sprite_text(mx + mw / 2, my + 24, dm.title or "", tr_t, tg_t, tb_t, 255, 0.82)
+        local used_lines = UI.draw_wrapped_centered(mx + mw / 2, my + 74, dm.msg or "", mw - 68, 0.58, 240, 245, 255, 26)
+        if dm.file and dm.file ~= "" then
+            local file_y = my + 74 + (used_lines * 26) + 12
+            local fcol_r, fcol_g, fcol_b = 110, 238, 145
+            if string.lower(dm.file):sub(1, 5) == "cups/" then
+                fcol_r, fcol_g, fcol_b = 110, 205, 255
+            end
+            local fit_f = UI.truncate_ui_text(dm.file, mw - 64, 0.54)
+            draw_centered_sprite_text(mx + mw / 2, file_y, fit_f, fcol_r, fcol_g, fcol_b, 255, 0.54)
+        end
+
+        if dm.kind == "confirm" then
+            local btn_w, btn_h = 200, 54
+            local btn_gap = 40
+            local total_bw = btn_w * 2 + btn_gap
+            local bx1 = mx + math.floor((mw - total_bw) / 2)
+            local bx2 = bx1 + btn_w + btn_gap
+            local by  = my + mh - 82
+            UI.draw_action_button(bx1, by, btn_w, btn_h, Locale.t("yes"), nil, (dm.choice == 1), false, tr, tg, tb, 0.72)
+            UI.draw_action_button(bx2, by, btn_w, btn_h, Locale.t("no"),  nil, (dm.choice == 2), false, tr, tg, tb, 0.72)
+        else
+            draw_centered_sprite_text(mx + mw / 2, my + mh - 42, Locale.t("cup_del_ok_hint"), 185, 215, 255, 255, 0.56)
+        end
+    end
+
     -- Bottom helper bar (cleanly separated below main frame)
     local bcfg   = UI.PRESTART_BTN_CFG
     local foot_y = top_y + total_h - (bcfg.footer_bottom_y or 44)
     UI.rect(win_x - 8, foot_y - 6, win_w + 16, 52, 14, 16, 26, 205)
     draw_frame(win_x, foot_y, win_w, 40, tr, tg, tb, 235, 0.7)
-    local h_key = App.cup_parse_error_modal and "cup_parse_error_close"
-        or ((search_txt ~= "") and "cup_sel_hint_clear" or "cup_sel_hint")
+    local h_key
+    if App.cup_parse_error_modal then
+        h_key = "cup_parse_error_close"
+    elseif App.cup_delete_modal then
+        h_key = (App.cup_delete_modal.kind == "confirm") and "cup_del_confirm_hint" or "cup_del_ok_hint"
+    else
+        h_key = (search_txt ~= "") and "cup_sel_hint_clear" or "cup_sel_hint"
+    end
     local fit_hint = UI.truncate_ui_text(Locale.t(h_key), win_w - 32, 0.55)
     draw_centered_sprite_text(sw / 2, foot_y + 9, fit_hint, 200, 220, 255, 255, 0.55)
     UI.end_xf()
@@ -15241,6 +15456,7 @@ function on_profile_change(previous_profile, current_profile)
     App.gui20_remember         = false
     App.gui2_remember          = false
     App.cup_parse_error_modal       = nil
+    App.cup_delete_modal            = nil
     App.prestart_mode               = "RIGHT_MENU"
     App.prestart_editor             = nil
     App.prestart_save_form          = nil
