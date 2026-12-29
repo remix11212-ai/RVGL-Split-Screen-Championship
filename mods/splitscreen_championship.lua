@@ -3877,12 +3877,21 @@ local App = {
     cup_cam_saved_color      = nil,
     cup_cam_saved_champ      = nil,
     last_close_gui_time      = 0,
-    native_gui_seen_open     = false,
-    native_gui_entered_at    = 0,
-    native_gui_missing_since = nil,
-    difficulty_confirmed     = false,
-    last_non_neg_gui         = -1,
-    idle_missing_gui_since   = nil,
+    native_gui_seen_open       = false,
+    native_gui_entered_at      = 0,
+    native_gui_missing_since   = nil,
+    difficulty_confirmed       = false,
+    setup_player_idx           = 1,     -- 1..player_count: active player in GUI 4 / GUI 5 / GUI 24
+    cars_advancing_next_player = false, -- true after GUI 24 confirm when setup_player_idx < player_count
+    gui5_opened_from_lua       = false, -- true when GUI 5 was opened via ml.open_gui(5) (PrevMenu == -1)
+    gui4_opened_from_lua       = false, -- true when GUI 4 was opened via ml.open_gui(4) (PrevMenu == -1)
+    expecting_native_gui       = nil,   -- 3 | 4 | 5 | nil: target GUI awaited during native camera glide
+    expecting_native_since     = nil,
+    expecting_recovery_sent    = false,
+    car_search_active_until    = nil,
+    prestart_initialized       = false, -- preserves Pre-Start edits until returning to SELECT_CUP
+    last_non_neg_gui           = -1,
+    idle_missing_gui_since     = nil,
 
     -- Active yes/no modal discriminator: "RESUME_SAVE" | "SKIP_TRACK" | nil
     active_yesno_mode   = nil,
@@ -8135,6 +8144,23 @@ function MenuFlow.cancel_prevmenu_repair()
     App.prevmenu_repair_timer_id = nil
 end
 
+function MenuFlow.reset_setup_nav_state(reset_prestart)
+    App.setup_player_idx           = 1
+    App.cars_advancing_next_player = false
+    App.gui5_opened_from_lua       = false
+    App.gui4_opened_from_lua       = false
+    App.expecting_native_gui       = nil
+    App.expecting_native_since     = nil
+    App.expecting_recovery_sent    = false
+    App.car_search_active_until    = nil
+    App.difficulty_confirmed       = false
+    App.native_gui_seen_open       = false
+    App.native_gui_missing_since   = nil
+    if reset_prestart then
+        App.prestart_initialized = false
+    end
+end
+
 function MenuFlow.is_frontend_setup_state()
     local s = App.state
     if s == "SELECT_CUP"
@@ -8345,6 +8371,7 @@ function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
     -- Lock state immediately before disk scan so rapid key taps or stale timers cannot race
     MenuFlow.cancel_pending_transition()
     MenuFlow.cancel_prevmenu_repair()
+    MenuFlow.reset_setup_nav_state(true)
     App.state             = "TRANSITIONING"
     App.transition_target = "SELECT_CUP"
 
@@ -8561,11 +8588,9 @@ function MenuFlow.handle_unified_cup_key(key, action)
         MenuFlow.restore_cup_cam_saved_champ()
         UI.start_slide_out("SELECT_CUP", function()
             schedule_menu_transition(15, function()
-                App.state                    = "SELECT_DIFFICULTY"
-                App.native_gui_seen_open     = false
-                App.native_gui_entered_at    = ml.time_now()
-                App.native_gui_missing_since = nil
-                App.difficulty_confirmed     = false
+                MenuFlow.reset_setup_nav_state(true)
+                App.state                 = "SELECT_DIFFICULTY"
+                App.native_gui_entered_at = ml.time_now()
                 ml.set_game_mode(App.get_race_game_mode())
                 ml.open_gui(3)
                 log_info(string.format("Confirmed cup '%s' (catalog=%s, mode=%d, missing=%d) -> GUI 3",
@@ -8696,11 +8721,29 @@ function MenuFlow.open_prestart_from_gui6()
             skin_id   = skin or 0,
         }
     end
-    App.difficulty = ml.get_race_difficulty() or 1
+    App.difficulty                 = ml.get_race_difficulty() or 1
+    App.setup_player_idx           = App.player_count
+    App.cars_advancing_next_player = false
+    App.gui5_opened_from_lua       = false
+    App.gui4_opened_from_lua       = false
+    App.expecting_native_gui       = nil
+    App.expecting_native_since     = nil
+    App.expecting_recovery_sent    = false
+    App.car_search_active_until    = nil
 
     -- Pre-fill Pre-Start Settings directly from the selected Cup definition (.txt or .modcup)
+    -- on first entry for this cup; preserve unsaved edits if returning after changing cars/names/difficulty.
     local cup = App.cup_data
-    MenuFlow.apply_cup_baseline_to_prestart(cup, true)
+    if not App.prestart_initialized then
+        MenuFlow.apply_cup_baseline_to_prestart(cup, true)
+        App.prestart_initialized = true
+    else
+        local pcount  = math.max(1, tonumber(App.player_count) or 1)
+        local min_cpu = App.get_min_cpu_count()
+        local max_cpu = math.max(min_cpu, MAX_TOTAL_CARS - pcount)
+        App.opt_cpu_count     = clamp(App.opt_cpu_count or min_cpu, min_cpu, max_cpu)
+        App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
+    end
 
     local miss_cnt = CupParser.recompute_missing_state(cup)
     local has_unresolved = (miss_cnt > 0) or (#(cup and cup.stages or {}) == 0)
@@ -8881,14 +8924,64 @@ function MenuFlow.update_frontend()
         return
     end
 
-    -- 2. Track progression from Difficulty -> Names -> Cars -> Intercept GUI 6
+    -- 2. Track progression from Difficulty -> Names -> Cars -> Intercept GUI 6 (forward & reversed per-player)
     if App.state == "SELECT_DIFFICULTY" then
+        if App.expecting_native_gui == 3 then
+            -- Returning from Player 1's GUI 4 via Esc -> must land on GUI 3 (never GUI 5 or GUI 20)
+            local elapsed = now - (App.expecting_native_since or now)
+            if gui == 3 then
+                App.expecting_native_gui     = nil
+                App.expecting_native_since   = nil
+                App.expecting_recovery_sent  = false
+                App.gui4_opened_from_lua     = false
+                App.native_gui_seen_open     = true
+                App.difficulty_confirmed     = false
+                App.native_gui_missing_since = nil
+                App.setup_player_idx         = 1
+            elseif gui == 4 then
+                local wait_s = App.expecting_recovery_sent and 2.0 or (App.gui4_opened_from_lua and 0.06 or 0.20)
+                if elapsed >= wait_s then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(3)
+                    log_info("Recovered P1 GUI 4 Esc (stuck on GUI 4) -> GUI 3")
+                end
+            elseif gui == -1 then
+                local wait_s = App.expecting_recovery_sent and 2.0 or (App.gui4_opened_from_lua and 0.12 or 1.4)
+                if elapsed >= wait_s then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(3)
+                    log_info("Recovered P1 GUI 4 Esc (stalled at gui=-1) -> GUI 3")
+                end
+            else
+                -- Corrupted Menu[4].PrevMenu jumped to GUI 5/24/20/2/0 -> immediately force GUI 3
+                if (not App.expecting_recovery_sent) or elapsed >= 0.5 then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.menu_stack_dirty        = true
+                    SettingsBackup.set_track_sfx_muted(false)
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(3)
+                    log_info("Redirected P1 GUI 4 Esc (corrupted PrevMenu gui=" .. tostring(gui) .. ") -> GUI 3")
+                end
+            end
+            return
+        end
+
         if gui == 3 then
             App.native_gui_seen_open     = true
             App.difficulty_confirmed     = false
             App.native_gui_missing_since = nil
+            App.setup_player_idx         = 1
         elseif gui == 4 then
             App.state                    = "SELECT_NAMES"
+            App.setup_player_idx         = 1
+            App.gui4_opened_from_lua     = false
             App.difficulty_confirmed     = false
             App.native_gui_seen_open     = true
             App.native_gui_entered_at    = now
@@ -8907,6 +9000,8 @@ function MenuFlow.update_frontend()
                 if (now - App.native_gui_missing_since) > 2.5 then
                     App.native_gui_missing_since = nil
                     App.difficulty_confirmed     = false
+                    App.gui4_opened_from_lua     = true
+                    App.menu_stack_dirty         = true
                     ml.set_game_mode(App.get_race_game_mode())
                     ml.open_gui(4)
                     log_info("Recovered stuck GUI 3 -> GUI 4 glide -> opened GUI 4")
@@ -8929,6 +9024,7 @@ function MenuFlow.update_frontend()
                 SettingsBackup.restore_cup_unlocks()
                 SettingsBackup.set_track_sfx_muted(false)
                 SettingsBackup.restore_game_settings(false)
+                MenuFlow.reset_setup_nav_state(true)
                 App.state = "IDLE"
             end
         end
@@ -8936,17 +9032,70 @@ function MenuFlow.update_frontend()
     end
 
     if App.state == "SELECT_NAMES" then
+        if App.expecting_native_gui == 4 then
+            -- Returning from GUI 5 via Esc -> must land on GUI 4 for the same player
+            local elapsed = now - (App.expecting_native_since or now)
+            if gui == 4 then
+                App.expecting_native_gui     = nil
+                App.expecting_native_since   = nil
+                App.expecting_recovery_sent  = false
+                App.gui5_opened_from_lua     = false
+                App.native_gui_seen_open     = true
+                App.native_gui_missing_since = nil
+            elseif gui == 5 or gui == 24 then
+                local wait_s = App.expecting_recovery_sent and 2.0 or (App.gui5_opened_from_lua and 0.06 or 0.18)
+                if elapsed >= wait_s then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.gui4_opened_from_lua    = true
+                    App.gui5_opened_from_lua    = false
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(4)
+                    log_info(string.format("Recovered P%d GUI 5 Esc (stuck on GUI %d) -> GUI 4", App.setup_player_idx or 1, gui))
+                end
+            elseif gui == -1 then
+                local wait_s = App.expecting_recovery_sent and 2.0 or (App.gui5_opened_from_lua and 0.12 or 1.6)
+                if elapsed >= wait_s then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.gui4_opened_from_lua    = true
+                    App.gui5_opened_from_lua    = false
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(4)
+                    log_info(string.format("Recovered P%d GUI 5 Esc (stalled at gui=-1) -> GUI 4", App.setup_player_idx or 1))
+                end
+            else
+                if (not App.expecting_recovery_sent) or elapsed >= 0.5 then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.gui4_opened_from_lua    = true
+                    App.gui5_opened_from_lua    = false
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(4)
+                    log_info(string.format("Redirected P%d GUI 5 Esc (unexpected gui=%d) -> GUI 4", App.setup_player_idx or 1, gui))
+                end
+            end
+            return
+        end
+
         if gui == 4 then
             App.native_gui_seen_open     = true
             App.native_gui_missing_since = nil
         elseif gui == 5 or gui == 24 then
             App.state                    = "SELECT_CARS"
+            App.gui5_opened_from_lua     = false
+            App.cars_advancing_next_player = false
             App.native_gui_seen_open     = true
             App.native_gui_entered_at    = now
             App.native_gui_missing_since = nil
             SettingsBackup.set_track_sfx_muted(true)
         elseif gui == 3 then
             App.state                    = "SELECT_DIFFICULTY"
+            App.setup_player_idx         = 1
+            App.gui4_opened_from_lua     = false
             App.native_gui_seen_open     = true
             App.native_gui_entered_at    = now
             App.native_gui_missing_since = nil
@@ -8955,24 +9104,87 @@ function MenuFlow.update_frontend()
             App.native_gui_missing_since = App.native_gui_missing_since or now
             if (now - App.native_gui_missing_since) > 2.5 then
                 App.native_gui_missing_since = nil
-                App.state                    = "SELECT_DIFFICULTY"
                 App.native_gui_seen_open     = false
                 App.native_gui_entered_at    = now
-                App.difficulty_confirmed     = false
                 ml.set_game_mode(App.get_race_game_mode())
-                ml.open_gui(3)
-                log_info("Recovered stuck SELECT_NAMES (gui=-1) -> GUI 3")
+                if (not App.is_single_player) and (App.setup_player_idx or 1) > 1 then
+                    App.gui4_opened_from_lua = true
+                    ml.open_gui(4)
+                    log_info("Recovered stuck SELECT_NAMES (gui=-1, P" .. tostring(App.setup_player_idx) .. ") -> GUI 4")
+                else
+                    App.state                = "SELECT_DIFFICULTY"
+                    App.setup_player_idx     = 1
+                    App.difficulty_confirmed = false
+                    ml.open_gui(3)
+                    log_info("Recovered stuck SELECT_NAMES (gui=-1) -> GUI 3")
+                end
             end
         elseif gui == 0 or gui == 2 or gui == 18 or gui == 19 or gui == 20 then
             SettingsBackup.restore_cup_unlocks()
             SettingsBackup.set_track_sfx_muted(false)
             SettingsBackup.restore_game_settings(false)
+            MenuFlow.reset_setup_nav_state(true)
             App.state = "IDLE"
         end
         return
     end
 
     if App.state == "SELECT_CARS" then
+        if gui == 5 and ml.get_car_search then
+            local cs = ml.get_car_search() or ""
+            if cs ~= "" then
+                App.car_search_active_until = now + 0.15
+            end
+        end
+
+        if App.expecting_native_gui == 5 then
+            -- Returning from Player (p+1)'s GUI 4 via Esc -> must land on previous player's GUI 5
+            local elapsed = now - (App.expecting_native_since or now)
+            if gui == 5 or gui == 24 then
+                App.expecting_native_gui     = nil
+                App.expecting_native_since   = nil
+                App.expecting_recovery_sent  = false
+                App.native_gui_seen_open     = true
+                App.native_gui_missing_since = nil
+            elseif gui == 4 then
+                local wait_s = App.expecting_recovery_sent and 2.0 or 0.25
+                if elapsed >= wait_s then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.gui5_opened_from_lua    = true
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(5)
+                    log_info(string.format("Recovered P%d<-P%d GUI 4 Esc (stuck on GUI 4) -> GUI 5",
+                        App.setup_player_idx or 1, (App.setup_player_idx or 1) + 1))
+                end
+            elseif gui == -1 then
+                local wait_s = App.expecting_recovery_sent and 2.0 or 1.8
+                if elapsed >= wait_s then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.gui5_opened_from_lua    = true
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(5)
+                    log_info(string.format("Recovered P%d<-P%d GUI 4 Esc (stalled at gui=-1) -> GUI 5",
+                        App.setup_player_idx or 1, (App.setup_player_idx or 1) + 1))
+                end
+            else
+                if (not App.expecting_recovery_sent) or elapsed >= 0.5 then
+                    App.expecting_recovery_sent = true
+                    App.expecting_native_since  = now
+                    App.gui5_opened_from_lua    = true
+                    App.menu_stack_dirty        = true
+                    ml.set_game_mode(App.get_race_game_mode())
+                    ml.open_gui(5)
+                    log_info(string.format("Redirected P%d<-P%d GUI 4 Esc (unexpected gui=%d) -> GUI 5",
+                        App.setup_player_idx or 1, (App.setup_player_idx or 1) + 1, gui))
+                end
+            end
+            return
+        end
+
         if gui == 5 or gui == 24 then
             App.native_gui_seen_open     = true
             App.native_gui_missing_since = nil
@@ -8980,7 +9192,13 @@ function MenuFlow.update_frontend()
             MenuFlow.open_prestart_from_gui6()
             return
         elseif gui == 4 then
+            if App.cars_advancing_next_player then
+                App.cars_advancing_next_player = false
+                App.setup_player_idx = math.min(App.player_count, (App.setup_player_idx or 1) + 1)
+                log_info("Split-screen advancing to Player " .. tostring(App.setup_player_idx) .. " Name Entry (GUI 4)")
+            end
             App.state                    = "SELECT_NAMES"
+            App.gui5_opened_from_lua     = false
             App.native_gui_seen_open     = true
             App.native_gui_entered_at    = now
             App.native_gui_missing_since = nil
@@ -8990,6 +9208,7 @@ function MenuFlow.update_frontend()
             if (now - App.native_gui_missing_since) > 2.5 then
                 App.native_gui_missing_since = nil
                 App.state                    = "SELECT_NAMES"
+                App.gui4_opened_from_lua     = true
                 App.native_gui_seen_open     = false
                 App.native_gui_entered_at    = now
                 SettingsBackup.set_track_sfx_muted(false)
@@ -9001,6 +9220,7 @@ function MenuFlow.update_frontend()
             SettingsBackup.restore_cup_unlocks()
             SettingsBackup.set_track_sfx_muted(false)
             SettingsBackup.restore_game_settings(false)
+            MenuFlow.reset_setup_nav_state(true)
             App.state = "IDLE"
         end
         return
@@ -9420,7 +9640,7 @@ function MenuFlow.on_gui_response(gui_id, response)
         return
     end
 
-    -- 3. GUI 3: Difficulty -> Esc back to unified Split-Screen Cup Selector; Accept marks glide to GUI 4
+    -- 3. GUI 3: Difficulty -> Esc back to unified Cup Selector; Accept marks glide to P1 GUI 4
     if gui_id == 3 and (App.state == "SELECT_DIFFICULTY" or (App.state == "TRANSITIONING" and App.transition_target == "SELECT_DIFFICULTY")) then
         if response == -1 then
             log_info("Returned from GUI 3 to unified SELECT_CUP")
@@ -9428,75 +9648,93 @@ function MenuFlow.on_gui_response(gui_id, response)
             return
         elseif response >= 0 then
             App.difficulty_confirmed     = true
+            App.setup_player_idx         = 1
+            App.gui4_opened_from_lua     = false
+            App.expecting_native_gui     = nil
+            App.expecting_native_since   = nil
+            App.expecting_recovery_sent  = false
             App.native_gui_missing_since = nil
             return
         end
     end
 
-    -- 5. GUI 4: Player Name Entry -> guard Esc so RVGL's corrupted PrevMenu never jumps to GUI 20
-    if gui_id == 4 and App.state == "SELECT_NAMES" and response == -1 then
-        schedule_menu_transition(55, function()
-            local cur = ml.get_gui()
+    -- 5. GUI 4: Player Name Entry -> player-index-aware Esc without interrupting native camera glides
+    if gui_id == 4 and App.state == "SELECT_NAMES" then
+        if response == -1 then
             local now = ml.time_now() or 0
-            if cur == 5 or cur == 24 then
-                -- Native P2/P3/P4 backing up to previous player's Car Selection
-                App.state                    = "SELECT_CARS"
-                App.native_gui_seen_open     = true
-                App.native_gui_entered_at    = now
-                App.native_gui_missing_since = nil
+            local p = App.setup_player_idx or 1
+            if (not App.is_single_player) and p > 1 then
+                -- Split-Screen Player 2..4: RVGL natively decrements CurrentPlayer and glides to previous player's GUI 5
+                App.setup_player_idx           = p - 1
+                App.state                      = "SELECT_CARS"
+                App.gui5_opened_from_lua       = false
+                App.cars_advancing_next_player = false
+                App.expecting_native_gui       = 5
+                App.expecting_native_since     = now
+                App.expecting_recovery_sent    = false
+                App.native_gui_seen_open       = false
+                App.native_gui_entered_at      = now
+                App.native_gui_missing_since   = nil
                 SettingsBackup.set_track_sfx_muted(true)
-            elseif cur == 3 then
-                App.state                    = "SELECT_DIFFICULTY"
-                App.native_gui_seen_open     = true
-                App.native_gui_entered_at    = now
-                App.native_gui_missing_since = nil
-                App.difficulty_confirmed     = false
-                SettingsBackup.set_track_sfx_muted(false)
+                log_info(string.format("Split-screen P%d GUI 4 Esc -> expecting P%d GUI 5", p, App.setup_player_idx))
             else
-                -- RVGL jumped to GUI 20 / stalled on GUI 4 / closed to -1 due to PrevMenu corruption -> force GUI 3
-                SettingsBackup.set_track_sfx_muted(false)
-                ml.set_game_mode(App.get_race_game_mode())
+                -- Player 1 (SP or Split-Screen): MUST return to GUI 3 (Difficulty), never looping back into GUI 5
+                App.setup_player_idx         = 1
                 App.state                    = "SELECT_DIFFICULTY"
+                App.difficulty_confirmed     = false
+                App.expecting_native_gui     = 3
+                App.expecting_native_since   = now
+                App.expecting_recovery_sent  = false
                 App.native_gui_seen_open     = false
                 App.native_gui_entered_at    = now
                 App.native_gui_missing_since = nil
-                App.difficulty_confirmed     = false
-                ml.open_gui(3)
-                log_info("Recovered GUI 4 Esc (was gui=" .. tostring(cur) .. ") -> GUI 3")
+                SettingsBackup.set_track_sfx_muted(false)
+                log_info("P1 GUI 4 Esc -> expecting GUI 3 (Difficulty)")
             end
-        end, "SELECT_DIFFICULTY")
+            return
+        elseif response >= 0 then
+            App.gui5_opened_from_lua       = false
+            App.cars_advancing_next_player = false
+            App.expecting_native_gui       = nil
+            App.expecting_native_since     = nil
+            App.expecting_recovery_sent    = false
+            return
+        end
+    end
+
+    -- 5b. GUI 5: Car Selection -> Esc returns to same player's GUI 4 (ignoring car search Esc)
+    if gui_id == 5 and App.state == "SELECT_CARS" and response == -1 then
+        local now = ml.time_now() or 0
+        local csearch = ml.get_car_search and ml.get_car_search() or ""
+        if csearch ~= "" or (App.car_search_active_until and now <= App.car_search_active_until) then
+            App.car_search_active_until = nil
+            return
+        end
+        App.state                      = "SELECT_NAMES"
+        App.cars_advancing_next_player = false
+        App.expecting_native_gui       = 4
+        App.expecting_native_since     = now
+        App.expecting_recovery_sent    = false
+        App.native_gui_seen_open       = false
+        App.native_gui_entered_at      = now
+        App.native_gui_missing_since   = nil
+        SettingsBackup.set_track_sfx_muted(false)
+        log_info(string.format("P%d GUI 5 Esc -> expecting P%d GUI 4 (from_lua=%s)",
+            App.setup_player_idx or 1, App.setup_player_idx or 1, tostring(App.gui5_opened_from_lua)))
         return
     end
 
-    -- 5b. GUI 5: Car Selection -> guard Esc against corrupted PrevMenu (ignoring car search Esc)
-    if gui_id == 5 and App.state == "SELECT_CARS" and response == -1 then
-        local csearch = ml.get_car_search and ml.get_car_search() or ""
-        if csearch ~= "" then return end
-        schedule_menu_transition(55, function()
-            local cur = ml.get_gui()
-            local now = ml.time_now() or 0
-            if cur == 4 then
-                App.state                    = "SELECT_NAMES"
-                App.native_gui_seen_open     = true
-                App.native_gui_entered_at    = now
-                App.native_gui_missing_since = nil
-                SettingsBackup.set_track_sfx_muted(false)
-            elseif cur == 5 or cur == 24 then
-                -- Still inside car selection (e.g. search cleared)
-                App.state                    = "SELECT_CARS"
-                App.native_gui_seen_open     = true
-                App.native_gui_missing_since = nil
+    -- 5b2. GUI 24: Car Confirm -> track advancing to next split-screen player vs cancelling back to GUI 5
+    if gui_id == 24 and App.state == "SELECT_CARS" then
+        if response == 0 then
+            if (not App.is_single_player) and (App.setup_player_idx or 1) < (App.player_count or 1) then
+                App.cars_advancing_next_player = true
             else
-                SettingsBackup.set_track_sfx_muted(false)
-                ml.set_game_mode(App.get_race_game_mode())
-                App.state                    = "SELECT_NAMES"
-                App.native_gui_seen_open     = false
-                App.native_gui_entered_at    = now
-                App.native_gui_missing_since = nil
-                ml.open_gui(4)
-                log_info("Recovered GUI 5 Esc (was gui=" .. tostring(cur) .. ") -> GUI 4")
+                App.cars_advancing_next_player = false
             end
-        end, "SELECT_NAMES")
+        else
+            App.cars_advancing_next_player = false
+        end
         return
     end
 
@@ -14143,36 +14381,30 @@ local function handle_prestart_key(key, action)
     -- ----------------------------------------------------------------------------------------------------
     if is_back_input(key, action) then
         ml.play_2d_sound(SFX.CANCEL, 100, 44100)
-        if App.is_single_player then
-            -- Single Player: return directly to GUI 5 (Car Selection) so Player 1 can swap cars immediately
-            SettingsBackup.set_track_sfx_muted(true)
-            UI.start_slide_out("PRE_START_SETTINGS", function()
-                schedule_menu_transition(15, function()
-                    ml.set_game_mode(2)
-                    App.state                    = "SELECT_CARS"
-                    App.native_gui_seen_open     = false
-                    App.native_gui_entered_at    = ml.time_now()
-                    App.native_gui_missing_since = nil
-                    ml.open_gui(5)
-                    log_info("Returned from PRE_START_SETTINGS to GUI 5 (Single Player)")
-                end, "SELECT_CARS")
-            end)
-        else
-            -- Split-Screen: return cleanly to GUI 3 (Difficulty) so RVGL resets its split-screen player counter
-            SettingsBackup.set_track_sfx_muted(false)
-            UI.start_slide_out("PRE_START_SETTINGS", function()
-                schedule_menu_transition(15, function()
-                    ml.set_game_mode(15)
-                    App.state                    = "SELECT_DIFFICULTY"
-                    App.native_gui_seen_open     = false
-                    App.native_gui_entered_at    = ml.time_now()
-                    App.native_gui_missing_since = nil
-                    App.difficulty_confirmed     = false
-                    ml.open_gui(3)
-                    log_info("Returned from PRE_START_SETTINGS to GUI 3")
-                end, "SELECT_DIFFICULTY")
-            end)
-        end
+        -- Both Single Player and Split-Screen: return directly to GUI 5 (Car Selection) for the last player
+        -- so players step back in exact reverse order (P_N Car -> P_N Name -> ... -> P1 Car -> P1 Name -> GUI 3 -> Cup Select)
+        -- while keeping Pre-Start edits intact until returning to Cup Selection.
+        SettingsBackup.set_track_sfx_muted(true)
+        UI.start_slide_out("PRE_START_SETTINGS", function()
+            schedule_menu_transition(15, function()
+                ml.set_game_mode(App.get_race_game_mode())
+                App.state                      = "SELECT_CARS"
+                App.setup_player_idx           = App.player_count
+                App.cars_advancing_next_player = false
+                App.gui5_opened_from_lua       = true
+                App.gui4_opened_from_lua       = false
+                App.expecting_native_gui       = nil
+                App.expecting_native_since     = nil
+                App.expecting_recovery_sent    = false
+                App.car_search_active_until    = nil
+                App.native_gui_seen_open       = false
+                App.native_gui_entered_at      = ml.time_now()
+                App.native_gui_missing_since   = nil
+                ml.open_gui(5)
+                log_info(string.format("Returned from PRE_START_SETTINGS to GUI 5 (P%d/%d, mode=%d)",
+                    App.setup_player_idx, App.player_count, App.get_race_game_mode()))
+            end, "SELECT_CARS")
+        end)
         return
     end
 
@@ -14304,8 +14536,9 @@ local function handle_prestart_key(key, action)
             App.stages            = CupParser.clone_stages(stages)
             App.stage_index       = 1
             App.stage_results     = {}
-            App.active_points     = scheme and scheme.points or { 10, 6, 4, 3, 2, 1 }
-            App.point_scheme_name = scheme and scheme.name or ""
+            App.active_points        = scheme and scheme.points or { 10, 6, 4, 3, 2, 1 }
+            App.point_scheme_name    = scheme and scheme.name or ""
+            App.prestart_initialized = false
             RosterManager.build()
             UI.start_slide_out("PRE_START_SETTINGS", function()
                 App.fade_timer  = 0
@@ -14764,9 +14997,8 @@ function on_profile_change(previous_profile, current_profile)
     App.gui20_injected           = false
     App.gui2_injected            = false
     App.is_single_player         = false
-    App.native_gui_seen_open   = false
-    App.difficulty_confirmed   = false
-    App.idle_missing_gui_since = nil
+    MenuFlow.reset_setup_nav_state(true)
+    App.idle_missing_gui_since   = nil
     App.stage_results          = {}
     App.fade_source            = nil
     App.pending_save           = nil

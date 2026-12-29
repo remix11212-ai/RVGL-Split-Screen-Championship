@@ -98,7 +98,7 @@ On-screen control hints switch automatically between keyboard prompts (`UP/DOWN`
 | `Up` / `Down`, `D-Pad Up` / `Down`, or digital `ACCELERATE` / `REVERSE` | Move selection cursor (or toggle Mirror/Reverse in `Change map`, `±5` laps in `Change laps`, reorder in `Move map`) |
 | `Left` / `Right`, `D-Pad Left` / `Right`, or digital `LEFT` / `RIGHT` | Change selected option (hold `Shift` or Gamepad `RT` on **CPU Opponents** / **Laps** for `±5`), move across the 3 action buttons, scroll tracks when on **START CHAMPIONSHIP**, browse maps (`LShift ±10` on keyboard), or adjust `±1` lap |
 | `Enter`, `A`, or digital `FIRE` | Advance cursor, activate highlighted action button, confirm track/modal edits, or launch when **START CHAMPIONSHIP** is highlighted |
-| `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Step back out of modals/track editor to Rules, or return from Rules to **Car Selection (`GUI 5`)** in Single Player / **Difficulty (`GUI 3`)** in Split-Screen |
+| `Esc`, `B`, `Back`, `Start`, or digital `PAUSE` | Step back out of modals/track editor to Rules, or return from Rules in exact reverse setup order (**Car Selection `GUI 5` → Name `GUI 4`** for each player back to **Difficulty `GUI 3` → Cup Selection**), keeping unsaved Pre-Start edits intact until returning to Cup Selection |
 
 > **Controller Note:** Works with any SDL2 `GameController` (Xbox, PlayStation, Switch Pro, XInput pads, or controllers mapped in RVGL's `gamecontrollerdb.txt`). Analog axes (triggers and analog sticks) are not exposed to Lua by RVGL Lua Modloader, so use the **D-Pad** (or digital button bindings) to navigate custom menus.
 
