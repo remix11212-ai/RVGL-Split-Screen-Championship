@@ -917,7 +917,7 @@ local STRINGS = {
         save_type_mod_custom        = "Mod custom cup save",
         save_btn_commit             = "Save Cup to the file",
         save_desc_name              = "Visible Cup name displayed in-game. Type on keyboard (Backspace deletes).",
-        save_desc_filename_orig     = "Definition .txt filename in mods/splitscreen_championship_data/base_cups/ (auto-syncs until edited).",
+        save_desc_filename_orig     = "Definition .txt filename in mods/splitscreen_championship_data/mod_cups/ (auto-syncs until edited).",
         save_desc_filename_mod      = "Definition .modcup filename in mods/splitscreen_championship_data/mod_cups/ (auto-syncs until edited).",
         save_desc_difficulty        = "Visible Cup difficulty on selection screen (affects CPU AI in original Championship).",
         save_desc_obtain            = "Unlock requirement in original single-player Championship mode.",
@@ -925,17 +925,17 @@ local STRINGS = {
         save_desc_qualify           = "Minimum finish position to qualify per race in original Championship mode (1-%d).",
         save_desc_type_original     = "This option will save CUP to file compatible with original RVGL cup file format",
         save_desc_type_mod_custom   = "This option allows for custom, more flexible cup saving format, not compatible with original cups",
-        save_desc_commit_orig       = "Save the current cup setup into mods/splitscreen_championship_data/base_cups/<file>.txt.",
+        save_desc_commit_orig       = "Save the current cup setup into mods/splitscreen_championship_data/mod_cups/<file>.txt.",
         save_desc_commit_mod        = "Save the current cup setup into mods/splitscreen_championship_data/mod_cups/<file>.modcup.",
         save_err_empty_name         = "Cup Name cannot be empty.",
         save_err_empty_file         = "Cup File Name cannot be empty.",
         save_err_vanilla_name       = "Cannot use vanilla Cup Name ('Bronze/Silver/Gold/Platinum Cup').",
         save_err_vanilla_file       = "Cannot use vanilla Cup File Name ('bronze/silver/gold/platinum').",
         save_overwrite_title        = "CUP ALREADY EXISTS",
-        save_overwrite_base_msg     = "Cup '%s' (%s.txt) already exists in Mod Base Cups (base_cups/). Overwrite?",
-        save_overwrite_mod_msg      = "Cup '%s' (%s.modcup) already exists in Mod Custom Cups (mod_cups/). Overwrite?",
+        save_overwrite_base_msg     = "Cup '%s' (%s.txt) already exists in mod_cups/. Overwrite?",
+        save_overwrite_mod_msg      = "Cup '%s' (%s.modcup) already exists in mod_cups/. Overwrite?",
         save_overwrite_game_msg     = "A cup with this name or filename already exists in game cups/. Save anyway?",
-        save_overwrite_cross_msg    = "A cup named '%s' already exists in Original Cups. Save anyway into Mod Custom Cups?",
+        save_overwrite_cross_msg    = "A cup named '%s' already exists at %s. Save anyway into %s?",
         save_success_box_title      = "%s Saved!",
         save_success_box_hint       = "ENTER / ESC: Continue (closing in %ds)",
         save_success_box_hint_pad   = "A / B: Continue (closing in %ds)",
@@ -1216,7 +1216,7 @@ local STRINGS = {
         save_type_mod_custom        = "Wlasny zapis pucharu moda",
         save_btn_commit             = "Zapisz puchar do pliku",
         save_desc_name              = "Widoczna nazwa pucharu w grze. Wpisz z klawiatury (Backspace usuwa).",
-        save_desc_filename_orig     = "Nazwa pliku .txt w mods/splitscreen_championship_data/base_cups/ (auto-synchronizacja do recznej edycji).",
+        save_desc_filename_orig     = "Nazwa pliku .txt w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
         save_desc_filename_mod      = "Nazwa pliku .modcup w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
         save_desc_difficulty        = "Widoczna trudnosc pucharu na ekranie wyboru (wplywa na AI w oryginalnych Mistrzostwach).",
         save_desc_obtain            = "Warunek odblokowania w oryginalnym trybie Mistrzostw (1 gracz).",
@@ -1224,17 +1224,17 @@ local STRINGS = {
         save_desc_qualify           = "Minimalna pozycja kwalifikacyjna w oryginalnych Mistrzostwach (1-%d).",
         save_desc_type_original     = "Ta opcja zapisze puchar w formacie kompatybilnym z oryginalnym RVGL",
         save_desc_type_mod_custom   = "Ta opcja umozliwia bardziej elastyczny format zapisu moda, niekompatybilny z oryginalnymi pucharami",
-        save_desc_commit_orig       = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/base_cups/<plik>.txt.",
+        save_desc_commit_orig       = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.txt.",
         save_desc_commit_mod        = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.modcup.",
         save_err_empty_name         = "Nazwa pucharu nie moze byc pusta.",
         save_err_empty_file         = "Nazwa pliku nie moze byc pusta.",
         save_err_vanilla_name       = "Nie mozna uzyc oryginalnej nazwy ('Bronze/Silver/Gold/Platinum Cup').",
         save_err_vanilla_file       = "Nie mozna uzyc oryginalnej nazwy pliku ('bronze/silver/gold/platinum').",
         save_overwrite_title        = "PUCHAR JUZ ISTNIEJE",
-        save_overwrite_base_msg     = "Puchar '%s' (%s.txt) juz istnieje w pucharach bazowych moda (base_cups/). Nadpisac?",
-        save_overwrite_mod_msg      = "Puchar '%s' (%s.modcup) juz istnieje we wlasnych pucharach moda (mod_cups/). Nadpisac?",
+        save_overwrite_base_msg     = "Puchar '%s' (%s.txt) juz istnieje w mod_cups/. Nadpisac?",
+        save_overwrite_mod_msg      = "Puchar '%s' (%s.modcup) juz istnieje w mod_cups/. Nadpisac?",
         save_overwrite_game_msg     = "Puchar o tej nazwie lub pliku istnieje juz w cups/ gry. Zapisac mimo to?",
-        save_overwrite_cross_msg    = "Puchar o nazwie '%s' istnieje juz w oryginalnych pucharach. Zapisac mimo to w mod_cups/?",
+        save_overwrite_cross_msg    = "Puchar o nazwie '%s' istnieje juz w %s. Zapisac mimo to w %s?",
         save_success_box_title      = "%s zapisano!",
         save_success_box_hint       = "ENTER / ESC: Dalej (zamkniecie za %ds)",
         save_success_box_hint_pad   = "A / B: Dalej (zamkniecie za %ds)",
@@ -1920,9 +1920,7 @@ function CupParser.parse(cup_id)
     }
 end
 
--- Dual-format cup directories under mods/splitscreen_championship_data/ (stored on CupParser: 0 top-level locals)
-CupParser.BASE_CUPS_SUBDIR    = DATA_DIR .. "/base_cups"
-CupParser.BASE_CUPS_REL       = "mods/" .. DATA_DIR .. "/base_cups"
+-- Unified mod cup directory under mods/splitscreen_championship_data/ (stores both .txt and .modcup; 0 top-level locals)
 CupParser.MOD_CUPS_SUBDIR     = DATA_DIR .. "/mod_cups"
 CupParser.MOD_CUPS_REL        = "mods/" .. DATA_DIR .. "/mod_cups"
 CupParser.MAX_ORIGINAL_STAGES = 16 -- RVGL native STAGE 0..15
@@ -2148,8 +2146,8 @@ function CupParser.name_to_filename(cup_name)
     return s
 end
 
--- Parses an RVGL cup .txt file directly (used for mods/splitscreen_championship_data/base_cups/)
-function CupParser.parse_from_txt(full_rel_path, file_stem)
+-- Parses an RVGL cup .txt file directly (supports cups/ and mods/.../mod_cups/)
+function CupParser.parse_from_txt(full_rel_path, file_stem, opts)
     if not full_rel_path or not ml.file_exists(full_rel_path) then return nil end
     local content = ml.read_file(full_rel_path)
     if not content or trim(content) == "" then return nil end
@@ -2159,7 +2157,7 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
     end
 
     local folder_to_lid   = build_level_folder_map()
-    local folder          = file_stem or (full_rel_path:match("([^/\\]+)%.txt$") or "custom_cup")
+    local folder          = file_stem or (full_rel_path:match("([^/\\]+)%.[Tt][Xx][Tt]$") or "custom_cup")
     local name            = folder
     local cup_difficulty  = 0
     local obtain          = 0
@@ -2246,6 +2244,10 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
         end
     end
 
+    if opts and opts.require_stages and #raw_stages == 0 then
+        return nil
+    end
+
     table.sort(raw_stages, function(a, b)
         if a.idx ~= b.idx then return a.idx < b.idx end
         return a.seq < b.seq
@@ -2281,13 +2283,16 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
         end
     end
 
-    local valid = (#stages > 0) and (#missing_tracks == 0)
+    local valid   = (#stages > 0) and (#missing_tracks == 0)
+    local source  = (opts and opts.source)  or "mod_base"
+    local catalog = (opts and opts.catalog) or "mod_base"
+    local cup_key = (opts and opts.cup_key) or ("mod_base:" .. string.lower(folder))
 
     return {
         cup_id          = -1,
-        cup_key         = "mod_base:" .. string.lower(folder),
-        source          = "mod_base",
-        catalog         = "mod_base",
+        cup_key         = cup_key,
+        source          = source,
+        catalog         = catalog,
         source_path     = full_rel_path,
         name            = name,
         base_name       = name,
@@ -2309,20 +2314,23 @@ function CupParser.parse_from_txt(full_rel_path, file_stem)
     }
 end
 
--- Parses a custom .modcup file from mods/splitscreen_championship_data/mod_cups/
+-- Parses a custom .modcup file from any cup directory (cups/ or mods/.../mod_cups/)
 -- Single invalid field -> falls back to default + logs warning.
 -- Corrupted / unparseable structure -> returns a visible error stub with parse_error = { line, reason }.
-function CupParser.parse_from_modcup(full_rel_path, file_stem)
-    local folder = file_stem or (full_rel_path and full_rel_path:match("([^/\\]+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")) or "custom_cup"
+function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
+    local folder  = file_stem or (full_rel_path and full_rel_path:match("([^/\\]+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")) or "custom_cup"
+    local source  = (opts and opts.source)  or "mod_custom"
+    local catalog = (opts and opts.catalog) or "mod_custom"
+    local cup_key = (opts and opts.cup_key) or ("mod_custom:" .. string.lower(folder))
 
     local function make_error_cup(err_line, err_reason)
         log_info(string.format("ERROR parsing .modcup '%s' at line %d: %s",
             tostring(full_rel_path), tonumber(err_line) or 1, tostring(err_reason)))
         return {
             cup_id          = -1,
-            cup_key         = "mod_custom:" .. string.lower(folder),
-            source          = "mod_custom",
-            catalog         = "mod_custom",
+            cup_key         = cup_key,
+            source          = source,
+            catalog         = catalog,
             source_path     = full_rel_path,
             is_modcup       = true,
             name            = folder,
@@ -2723,9 +2731,9 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem)
 
     return {
         cup_id               = -1,
-        cup_key              = "mod_custom:" .. string.lower(folder),
-        source               = "mod_custom",
-        catalog              = "mod_custom",
+        cup_key              = cup_key,
+        source               = source,
+        catalog              = catalog,
         source_path          = full_rel_path,
         is_modcup            = true,
         name                 = name,
@@ -2757,13 +2765,13 @@ end
 
 function CupParser.list_base_cups()
     local cups = {}
-    local files = ml.list_files and ml.list_files(CupParser.BASE_CUPS_REL) or nil
+    local files = ml.list_files and ml.list_files(CupParser.MOD_CUPS_REL) or nil
     if not files then return cups end
     for _, fname in ipairs(files) do
         local stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
         if stem and stem ~= "" then
-            local full = CupParser.BASE_CUPS_REL .. "/" .. fname
-            local parsed = CupParser.parse_from_txt(full, stem)
+            local full = CupParser.MOD_CUPS_REL .. "/" .. fname
+            local parsed = CupParser.parse_from_txt(full, stem, { require_stages = true })
             if parsed then
                 cups[#cups + 1] = parsed
             end
@@ -2801,15 +2809,16 @@ function CupParser.list_mod_custom_cups()
     return cups
 end
 
--- Checks target directory & cross-catalog collisions for duplicate cup name or filename.
--- save_type: "original" (base_cups/*.txt) | "mod_custom" (mod_cups/*.modcup)
--- Returns scope ("mod_base"|"mod_custom"|"game"|"cross"|nil), matched_name, matched_file_stem
+-- Checks target directory & cross-catalog/cross-folder collisions for duplicate cup name or filename.
+-- save_type: "original" (mod_cups/*.txt) | "mod_custom" (mod_cups/*.modcup)
+-- Returns scope ("mod_base"|"mod_custom"|"game"|"cross"|nil), matched_name, matched_file_or_path
 function CupParser.find_duplicate(cup_name, file_stem, save_type)
     local target_name = string.lower(trim(cup_name or ""))
     local target_file = string.lower(trim(file_stem or "")):gsub("%.modcup$", ""):gsub("%.txt$", "")
+    local all_cups    = CupParser.build_unified_cup_list()
 
     if save_type == "original" then
-        -- 1. Check mods/.../base_cups/*.txt (overwrite target)
+        -- 1. Check actual save target: mods/.../mod_cups/*.txt (overwrite target)
         for _, bc in ipairs(CupParser.list_base_cups()) do
             local mfile = string.lower(bc.folder or "")
             local mname = string.lower(trim(bc.name or ""))
@@ -2817,7 +2826,7 @@ function CupParser.find_duplicate(cup_name, file_stem, save_type)
                 return "mod_base", bc.name, bc.folder
             end
         end
-        -- 2. Check native game cups/
+        -- 2. Check native game cups/ (.txt)
         local total_native = ml.get_total_championships_count and (ml.get_total_championships_count() or 0) or 0
         for cid = 0, total_native - 1 do
             local nname = ml.get_championship_name(cid) or ""
@@ -2836,8 +2845,17 @@ function CupParser.find_duplicate(cup_name, file_stem, save_type)
                 end
             end
         end
+        -- 3. Warn if identical Cup Name exists in any other format/folder (cups/*.modcup, mod_cups/*.modcup)
+        if target_name ~= "" then
+            for _, c in ipairs(all_cups) do
+                if not c.parse_error and string.lower(trim(c.name or "")) == target_name then
+                    local sp = c.source_path or (c.folder or "")
+                    return "cross", c.name, sp
+                end
+            end
+        end
     else
-        -- 1. Check mods/.../mod_cups/*.modcup (overwrite target)
+        -- 1. Check actual save target: mods/.../mod_cups/*.modcup (overwrite target)
         for _, mc in ipairs(CupParser.list_mod_custom_cups()) do
             local mfile = string.lower(mc.folder or "")
             local mname = string.lower(trim(mc.name or ""))
@@ -2845,18 +2863,12 @@ function CupParser.find_duplicate(cup_name, file_stem, save_type)
                 return "mod_custom", mc.name, mc.folder
             end
         end
-        -- 2. Warn if identical Cup Name exists in Original Cups (game cups/ or base_cups/)
+        -- 2. Warn if identical Cup Name exists in any other folder/format (cups/*.txt, cups/*.modcup, mod_cups/*.txt)
         if target_name ~= "" then
-            local total_native = ml.get_total_championships_count and (ml.get_total_championships_count() or 0) or 0
-            for cid = 0, total_native - 1 do
-                local nname = ml.get_championship_name(cid) or ""
-                if string.lower(trim(nname)) == target_name then
-                    return "cross", nname, ml.get_championship_folder(cid) or ""
-                end
-            end
-            for _, bc in ipairs(CupParser.list_base_cups()) do
-                if string.lower(trim(bc.name or "")) == target_name then
-                    return "cross", bc.name, bc.folder
+            for _, c in ipairs(all_cups) do
+                if not c.parse_error and string.lower(trim(c.name or "")) == target_name then
+                    local sp = c.source_path or (c.folder or "")
+                    return "cross", c.name, sp
                 end
             end
         end
@@ -2957,22 +2969,104 @@ function CupParser.build_export_points(scheme_points, total_cars)
     return out
 end
 
--- Builds the unified Championship cup catalog:
+-- Builds the unified Championship cup catalog (loads both .txt and .modcup from cups/ and mods/.../mod_cups/):
 --   1. Vanilla stock cups (Bronze -> Silver -> Gold -> Platinum)            [catalog="stock"]
---   2. Custom game cups from <RVGL>/cups/ (A-Z)                             [catalog="game"]
---   3. Mod-saved Original .txt cups from mods/.../base_cups/ (A-Z)          [catalog="mod_base"]
---   4. Mod Custom .modcup cups from mods/.../mod_cups/ (A-Z)                [catalog="mod_custom"]
+--   2. Original .txt cups from <RVGL>/cups/ (A-Z)                           [catalog="game"]
+--   3. Original .txt cups from mods/.../mod_cups/ (A-Z)                     [catalog="mod_base"]
+--   4. Mod Custom .modcup cups from cups/ & mods/.../mod_cups/ (A-Z)        [catalog="mod_custom"]
 function CupParser.build_unified_cup_list()
-    local stock_cups = {}
-    local game_cups  = {}
+    local stock_cups      = {}
+    local game_cups       = {}
+    local mod_base_cups   = {}
+    local mod_custom_cups = {}
+    local seen_cups_txt   = {}
+
+    local function cup_sort_alpha(a, b)
+        local la = string.lower(a.name or "")
+        local lb = string.lower(b.name or "")
+        if la ~= lb then return la < lb end
+        local fa = string.lower(a.folder or "")
+        local fb = string.lower(b.folder or "")
+        if fa ~= fb then return fa < fb end
+        return string.lower(a.source_path or "") < string.lower(b.source_path or "")
+    end
+
+    -- 1. Native RVGL cups (Vanilla stock + game cups/*.txt loaded by RVGL)
     local total_native = ml.get_total_championships_count and (ml.get_total_championships_count() or 0) or 0
     for cid = 0, total_native - 1 do
         local parsed = CupParser.parse(cid)
         if parsed then
+            if parsed.folder and parsed.folder ~= "" then
+                seen_cups_txt[string.lower(parsed.folder) .. ".txt"] = true
+            end
+            if parsed.source_path and parsed.source_path ~= "" then
+                local bn = parsed.source_path:match("([^/\\]+)$")
+                if bn then seen_cups_txt[string.lower(bn)] = true end
+            end
             if parsed.catalog == "stock" then
                 stock_cups[#stock_cups + 1] = parsed
             else
                 game_cups[#game_cups + 1] = parsed
+            end
+        end
+    end
+
+    -- 2. Direct scan of <RVGL>/cups/: pick up .modcup files + any .txt not yet in RVGL's native list
+    local game_files = ml.list_files and ml.list_files("cups") or nil
+    if game_files then
+        for _, fname in ipairs(game_files) do
+            local low = string.lower(fname)
+            local mod_stem = fname:match("^(.+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")
+            if mod_stem and mod_stem ~= "" then
+                local full = "cups/" .. fname
+                local parsed = CupParser.parse_from_modcup(full, mod_stem, {
+                    source  = "mod_custom",
+                    catalog = "mod_custom",
+                    cup_key = "file:" .. string.lower(full),
+                })
+                if parsed then
+                    mod_custom_cups[#mod_custom_cups + 1] = parsed
+                end
+            else
+                local txt_stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
+                if txt_stem and txt_stem ~= "" and not seen_cups_txt[low] then
+                    local full = "cups/" .. fname
+                    local parsed = CupParser.parse_from_txt(full, txt_stem, {
+                        source         = "game_txt",
+                        catalog        = "game",
+                        cup_key        = "file:" .. string.lower(full),
+                        require_stages = true,
+                    })
+                    if parsed then
+                        game_cups[#game_cups + 1] = parsed
+                    end
+                end
+            end
+        end
+    end
+
+    -- 3. Direct scan of mods/.../mod_cups/: load both .txt (Original format) and .modcup (Mod Custom format)
+    local mod_files = ml.list_files and ml.list_files(CupParser.MOD_CUPS_REL) or nil
+    if mod_files then
+        for _, fname in ipairs(mod_files) do
+            local mod_stem = fname:match("^(.+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")
+            if mod_stem and mod_stem ~= "" then
+                local full = CupParser.MOD_CUPS_REL .. "/" .. fname
+                local parsed = CupParser.parse_from_modcup(full, mod_stem)
+                if parsed then
+                    mod_custom_cups[#mod_custom_cups + 1] = parsed
+                end
+            else
+                local txt_stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
+                if txt_stem and txt_stem ~= "" then
+                    local full = CupParser.MOD_CUPS_REL .. "/" .. fname
+                    local parsed = CupParser.parse_from_txt(full, txt_stem, {
+                        require_stages = true,
+                    })
+                    if parsed then
+                        mod_base_cups[#mod_base_cups + 1] = parsed
+                    end
+                end
             end
         end
     end
@@ -2983,24 +3077,17 @@ function CupParser.build_unified_cup_list()
         if oa ~= ob then return oa < ob end
         return string.lower(a.name or "") < string.lower(b.name or "")
     end)
-
-    table.sort(game_cups, function(a, b)
-        local la = string.lower(a.name or "")
-        local lb = string.lower(b.name or "")
-        if la ~= lb then return la < lb end
-        return string.lower(a.folder or "") < string.lower(b.folder or "")
-    end)
-
-    local base_cups       = CupParser.list_base_cups()
-    local mod_custom_cups = CupParser.list_mod_custom_cups()
+    table.sort(game_cups, cup_sort_alpha)
+    table.sort(mod_base_cups, cup_sort_alpha)
+    table.sort(mod_custom_cups, cup_sort_alpha)
 
     local merged = {}
     for _, c in ipairs(stock_cups)      do merged[#merged + 1] = c end
     for _, c in ipairs(game_cups)       do merged[#merged + 1] = c end
-    for _, c in ipairs(base_cups)       do merged[#merged + 1] = c end
+    for _, c in ipairs(mod_base_cups)   do merged[#merged + 1] = c end
     for _, c in ipairs(mod_custom_cups) do merged[#merged + 1] = c end
 
-    local count_original = #stock_cups + #game_cups + #base_cups
+    local count_original = #stock_cups + #game_cups + #mod_base_cups
     return merged, count_original, #mod_custom_cups
 end
 
@@ -3051,7 +3138,7 @@ function CupParser.get_mod_cup_visible_rows(sh)
     return math.max(1, math.floor(avail / 56))
 end
 
--- Serializes and writes a 100% standard RVGL cup .txt file into mods/splitscreen_championship_data/base_cups/
+-- Serializes and writes a 100% standard RVGL cup .txt file into mods/splitscreen_championship_data/mod_cups/
 function CupParser.export_original_cup(form, app)
     local cup = app and app.cup_data or nil
     if not cup or not cup.stages or #cup.stages == 0 or #cup.stages > CupParser.MAX_ORIGINAL_STAGES
@@ -3125,8 +3212,8 @@ function CupParser.export_original_cup(form, app)
     end
 
     ml.create_dir(DATA_DIR)
-    ml.create_dir(CupParser.BASE_CUPS_SUBDIR)
-    local rel_under_mods = CupParser.BASE_CUPS_SUBDIR .. "/" .. clean_file .. ".txt"
+    ml.create_dir(CupParser.MOD_CUPS_SUBDIR)
+    local rel_under_mods = CupParser.MOD_CUPS_SUBDIR .. "/" .. clean_file .. ".txt"
     local ok = ml.write_file(rel_under_mods, table.concat(lines, "\n") .. "\n", false)
     if not ok then
         return false, nil, nil
@@ -3900,8 +3987,8 @@ local App = {
     is_single_player     = false,
     player_count         = 2,
     selected_cup_id      = 0,
-    cup_source           = "native", -- "native" (cups/) | "mod_base" (base_cups/) | "mod_custom" (mod_cups/)
-    cup_all_list         = {},       -- merged catalog: Vanilla -> Game cups/ -> base_cups/ -> mod_cups/
+    cup_source           = "native", -- "native" (cups/) | "game_txt" (cups/*.txt) | "mod_base" (mod_cups/*.txt) | "mod_custom" (.modcup)
+    cup_all_list         = {},       -- merged catalog: Vanilla -> Game cups/*.txt -> mod_cups/*.txt -> .modcup (all dirs)
     cup_filtered_list    = {},       -- active subset matching cup_source_filter + cup_search_text
     cup_sel_idx          = 1,        -- 1-based selected index in cup_filtered_list
     cup_source_filter    = "all",    -- "all" | "original" | "mod_custom"
@@ -8561,8 +8648,12 @@ function MenuFlow.handle_unified_cup_key(key, action)
         end
         -- Re-parse fresh copy so original_stages baseline is clean (and catch external edits)
         local fresh = nil
-        if parsed.source == "mod_custom" then
-            fresh = CupParser.parse_from_modcup(parsed.source_path, parsed.folder) or parsed
+        if parsed.is_modcup or parsed.source == "mod_custom" then
+            fresh = CupParser.parse_from_modcup(parsed.source_path, parsed.folder, {
+                source  = parsed.source,
+                catalog = parsed.catalog,
+                cup_key = parsed.cup_key,
+            }) or parsed
             if fresh.parse_error then
                 App.cup_parse_error_modal = {
                     line   = fresh.parse_error.line or 1,
@@ -8572,10 +8663,14 @@ function MenuFlow.handle_unified_cup_key(key, action)
                 ml.play_2d_sound(SFX.CANCEL, 100, 44100)
                 return
             end
-        elseif parsed.source == "mod_base" then
-            fresh = CupParser.parse_from_txt(parsed.source_path, parsed.folder) or parsed
-        else
+        elseif parsed.source == "native" then
             fresh = CupParser.parse(parsed.cup_id) or parsed
+        else
+            fresh = CupParser.parse_from_txt(parsed.source_path, parsed.folder, {
+                source  = parsed.source,
+                catalog = parsed.catalog,
+                cup_key = parsed.cup_key,
+            }) or parsed
         end
 
         ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
@@ -10665,7 +10760,7 @@ function UI.draw_unified_cup_selector(dt)
         App.cup_sel_idx = idx
         local cup = list[idx]
 
-        -- Path color & title badge (Gold: Vanilla, Blue: cups/, Green: mods/ base_cups & mod_cups)
+        -- Path color & title badge (Gold: Vanilla, Blue: cups/, Green: mods/mod_cups/)
         local badge_lbl, cat_hex
         if cup.catalog == "stock" then
             badge_lbl = Locale.t("cup_badge_stock")
@@ -10726,8 +10821,17 @@ function UI.draw_unified_cup_selector(dt)
             end
             path_disp = "cups/" .. fname
         end
+        -- Folder-based path color: Gold=Vanilla stock, Blue=cups/, Green=mods/...
+        local path_hex
+        if cup.catalog == "stock" then
+            path_hex = "{FFD740}"
+        elseif string.lower(path_disp):sub(1, 5) == "cups/" then
+            path_hex = "{66CCFF}"
+        else
+            path_hex = "{66EE88}"
+        end
         local path_sc = 0.56
-        local path_fit = UI.truncate_colored_text(cat_hex .. path_disp .. "{FFFFFF}", win_w - 72, path_sc)
+        local path_fit = UI.truncate_colored_text(path_hex .. path_disp .. "{FFFFFF}", win_w - 72, path_sc)
         local path_plain = path_fit:gsub("{%x%x%x%x%x%x}", "")
         local path_w = measure_ui_text(path_plain, path_sc) or 0
         draw_ui_text(math.floor(sw / 2 - path_w / 2), top_y + 196, path_fit, 255, 255, 255, 255, path_sc)
@@ -11246,7 +11350,7 @@ function UI.draw_prestart_save_overwrite_modal(sw, sh, tr, tg, tb)
     elseif ov.scope == "mod_custom" then
         msg = Locale.t("save_overwrite_mod_msg", ov.matched_name or ov.cup_name, ov.matched_file or ov.file_name)
     elseif ov.scope == "cross" then
-        msg = Locale.t("save_overwrite_cross_msg", ov.matched_name or ov.cup_name)
+        msg = Locale.t("save_overwrite_cross_msg", ov.matched_name or ov.cup_name, ov.matched_file or "cups/", "mod_cups/")
     else
         msg = Locale.t("save_overwrite_game_msg")
     end
@@ -13541,7 +13645,7 @@ function MenuFlow.commit_save_cup_form()
         -- Re-apply full .modcup baseline so all 7 rules match the saved file (all Gold, clears (CR)/(MOD))
         MenuFlow.apply_cup_baseline_to_prestart(cup, false)
     else
-        -- Original RVGL .txt saved to base_cups/:
+        -- Original RVGL .txt saved to mod_cups/:
         -- Keep active session's Pickups / Pool / Skins so nothing silently flips before racing,
         -- while syncing cup.baseline to what the .txt file actually stores.
         local keep_pickups = App.opt_pickups
