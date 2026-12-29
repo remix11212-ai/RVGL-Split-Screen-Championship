@@ -5485,12 +5485,33 @@ end
 
 local Persistence = {}
 
-local function get_save_rel_under_mods(is_sp)
+Persistence.SAVES_SUBDIR = DATA_DIR .. "/saves"
+Persistence.SAVES_REL    = "mods/" .. DATA_DIR .. "/saves"
+
+-- Ensures mods/<DATA_DIR>/saves/ exists before writing championship or future progress saves.
+function Persistence.ensure_saves_dir()
+    ml.create_dir(DATA_DIR)
+    ml.create_dir(Persistence.SAVES_SUBDIR)
+end
+
+-- Returns (rel_under_mods, rel_under_gamedir) for any file inside mods/<DATA_DIR>/saves/.
+-- Shared helper for active championship saves and future progress saves (e.g. progress_<profile>.txt).
+function Persistence.get_save_file_paths(filename)
+    local rel_under_mods = Persistence.SAVES_SUBDIR .. "/" .. filename
+    return rel_under_mods, "mods/" .. rel_under_mods
+end
+
+function Persistence.get_profile_tag()
     local profile = ml.get_current_profile_name()
     if not profile or profile == "" then profile = "default" end
+    return sanitize_filename(profile)
+end
+
+local function get_save_rel_under_mods(is_sp)
     local sp = (is_sp == nil) and (App.is_single_player == true) or (is_sp == true)
-    local prefix = sp and "save_state_sp_" or "save_state_"
-    return DATA_DIR .. "/" .. prefix .. sanitize_filename(profile) .. ".txt"
+    local prefix = sp and "cup_sp_" or "cup_ss_"
+    local rel_under_mods = Persistence.get_save_file_paths(prefix .. Persistence.get_profile_tag() .. ".txt")
+    return rel_under_mods
 end
 
 local function esc_field(s)
@@ -5499,7 +5520,7 @@ end
 
 function Persistence.save()
     if #App.stages == 0 or #App.roster == 0 then return false end
-    ml.create_dir(DATA_DIR)
+    Persistence.ensure_saves_dir()
     local lines = {
         "version=" .. tostring(SAVE_VERSION),
         "profile=" .. esc_field(ml.get_current_profile_name() or "default"),
@@ -5559,10 +5580,11 @@ function Persistence.save()
         end
     end
 
-    local ok = ml.write_file(get_save_rel_under_mods(App.is_single_player), table.concat(lines, "\n"), false)
+    local save_rel = get_save_rel_under_mods(App.is_single_player)
+    local ok = ml.write_file(save_rel, table.concat(lines, "\n"), false)
     if ok then
-        log_info(string.format("Saved %s championship progress (Stage %d/%d)",
-            App.is_single_player and "Single-Player" or "Split-Screen", App.stage_index, #App.stages))
+        log_info(string.format("Saved %s championship progress to mods/%s (Stage %d/%d)",
+            App.is_single_player and "Single-Player" or "Split-Screen", save_rel, App.stage_index, #App.stages))
     end
     return ok
 end
@@ -5786,7 +5808,6 @@ local function start_current_stage()
     end
 
     local race_mode = App.get_race_game_mode()
-    Persistence.save()
     local loading_flag = ml.is_in_loading_screen and ml.is_in_loading_screen() or false
     log_info(string.format("Starting Stage %d/%d: %s (mode=%d, level_id=%d, laps=%d, cars=%d, native=%d, pickups=%s, loading_flag=%s)",
         App.stage_index, #App.stages, stage.name, race_mode, stage.level_id, laps, total_cars, native_cars, tostring(App.opt_pickups), tostring(loading_flag)))
@@ -14988,6 +15009,7 @@ local function handle_prestart_key(key, action)
             App.point_scheme_name    = scheme and scheme.name or ""
             App.prestart_initialized = false
             RosterManager.build()
+            Persistence.save()
             UI.start_slide_out("PRE_START_SETTINGS", function()
                 App.fade_timer  = 0
                 App.fade_source = nil

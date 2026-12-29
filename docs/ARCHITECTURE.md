@@ -209,20 +209,22 @@ Manages car catalog scanning, CPU roster construction, standings sorting, in-rac
 
 ### Module 6 — `Persistence`
 
-Per-profile plain-text key-value storage under `mods/splitscreen_championship_data/`:
+Per-profile plain-text key-value storage under `mods/splitscreen_championship_data/saves/` (`Persistence.SAVES_SUBDIR = DATA_DIR .. "/saves"`, `Persistence.SAVES_REL = "mods/" .. DATA_DIR .. "/saves"`):
 
-#### Active Championship Checkpoints (`save_state_sp_<profile>.txt` & `save_state_<profile>.txt`)
+- **Shared `saves/` Infrastructure:** `Persistence.ensure_saves_dir()`, `Persistence.get_save_file_paths(filename)`, and `Persistence.get_profile_tag()` provide a single reusable location and path helper for both active championship checkpoints and future progress saves (e.g. `progress_<profile>.txt`).
 
-- **Separate Mode Slots:** Single-Player saves write to `save_state_sp_<sanitized_profile>.txt` (`player_count == 1`, `is_single_player=true`), while Split-Screen saves write to `save_state_<sanitized_profile>.txt` (`player_count` in `2..4`), keeping active Single-Player and Split-Screen cups fully independent.
+#### Active Championship Checkpoints (`saves/cup_sp_<profile>.txt` & `saves/cup_ss_<profile>.txt`)
+
+- **Separate Mode Slots:** Single-Player saves write to `saves/cup_sp_<sanitized_profile>.txt` (`player_count == 1`, `is_single_player=true`), while Split-Screen saves write to `saves/cup_ss_<sanitized_profile>.txt` (`player_count` in `2..4`), keeping active Single-Player and Split-Screen cups fully independent.
 - **Format (`SAVE_VERSION = 2`):**
-  - Header keys: `version`, `profile`, `cup_id`, `cup_folder`, `cup_name`, `stage_index`, `is_single_player`, `player_count`, `difficulty`, `pickups`, `laps_override`, `point_scheme_name`, `cpu_class_idx`, `cpu_class_mode`, `allow_custom`, `active_points` (comma-separated).
+  - Header keys: `version`, `profile`, `cup_id`, `cup_folder`, `cup_name`, `stage_index`, `is_single_player`, `player_count`, `difficulty`, `pickups`, `laps_override`, `point_scheme_name`, `cpu_class_idx`, `cpu_class_mode`, `allow_custom`, `cpu_custom_skins`, `active_points` (comma-separated).
   - Pipe-delimited `stage=` rows: `level_id|laps|mirrored|reversed|folder|name`
   - Pipe-delimited `roster=` rows: `slot|car_id|is_human|player_id|name|model_id|skin_id|points|wins|best_place|last_place`
   - Optional `stage_history=` rows (backward-compatible with existing `SAVE_VERSION = 2` saves): `stage_idx|skipped|slot:place:points,slot:place:points,...` preserving the 2D `App.stage_results` table across quit/resume.
   - Field values are sanitized with `esc_field()` (replaces `|`, `\r`, `\n` with spaces).
-- **`Persistence.save()`:** Ensures `DATA_DIR` exists via `ml.create_dir(DATA_DIR)` and writes the serialized checkpoint to the active mode's slot.
-- **`Persistence.clear(is_sp)`:** Truncates the mode's save file to `""` and clears `App.pending_save` (does not touch the other mode's save or `prestart_settings_<profile>.txt`).
-- **`Persistence.load(is_sp)`:** Validates `SAVE_VERSION == 2`, stage level IDs against currently installed levels (`ml.get_level_name(lid)`), `stage_index <= #stages`, and `player_count == 1` (SP) or `2..4` (Split-Screen).
+- **`Persistence.save()`:** Ensures `DATA_DIR` and `Persistence.SAVES_SUBDIR` exist via `Persistence.ensure_saves_dir()` and writes the serialized checkpoint to the active mode's slot (called once on Pre-Start championship launch and once per completed/skipped stage in `finalize_tally()` / `compute_standings_rows_and_open_pre_tally(true)`).
+- **`Persistence.clear(is_sp)`:** Truncates the mode's save file to `""` and clears `App.pending_save` (does not touch the other mode's save).
+- **`Persistence.load(is_sp)`:** Reads exclusively from `mods/splitscreen_championship_data/saves/` and validates `SAVE_VERSION == 2`, stage level IDs against currently installed levels (`ml.get_level_name(lid)`), `stage_index <= #stages`, and `player_count == 1` (SP) or `2..4` (Split-Screen).
 - **`Persistence.apply_loaded_save(saved)`:** Hydrates `App` state (`is_single_player`, `player_count`, roster, stages) and reconstructs `App.human_players` from the loaded roster.
 - **Cup-Driven Pre-Start Baseline (`MenuFlow.apply_cup_baseline_to_prestart(cup)`):** Per-profile `prestart_settings_<profile>.txt` was removed. Pre-Start always initializes all 7 Championship Rules directly from the loaded Cup file (`cup.baseline`): Original `.txt` cups supply `.txt` fields + defaults (`Laps = Per Stage`, `CPU Car Class = Cup Classes`, `CPU Car Pool = Stock + Custom`, `CPU Custom Skins = Use Custom Skins`), while `.modcup` cups supply all 7 rules plus embedded `[CustomPoints]` and `[CustomCpuClass]` (validated via shared `CustomCpuClasses.resolve_entries()` into cup-scoped `CustomCpuClasses.cup_embedded_class`, falling back safely to `Cup Classes` with an `ml.announce` + `modloader.log` warning if 0 cars are installed).
 
@@ -232,7 +234,7 @@ Per-profile plain-text key-value storage under `mods/splitscreen_championship_da
   - Resets per-race tracking buffers (`race_finish_times`, `race_finish_order`, `race_finish_ranks`, `race_finish_src`, `race_finish_seq`, `race_max_zone`, `race_last_zone`, `race_processed`, `all_cars_finished`).
   - Applies persistent RVGL settings (`laps`, `cars = min(total_cars, 16)`, `pickups`, `multiplayer_cpu`, `difficulty`) so Pause → Restart preserves identical rules and `on_race_start()` re-spawns any extra `17..30` cars automatically.
   - Updates frontend selected carbox/skin only when `not ml.is_in_race()` (calling frontend selection setters mid-race errors in Modloader).
-  - Saves progress via `Persistence.save()` and invokes `ml.start_race({ game_mode = App.get_race_game_mode(), ... })` (`2` for Single Player, `15` for Split-Screen) with `cars = native_cars` (`<= 16`) and `car_model_id_list` for the first `native_cars` entries.
+  - Invokes `ml.start_race({ game_mode = App.get_race_game_mode(), ... })` (`2` for Single Player, `15` for Split-Screen) with `cars = native_cars` (`<= 16`) and `car_model_id_list` for the first `native_cars` entries (progress is saved once on Pre-Start launch and once on stage advance, avoiding redundant writes on stage launch or resume).
 - **`record_car_finish(car_id, source)`, `poll_newly_finished_cars()`, & `are_all_roster_cars_finished()`:**
   - Freezes a car's crossing sequence (`race_finish_seq`), exact `ml.get_race_time()`, and `ml.get_car_ranking_position(car_id)` the instant it crosses the final lap — triggered both from `on_car_lap_complete` (`source = "lap_cb"`) and per-frame polling (`source = "poll"`).
   - `are_all_roster_cars_finished()` verifies all active roster `car_id`s (`0..29`) directly instead of relying solely on RVGL's native `ml.is_race_finished(true)` when `#App.roster > 16`.

@@ -6,7 +6,7 @@
 
 1. From the RVGL Main Menu, navigate to `Start Race` (`GUI 2`).
 2. Select **Custom Championship** (**Wlasne Mistrzostwa** in Polish).
-   - **If an unfinished Single-Player save exists for the active profile** (`save_state_sp_<profile>.txt`): RVGL displays a native confirmation prompt (`GUI 21`) with **Resume** and **New Cup** (`Esc` returns to `GUI 2`). Single-Player saves are stored separately from Split-Screen saves so they never overwrite or conflict with each other.
+   - **If an unfinished Single-Player save exists for the active profile** (`mods/splitscreen_championship_data/saves/cup_sp_<profile>.txt`): RVGL displays a native confirmation prompt (`GUI 21`) with **Resume** and **New Cup** (`Esc` returns to `GUI 2`). Single-Player saves are stored separately from Split-Screen saves so they never overwrite or conflict with each other.
 3. Choose a cup in the **Unified Cup Selection** screen (`Esc` with empty search returns to `GUI 2`).
 4. Complete RVGL's native **Difficulty** (`GUI 3`), **Player 1 Name** (`GUI 4`), and **Player 1 Car / Skin Selection** (`GUI 5` / `24`) screens to enter the Pre-Start Championship Setup screen.
 
@@ -15,7 +15,7 @@
 1. From the RVGL Main Menu, navigate to:
    `Start Race → Multi-Player → Split-Screen → [2–4 Players]`
 2. On the Split-Screen mode menu (`GUI 20`), select the native **Championship** option (localized automatically to your RVGL language, e.g. **Mistrzostwa** in Polish).
-   - **If an unfinished Split-Screen save exists for the active profile** (`save_state_<profile>.txt`): RVGL displays a native confirmation prompt (`GUI 21`) showing the saved cup name and stage (`Resume <Cup> (Stage X/Y)?`) with **Resume** and **New Cup** options:
+   - **If an unfinished Split-Screen save exists for the active profile** (`mods/splitscreen_championship_data/saves/cup_ss_<profile>.txt`): RVGL displays a native confirmation prompt (`GUI 21`) showing the saved cup name and stage (`Resume <Cup> (Stage X/Y)?`) with **Resume** and **New Cup** options:
      - **Resume:** Loads the saved roster, standings, settings, plays a `2.0s` transition fade (`NEXT TRACK: <Saved Stage>`), and launches the saved stage. If the currently selected Split-Screen player count does not match the saved cup's player count, an info box (`GUI 23`) instructs you to select the matching player count first.
      - **New Cup:** Clears the saved Split-Screen checkpoint and proceeds to Cup Selection.
      - **`Esc`:** Returns to the Split-Screen mode menu (`GUI 20`) without modifying the save.

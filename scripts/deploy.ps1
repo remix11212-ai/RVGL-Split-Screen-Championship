@@ -85,4 +85,11 @@ foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt", "custom_cpu_
     }
 }
 
+# 6. Ensure saves/ subdirectory exists for championship and future progress saves
+$DestSavesDir = Join-Path $DestDataDir "saves"
+if (-not (Test-Path $DestSavesDir)) {
+    New-Item -ItemType Directory -Path $DestSavesDir -Force | Out-Null
+    Write-Host "[CREATED] Saves directory -> $DestSavesDir" -ForegroundColor Cyan
+}
+
 Write-Host "Tip: Run rvgl.exe -dev and press Ctrl+M in-game to hot-reload scripts." -ForegroundColor Gray
