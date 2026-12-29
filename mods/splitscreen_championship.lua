@@ -112,8 +112,10 @@ local PODIUM_CONFIG = {
         reveal_hold_sec     = 5.00, -- Hold after car drop (Stages 4-5) and after trophy stops (Stage 6)
         trophy_delay_sec    = 3.00, -- Stage 6 wait after 1st car drop before Cup trophy spawns
         podium_showcase_sec = 15.0, -- Stage 8 unobstructed full-podium showcase duration
-        msg_step_sec        = 2.00, -- Stage 9 delay between message parts (Option 1)
-        msg_hold_sec        = 15.0, -- Stage 10 completed messages hold duration
+        msg_step_sec             = 2.00, -- Stage 9 delay between message parts (Option 1)
+        msg_hold_sec             = 15.0, -- Stage 10 completed messages hold duration
+        msg_fade_sec             = 0.20, -- Stage 9-10 per-block fade-in & fade-out duration
+        msg_fade_out_stagger_sec = 0.08, -- Stage 10 per-block stagger during fade-out (0 = simultaneous)
         cards_2d_start_delay_sec   = 0.35, -- Custom-frontend 2D: brief lead-in before first card box appears
         cards_2d_content_delay_sec = 1.00, -- Custom-frontend 2D: delay from card box+title -> carbox+name+points
         cards_2d_next_place_sec    = 1.80, -- Custom-frontend 2D: delay after place content -> next place box
@@ -466,7 +468,7 @@ UI.xf = {
 
 UI.anim = {
     active      = false,
-    screen      = nil,   -- "SELECT_CUP" | "PRE_START_SETTINGS" | "POST_RACE_STANDINGS" | "PODIUM_SUMMARY"
+    screen      = nil,   -- "SELECT_CUP" | "PRE_START_SETTINGS" | "POST_RACE_STANDINGS" | "PODIUM_STANDINGS" | "PODIUM_SUMMARY"
     kind        = nil,   -- "slide_in" | "slide_out" | "fade_in" | "fade_out"
     elapsed     = 0,
     duration    = 0.25,
@@ -1083,7 +1085,8 @@ local STRINGS = {
         summary_scroll_cols        = "LEFT/RIGHT: Tracks (%d-%d / %d)",
         summary_scroll_cols_pad    = "D-PAD LEFT/RIGHT: Tracks (%d-%d / %d)",
         podium_champion    = "CHAMPION: %s",
-        podium_cup_done    = "%s Cup finished!",
+        podium_cup_done       = "%s Cup finished!",
+        podium_cup_done_plain = "%s finished!",
         podium_place_3rd   = "3rd place",
         podium_place_2nd   = "2nd place",
         podium_place_1st   = "1st place",
@@ -1380,7 +1383,8 @@ local STRINGS = {
         summary_scroll_cols        = "LEWO/PRAWO: Tory (%d-%d / %d)",
         summary_scroll_cols_pad    = "D-PAD LEWO/PRAWO: Tory (%d-%d / %d)",
         podium_champion    = "MISTRZ: %s",
-        podium_cup_done    = "Puchar %s zakonczony!",
+        podium_cup_done       = "Puchar %s zakonczony!",
+        podium_cup_done_plain = "%s zakonczony!",
         podium_place_3rd   = "3. miejsce",
         podium_place_2nd   = "2. miejsce",
         podium_place_1st   = "1. miejsce",
@@ -3548,12 +3552,13 @@ end
 function SettingsBackup.restore_podium_scene()
     local pb = SettingsBackup.podium_backup
     if not pb then return end
-    -- Delete all remaining podium-spawned objects (Sparks=16, Fireworks=19, Cup=48) backwards to stay immune to index shifts
+    -- Delete remaining podium-spawned VFX objects (Sparks=16, Fireworks=19) backwards to stay immune to index shifts.
+    -- Intentionally keep the Cup trophy (48) on the podium so it remains visible after the ceremony.
     if pb.initial_object_count ~= nil and ml.get_object_count and ml.get_object_type then
         local total = ml.get_object_count() or 0
         for oid = total - 1, pb.initial_object_count, -1 do
             local ot = ml.get_object_type(oid)
-            if ot == 16 or ot == 19 or ot == 48 then
+            if ot == 16 or ot == 19 then
                 ml.delete_object(oid)
             end
         end
@@ -3564,9 +3569,6 @@ function SettingsBackup.restore_podium_scene()
                 ml.delete_object(obj_id)
             end
         end
-    end
-    if pb.trophy_obj_id then
-        ml.delete_object(pb.trophy_obj_id)
     end
     if pb.wincars then
         for _, w in ipairs(pb.wincars) do
@@ -6005,6 +6007,15 @@ local function podium_text(cfg_key, locale_key, ...)
     return Locale.t(locale_key, ...)
 end
 
+function Podium.format_cup_finished_text(cup_name)
+    local name = tostring(cup_name or "")
+    local clean = name:gsub("{%x%x%x%x%x%x}", ""):lower()
+    local has_cup = (clean:find("%f[%a]cup%f[%A]") ~= nil)
+        or (clean:find("%f[%a]puchar%f[%A]") ~= nil)
+    local locale_key = has_cup and "podium_cup_done_plain" or "podium_cup_done"
+    return podium_text("cup_finished", locale_key, name)
+end
+
 local function count_human_racers(sorted)
     local cnt = 0
     for _, entry in ipairs(sorted or {}) do
@@ -6207,21 +6218,59 @@ end
 
 local function podium_find_trophy_obj_id(rt)
     if not rt or not rt.trophy then return nil end
-    local id = rt.trophy.obj_id
-    if id ~= nil and ml.get_object_type and ml.get_object_type(id) == 48 then
+    local tr = rt.trophy
+    local id = tr.obj_id
+    local ref_y = tr.last_y or tr.cur_y or tr.end_y
+
+    local function is_matching_trophy(oid)
+        if oid == nil or not ml.get_object_type or ml.get_object_type(oid) ~= 48 then
+            return false, math.huge
+        end
+        if ml.get_object_pos then
+            local ox, oy, oz = ml.get_object_pos(oid)
+            if ox and oy and oz then
+                local dx = ox - tr.x
+                local dz = oz - tr.z
+                if (dx * dx + dz * dz) > 900 then
+                    return false, math.huge
+                end
+                return true, math.abs(oy - ref_y)
+            end
+        end
+        return true, 0
+    end
+
+    local ok, cached_dy = is_matching_trophy(id)
+    if ok and cached_dy <= 60 then
         return id
     end
+
     if ml.get_object_count and ml.get_object_type then
         local total = ml.get_object_count() or 0
         local start_idx = rt.initial_object_count or 0
-        for oid = total - 1, start_idx, -1 do
-            if ml.get_object_type(oid) == 48 then
-                rt.trophy.obj_id = oid
-                return oid
+        local best_oid = nil
+        local best_dy = math.huge
+        local best_new = false
+        for oid = total - 1, 0, -1 do
+            local match, dy = is_matching_trophy(oid)
+            if match then
+                local is_new = (oid >= start_idx)
+                if (best_oid == nil)
+                    or (dy + 1.0 < best_dy)
+                    or (math.abs(dy - best_dy) <= 1.0 and is_new and not best_new) then
+                    best_oid = oid
+                    best_dy  = dy
+                    best_new = is_new
+                end
             end
         end
+        if best_oid ~= nil then
+            tr.obj_id = best_oid
+            return best_oid
+        end
     end
-    return id
+
+    return ok and id or nil
 end
 
 local function podium_next_firework_delay()
@@ -6412,27 +6461,32 @@ local function podium_spawn_trophy(snap_final)
         local start_y = snap_final and end_y or (end_y + (cfg.start_y_offset or -220))
         local variant = resolve_cup_trophy_variant()
         local obj_id = ml.spawn_object(48, end_x, start_y, end_z, tyaw, tpitch, troll, { variant })
-        track_podium_object(obj_id)
+        -- Intentionally do not register trophy in spawned_objects so it remains on the podium after the ceremony
         rt.trophy = {
-            obj_id = obj_id,
-            x      = end_x,
-            cur_y  = start_y,
-            end_y  = end_y,
-            z      = end_z,
-            yaw    = tyaw,
-            pitch  = tpitch,
-            roll   = troll,
-            done   = (snap_final == true) or (obj_id == nil),
+            obj_id        = obj_id,
+            x             = end_x,
+            cur_y         = start_y,
+            last_y        = start_y,
+            end_y         = end_y,
+            z             = end_z,
+            yaw           = tyaw,
+            pitch         = tpitch,
+            roll          = troll,
+            done          = (snap_final == true) or (obj_id == nil),
+            final_snapped = false,
         }
         log_info(string.format("Spawned podium Cup object_id=%s variant=%d pos=(%.1f, %.1f->%.1f, %.1f) yaw=%.1f deg",
             tostring(obj_id), variant, end_x, start_y, end_y, end_z, math.deg(tyaw)))
     elseif snap_final then
-        rt.trophy.cur_y = end_y
-        rt.trophy.done  = true
+        rt.trophy.cur_y         = end_y
+        rt.trophy.done          = true
+        rt.trophy.final_snapped = false
         local tid = podium_find_trophy_obj_id(rt)
         if tid then
             ml.set_object_pos(tid, end_x, end_y, end_z)
             ml.set_object_angles(tid, tyaw, tpitch, troll)
+            rt.trophy.last_y        = end_y
+            rt.trophy.final_snapped = true
         end
     end
 end
@@ -6469,6 +6523,7 @@ local function podium_enter_phase(phase)
     elseif phase == "FINAL_MESSAGES" then
         if rt.is_3d then podium_snap_cam("PODIUM") end
         rt.msg_step = 1
+        Podium.init_final_msg_anim(rt)
         if (rt.msg_max_step or 1) <= 1 then
             rt.msg_step    = rt.msg_max_step or 1
             rt.phase       = "MESSAGES_HOLD"
@@ -6476,16 +6531,21 @@ local function podium_enter_phase(phase)
         end
     elseif phase == "MESSAGES_HOLD" then
         rt.msg_step = rt.msg_max_step
+        rt.msg_fading_out       = false
+        rt.msg_fade_out_elapsed = 0
+        Podium.reveal_msg_blocks_up_to(rt, rt.msg_step)
     elseif phase == "FINAL_STANDINGS" then
         if rt.is_3d then podium_snap_cam("PODIUM") end
         App.podium_scroll_row    = 0
         App.podium_scroll_visual = 0
+        UI.start_slide_in("PODIUM_STANDINGS")
     elseif phase == "FINAL_RACE_SUMMARY" then
         if rt.is_3d then podium_snap_cam("PODIUM") end
         App.podium_summary_scroll_row     = 0
         App.podium_summary_scroll_row_vis = 0
         App.podium_summary_scroll_col     = 0
         App.podium_summary_scroll_col_vis = 0
+        UI.start_slide_in("PODIUM_SUMMARY")
     end
 
     -- Stop celebratory fireworks & remove sparks once the last Stage 9 message appears (MESSAGES_HOLD) or on later stages
@@ -6831,19 +6891,38 @@ local function podium_update_cars_and_trophy(dt)
         end
     end
 
-    -- Trophy smooth vertical descent (Stage 6.8)
+    -- Trophy smooth vertical descent (Stage 6.8) + post-descent safety snap/lock
     local tr = rt.trophy
-    if tr and not tr.done then
-        local spd = PODIUM_CONFIG.trophy.drop_speed or 110
-        tr.cur_y = tr.cur_y + spd * dt
-        if tr.cur_y >= tr.end_y then
-            tr.cur_y = tr.end_y
-            tr.done  = true
-        end
+    if tr then
         local tid = podium_find_trophy_obj_id(rt)
-        if tid then
-            ml.set_object_pos(tid, tr.x, tr.cur_y, tr.z)
-            ml.set_object_angles(tid, tr.yaw, tr.pitch, tr.roll)
+        if not tr.done then
+            local spd = PODIUM_CONFIG.trophy.drop_speed or 110
+            tr.cur_y = tr.cur_y + spd * dt
+            if tr.cur_y >= tr.end_y then
+                tr.cur_y = tr.end_y
+                tr.done  = true
+            end
+            if tid then
+                ml.set_object_pos(tid, tr.x, tr.cur_y, tr.z)
+                ml.set_object_angles(tid, tr.yaw, tr.pitch, tr.roll)
+                tr.last_y = tr.cur_y
+            end
+        elseif tid then
+            local need_snap = not tr.final_snapped
+            if not need_snap and ml.get_object_pos then
+                local ox, oy, oz = ml.get_object_pos(tid)
+                if ox and oy and oz then
+                    if math.abs(ox - tr.x) > 0.5 or math.abs(oy - tr.end_y) > 0.5 or math.abs(oz - tr.z) > 0.5 then
+                        need_snap = true
+                    end
+                end
+            end
+            if need_snap then
+                ml.set_object_pos(tid, tr.x, tr.end_y, tr.z)
+                ml.set_object_angles(tid, tr.yaw, tr.pitch, tr.roll)
+                tr.last_y        = tr.end_y
+                tr.final_snapped = true
+            end
         end
     end
 end
@@ -7048,6 +7127,68 @@ function Podium.update_cards_2d(rt, dt)
     end
 end
 
+function Podium.init_final_msg_anim(rt)
+    if not rt then return end
+    rt.msg_block_age        = {}
+    rt.msg_fading_out       = false
+    rt.msg_fade_out_elapsed = 0
+    local count = math.max(1, rt.msg_max_step or #(rt.msg_blocks or {}))
+    local shown = math.min(count, math.max(1, rt.msg_step or 1))
+    for i = 1, shown do
+        rt.msg_block_age[i] = 0
+    end
+end
+
+function Podium.reveal_msg_blocks_up_to(rt, step)
+    if not rt then return end
+    rt.msg_block_age = rt.msg_block_age or {}
+    local limit = math.max(1, step or 1)
+    for i = 1, limit do
+        if rt.msg_block_age[i] == nil then
+            rt.msg_block_age[i] = 0
+        end
+    end
+end
+
+function Podium.step_final_msg_anim(rt, dt)
+    if not rt or not rt.msg_block_age then return end
+    for idx, age in pairs(rt.msg_block_age) do
+        rt.msg_block_age[idx] = age + dt
+    end
+end
+
+function Podium.begin_exit_final_messages(rt)
+    if not rt or rt.msg_fading_out then return end
+    local tm = PODIUM_CONFIG.timings or {}
+    local fade_sec = tm.msg_fade_sec or 0.20
+    if fade_sec <= 0.001 then
+        podium_enter_phase("FINAL_STANDINGS")
+        return
+    end
+    rt.msg_fading_out       = true
+    rt.msg_fade_out_elapsed = 0
+end
+
+function Podium.get_msg_block_alpha(rt, idx)
+    if not rt then return 1.0 end
+    local tm       = PODIUM_CONFIG.timings or {}
+    local fade_sec = math.max(0.001, tm.msg_fade_sec or 0.20)
+    local ages     = rt.msg_block_age
+    local age      = ages and ages[idx]
+    local alpha_in = 1.0
+    if age ~= nil then
+        alpha_in = clamp(age / fade_sec, 0.0, 1.0)
+    end
+    local alpha_out = 1.0
+    if rt.msg_fading_out then
+        local stagger = math.max(0.0, tm.msg_fade_out_stagger_sec or 0.08)
+        local start_t = (math.max(1, idx or 1) - 1) * stagger
+        local t_out   = ((rt.msg_fade_out_elapsed or 0) - start_t) / fade_sec
+        alpha_out     = 1.0 - clamp(t_out, 0.0, 1.0)
+    end
+    return alpha_in * alpha_out
+end
+
 function Podium.update(dt)
     local step_dt = math.min(dt or 0.016, 0.1)
     if ml.get_gui() == 0 then
@@ -7138,19 +7279,33 @@ function Podium.update(dt)
             podium_enter_phase("FINAL_MESSAGES")
         end
     elseif p == "FINAL_MESSAGES" then
+        Podium.step_final_msg_anim(rt, step_dt)
         rt.phase_timer = rt.phase_timer + step_dt
         if rt.phase_timer >= (tm.msg_step_sec or 2.0) then
             rt.phase_timer = 0
             rt.msg_step = rt.msg_step + 1
+            Podium.reveal_msg_blocks_up_to(rt, rt.msg_step)
             ml.play_2d_sound(SFX.NAV, 90)
             if rt.msg_step >= rt.msg_max_step then
                 podium_enter_phase("MESSAGES_HOLD")
             end
         end
     elseif p == "MESSAGES_HOLD" then
-        rt.phase_timer = rt.phase_timer + step_dt
-        if rt.phase_timer >= (tm.msg_hold_sec or 15.0) then
-            podium_enter_phase("FINAL_STANDINGS")
+        Podium.step_final_msg_anim(rt, step_dt)
+        if rt.msg_fading_out then
+            rt.msg_fade_out_elapsed = (rt.msg_fade_out_elapsed or 0) + step_dt
+            local fade_sec  = math.max(0.001, tm.msg_fade_sec or 0.20)
+            local stagger   = math.max(0.0, tm.msg_fade_out_stagger_sec or 0.08)
+            local count     = math.max(1, rt.msg_max_step or #(rt.msg_blocks or {}))
+            local total_dur = fade_sec + math.max(0, count - 1) * stagger
+            if rt.msg_fade_out_elapsed >= total_dur then
+                podium_enter_phase("FINAL_STANDINGS")
+            end
+        else
+            rt.phase_timer = rt.phase_timer + step_dt
+            if rt.phase_timer >= (tm.msg_hold_sec or 15.0) then
+                Podium.begin_exit_final_messages(rt)
+            end
         end
     elseif p == "EXIT_CAM_GLIDE" then
         if not rt.cam_anim or rt.cam_anim.done then
@@ -7161,7 +7316,12 @@ end
 
 local function podium_begin_exit_to_menu()
     local rt = Podium.rt
-    local from_summary = (rt and rt.phase == "FINAL_RACE_SUMMARY")
+    local exit_screen = nil
+    if rt and rt.phase == "FINAL_RACE_SUMMARY" then
+        exit_screen = "PODIUM_SUMMARY"
+    elseif rt and rt.phase == "FINAL_STANDINGS" then
+        exit_screen = "PODIUM_STANDINGS"
+    end
     local dur = PODIUM_CONFIG.timings.exit_glide_sec or 1.20
     if rt and rt.is_3d and rt.menu_eye and rt.menu_focus and dur > 0.01 then
         rt.phase       = "EXIT_CAM_GLIDE"
@@ -7175,13 +7335,14 @@ local function podium_begin_exit_to_menu()
             duration   = dur,
             done       = false,
         }
-        if from_summary then
-            UI.start_slide_out("PODIUM_SUMMARY")
+        if exit_screen then
+            UI.start_slide_out(exit_screen)
         end
-    elseif from_summary and (MENU_ANIM_CONFIG.slide_duration or 0) > 0.001 then
+    elseif exit_screen and (MENU_ANIM_CONFIG.slide_duration or 0) > 0.001 then
         rt.phase       = "EXIT_SUMMARY_OUT"
         rt.phase_timer = 0
-        UI.start_slide_out("PODIUM_SUMMARY", function()
+        rt.exit_screen = exit_screen
+        UI.start_slide_out(exit_screen, function()
             Podium.exit_to_main_menu()
         end)
     else
@@ -7193,6 +7354,10 @@ end
 function Podium.handle_accept()
     local rt = Podium.rt
     if not rt then return end
+    if (rt.phase == "FINAL_STANDINGS" and UI.is_anim_blocking("PODIUM_STANDINGS"))
+        or (rt.phase == "FINAL_RACE_SUMMARY" and UI.is_anim_blocking("PODIUM_SUMMARY")) then
+        return
+    end
     if ml.time_now() < App.input_unlock_time then return end
     App.input_unlock_time = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
@@ -7251,9 +7416,15 @@ function Podium.handle_accept()
         -- 1st press reveals all message parts immediately into Stage 10 hold
         podium_enter_phase("MESSAGES_HOLD")
     elseif p == "MESSAGES_HOLD" then
-        podium_enter_phase("FINAL_STANDINGS")
+        if not rt.msg_fading_out then
+            Podium.begin_exit_final_messages(rt)
+        else
+            podium_enter_phase("FINAL_STANDINGS")
+        end
     elseif p == "FINAL_STANDINGS" then
-        podium_enter_phase("FINAL_RACE_SUMMARY")
+        UI.start_slide_out("PODIUM_STANDINGS", function()
+            podium_enter_phase("FINAL_RACE_SUMMARY")
+        end)
     elseif p == "FINAL_RACE_SUMMARY" then
         podium_begin_exit_to_menu()
     elseif p == "EXIT_CAM_GLIDE" or p == "EXIT_SUMMARY_OUT" then
@@ -7266,6 +7437,10 @@ end
 function Podium.jump_to_final_standings()
     local rt = Podium.rt
     if not rt then return end
+    if (rt.phase == "FINAL_STANDINGS" and UI.is_anim_blocking("PODIUM_STANDINGS"))
+        or (rt.phase == "FINAL_RACE_SUMMARY" and UI.is_anim_blocking("PODIUM_SUMMARY")) then
+        return
+    end
     if ml.time_now() < App.input_unlock_time then return end
     App.input_unlock_time = ml.time_now() + (PODIUM_CONFIG.timings.skip_debounce_sec or 0.28)
     ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
@@ -7574,7 +7749,10 @@ function Podium.open_csv_export()
     local rt = Podium.rt
     if not rt then return end
     if rt.phase ~= "FINAL_STANDINGS" and rt.phase ~= "FINAL_RACE_SUMMARY" then return end
-    if rt.phase == "FINAL_RACE_SUMMARY" and UI.is_anim_blocking("PODIUM_SUMMARY") then return end
+    if (rt.phase == "FINAL_STANDINGS" and UI.is_anim_blocking("PODIUM_STANDINGS"))
+        or (rt.phase == "FINAL_RACE_SUMMARY" and UI.is_anim_blocking("PODIUM_SUMMARY")) then
+        return
+    end
 
     if rt.csv_exported then
         rt.csv_modal = {
@@ -12123,6 +12301,16 @@ local function draw_podium_skip_hint(sw, sh)
 end
 
 local function draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
+    local ox, oy, alpha, visible, dim_factor = UI.step_anim(dt, "PODIUM_STANDINGS", sw, sh)
+    if not visible then return end
+
+    -- Keep full-screen translucent backdrop stationary while the Stage 11 window slides in/out
+    local bg_dim_a = math.floor(155 * (dim_factor or 1.0))
+    if bg_dim_a > 0 then
+        ml.draw_rect(0, 0, sw, sh, 6, 8, 14, bg_dim_a)
+    end
+    UI.begin_xf(ox, oy, alpha)
+
     local sorted = App.podium_sorted or {}
     local lay    = get_podium_layout(sh)
     local n      = lay.n
@@ -12143,9 +12331,7 @@ local function draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
         App.podium_scroll_visual = target_scroll_px
     end
 
-    -- Translucent backdrop so the live 3D podium stays visible behind the full-screen table
-    ml.draw_rect(0, 0, sw, sh, 6, 8, 14, 155)
-    ml.draw_rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 215)
+    UI.rect(wx - 10, wy - 10, win_w + 20, win_h + 20, 12, 15, 24, 215)
     draw_frame(wx, wy, win_w, win_h, 230, 194, 0, 255, 1.0)
 
     draw_centered_sprite_text(sw / 2, wy + 18, App.cup_name .. " - " .. Locale.t("podium_standings"), 255, 215, 70, 255, 0.88)
@@ -12173,37 +12359,40 @@ local function draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
     local viewport_h = lay.viewport_h
     local row_bg_w   = scrollable and (win_w - 54) or (win_w - 40)
 
-    if scrollable and ml.set_clip_rect then
-        ml.set_clip_rect(wx + 16, list_top, win_w - 36, viewport_h)
+    local clip_ok = true
+    if scrollable then
+        clip_ok = UI.set_clip(wx + 16, list_top, win_w - 36, viewport_h)
     end
 
-    for idx, entry in ipairs(sorted) do
-        local ry = list_top + (idx - 1) * row_h - (scrollable and App.podium_scroll_visual or 0)
-        if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4) then
-            if entry.is_human then
-                local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
-                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 55)
-            else
-                ml.draw_rect(wx + 20, ry + 2, row_bg_w, row_h - 4, 30, 36, 52, 95)
+    if clip_ok then
+        for idx, entry in ipairs(sorted) do
+            local ry = list_top + (idx - 1) * row_h - (scrollable and App.podium_scroll_visual or 0)
+            if (not scrollable) or (ry + row_h >= list_top - 4 and ry <= list_top + viewport_h + 4) then
+                if entry.is_human then
+                    local pc = PLAYER_RGB[entry.player_id] or { 90, 180, 255 }
+                    UI.rect(wx + 20, ry + 2, row_bg_w, row_h - 4, pc[1], pc[2], pc[3], 55)
+                else
+                    UI.rect(wx + 20, ry + 2, row_bg_w, row_h - 4, 30, 36, 52, 95)
+                end
+
+                local text_y = ry + (row_h - 24) / 2
+                local rc = get_standing_rank_color(idx)
+                draw_ui_text(col_pos, text_y, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+                draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
+
+                local name_str = format_podium_racer_name(entry, rt.human_count, rc.hex)
+                draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
+
+                draw_ui_text(col_pts,  text_y, tostring(entry.points or 0), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
+                draw_ui_text(col_wins, text_y, tostring(entry.wins or 0), 220, 230, 245, 255, font_sc)
+                local best_str = (entry.best_place and entry.best_place < 900) and ("#" .. tostring(entry.best_place)) or "--"
+                draw_ui_text(col_best, text_y, best_str, 200, 215, 235, 255, font_sc)
             end
-
-            local text_y = ry + (row_h - 24) / 2
-            local rc = get_standing_rank_color(idx)
-            draw_ui_text(col_pos, text_y, string.format("%2d.", idx), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
-            draw_carbox_by_model(entry.model_id, col_box, ry + (row_h - box_sz) / 2, box_sz, box_sz, 255, 255, 255, 255)
-
-            local name_str = format_podium_racer_name(entry, rt.human_count, rc.hex)
-            draw_ui_text(col_name, text_y, sprite_safe(name_str), 255, 255, 255, 255, font_sc)
-
-            draw_ui_text(col_pts,  text_y, tostring(entry.points or 0), rc.rgb[1], rc.rgb[2], rc.rgb[3], 255, font_sc)
-            draw_ui_text(col_wins, text_y, tostring(entry.wins or 0), 220, 230, 245, 255, font_sc)
-            local best_str = (entry.best_place and entry.best_place < 900) and ("#" .. tostring(entry.best_place)) or "--"
-            draw_ui_text(col_best, text_y, best_str, 200, 215, 235, 255, font_sc)
         end
-    end
 
-    if scrollable and ml.clear_clip_rect then
-        ml.clear_clip_rect()
+        if scrollable then
+            UI.clear_clip()
+        end
     end
 
     if scrollable then
@@ -12220,6 +12409,7 @@ local function draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
     else
         draw_centered_sprite_text(sw / 2, wy + win_h - 50, Locale.t("podium_standings_next_hint"), 255, 225, 85, 255, 0.70)
     end
+    UI.end_xf()
 end
 
 function UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
@@ -12631,27 +12821,35 @@ function UI.draw_podium_overlay(dt)
         return
     end
 
-    -- Stage 12 exit slide-out down (plays concurrently over start of 3D EXIT_CAM_GLIDE, or standalone on 2D frontends)
+    -- Stage 11 / 12 exit slide-out down (plays concurrently over start of 3D EXIT_CAM_GLIDE, or standalone on 2D frontends)
     if p == "EXIT_CAM_GLIDE" then
-        if UI.anim.active and UI.anim.screen == "PODIUM_SUMMARY" and UI.anim.kind == "slide_out" then
-            UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+        if UI.anim.active and UI.anim.kind == "slide_out" then
+            if UI.anim.screen == "PODIUM_SUMMARY" then
+                UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+            elseif UI.anim.screen == "PODIUM_STANDINGS" then
+                draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
+            end
         end
         return
     end
     if p == "EXIT_SUMMARY_OUT" then
-        UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+        if rt.exit_screen == "PODIUM_STANDINGS" then
+            draw_podium_final_standings(dt, sw, sh, tr, tg, tb, rt)
+        else
+            UI.draw_podium_race_summary(dt, sw, sh, tr, tg, tb, rt)
+        end
         return
     end
 
-    -- Stage 3: "<Championship Name> Cup finished!"
+    -- Stage 3: "<Championship Name> [Cup] finished!"
     if p == "CUP_FINISHED" then
-        local msg = podium_text("cup_finished", "podium_cup_done", App.cup_name)
+        local msg = Podium.format_cup_finished_text(App.cup_name)
         local safe = sprite_safe(msg)
         local tw = measure_ui_text(safe, 1.05) or 640
         local box_w = clamp(tw + 120, 620, sw - 120)
         local box_h = 104
         local bx = (sw - box_w) / 2
-        local by = 92
+        local by = rt.is_3d and 92 or math.floor((sh - box_h) / 2 - 40)
         ml.draw_rect(bx - 8, by - 8, box_w + 16, box_h + 16, 12, 15, 24, 200)
         draw_frame(bx, by, box_w, box_h, 230, 194, 0, 255, 1.0)
         draw_bold_centered_text(sw / 2, by + 32, msg, 255, 225, 80, 255, 1.05)
@@ -12678,7 +12876,7 @@ function UI.draw_podium_overlay(dt)
         UI.begin_xf(0, exit_oy, 1.0)
         UI.rect(top_x - 6, 34, top_w + 12, 84, 12, 15, 24, 195)
         draw_frame(top_x, 38, top_w, 76, 230, 194, 0, 255, 0.9)
-        draw_centered_sprite_text(sw / 2, 58, podium_text("cup_finished", "podium_cup_done", App.cup_name), 255, 225, 80, 255, 0.88)
+        draw_centered_sprite_text(sw / 2, 58, Podium.format_cup_finished_text(App.cup_name), 255, 225, 80, 255, 0.88)
         UI.end_xf()
 
         -- Vertically center the podium cluster so the 3rd-place box midpoint sits at sh/2 (with aligned bottoms)
@@ -12845,14 +13043,18 @@ function UI.draw_podium_overlay(dt)
             }
         end
 
-        local function draw_msg_block(top_y, m, line1, col1, line2, col2)
-            ml.draw_rect((sw - m.box_w) / 2, top_y, m.box_w, m.box_h, bg[1], bg[2], bg[3], bg[4])
+        local function draw_msg_block(top_y, m, line1, col1, line2, col2, block_idx)
+            local alpha = Podium.get_msg_block_alpha(rt, block_idx)
+            if alpha <= 0.001 then return end
+            UI.begin_xf(0, 0, alpha)
+            UI.rect((sw - m.box_w) / 2, top_y, m.box_w, m.box_h, bg[1], bg[2], bg[3], bg[4])
             local y1 = top_y + pad_y
             draw_bold_centered_text(sw / 2, y1, line1, col1[1], col1[2], col1[3], 255, m.sc1)
             if line2 and line2 ~= "" and m.sc2 then
                 local y2 = y1 + m.h1 + inner_gap
                 draw_bold_centered_text(sw / 2, y2, line2, col2[1], col2[2], col2[3], 255, m.sc2)
             end
+            UI.end_xf()
         end
 
         local blocks = rt.msg_blocks or {}
@@ -12878,19 +13080,19 @@ function UI.draw_podium_overlay(dt)
             -- Block 1 (slightly above center): "Congratulations!"
             if rt.msg_step >= 1 and blocks[1] and measured[1] then
                 local y1_top = y2_top - block_gap - measured[1].box_h
-                draw_msg_block(y1_top, measured[1], blocks[1].line1, blocks[1].col1, nil, nil)
+                draw_msg_block(y1_top, measured[1], blocks[1].line1, blocks[1].col1, nil, nil, 1)
             end
 
             -- Block 2 (center): Winner or Podium Human(s)
             if rt.msg_step >= 2 and blocks[2] and m2 then
-                draw_msg_block(y2_top, m2, blocks[2].line1, blocks[2].col1, blocks[2].line2, blocks[2].col2)
+                draw_msg_block(y2_top, m2, blocks[2].line1, blocks[2].col1, blocks[2].line2, blocks[2].col2, 2)
             end
 
             -- Subsequent blocks (stacked below center, each appearing as its own sequential timed step)
             local next_y = y2_top + (m2 and m2.box_h or 0) + block_gap
             for i = 3, #blocks do
                 if rt.msg_step >= i and measured[i] then
-                    draw_msg_block(next_y, measured[i], blocks[i].line1, blocks[i].col1, blocks[i].line2, blocks[i].col2)
+                    draw_msg_block(next_y, measured[i], blocks[i].line1, blocks[i].col1, blocks[i].line2, blocks[i].col2, i)
                 end
                 if measured[i] then
                     next_y = next_y + measured[i].box_h + block_gap
@@ -12905,7 +13107,7 @@ function UI.draw_podium_overlay(dt)
             local col2 = (blk and blk.col2) or { 255, 210, 120 }
             local m = measure_msg_block(row1, mcfg.lose_names_scale or 1.35, row2, mcfg.lose_msg_scale or 1.45)
             local top_y = math.floor(mid_y - m.box_h / 2)
-            draw_msg_block(top_y, m, row1, col1, row2, col2)
+            draw_msg_block(top_y, m, row1, col1, row2, col2, 1)
         end
         draw_podium_skip_hint(sw, sh)
         return
