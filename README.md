@@ -75,6 +75,9 @@ RVGL-Split-Screen-Championship/
 ├── mods/
 │   ├── splitscreen_championship.lua            # Complete single-file Lua mod
 │   └── splitscreen_championship_data/
+│       ├── mod_cups/
+│       │   ├── CLEANUP_REMOVED_CUPS_WINDOWS.bat # Windows helper to purge soft-deleted cups listed in _DELETED_FILES.txt
+│       │   └── CLEANUP_REMOVED_CUPS_LINUX.sh    # Linux helper to purge soft-deleted cups listed in _DELETED_FILES.txt
 │       ├── custom_cpu_classes.txt              # Custom CPU Car Classes (includes Ufo, Trolley, Adeon vs Zipper examples)
 │       ├── point_schemes.txt                   # Example custom point schemes
 │       └── podium_messages.txt                 # Customizable randomized Stage 9 podium messages

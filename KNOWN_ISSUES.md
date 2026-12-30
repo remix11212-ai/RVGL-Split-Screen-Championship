@@ -100,3 +100,21 @@ While it mostly works fine, it corrupts visivboxes for the menu. It's not an iss
 
 Workaround:
 Reused original pause "quit" function with Yes/No monit which cannot be easy bypassed.
+This is done only for custom frontends.
+
+
+## CUP deletion is very limited.
+
+What:
+Cup management is limited, and deleting the CUP 
+1. Works only for tracks from "mods" directotry (original "cups" don't work at all)
+2. Even modded ones, are removed by modifying the contennt, as the file itself cannot be modded/replaced
+
+Reason:
+Cup management from LUA is very limited, due to restrictions what can be modified, and fact that nothing can be deleted.
+
+Workaround:
+Possible only to delete cupts from "mods" dir.
+Also they are not acutally deleted, they are replaced with files which game knows to ignore, and there are the list
+This might cause a lot of garbage in the cups dir, so there is additional information which file should be deleted.
+Alternative - included Bash and Sh script for the semi-automatic cleanup

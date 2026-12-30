@@ -92,4 +92,18 @@ if (-not (Test-Path $DestSavesDir)) {
     Write-Host "[CREATED] Saves directory -> $DestSavesDir" -ForegroundColor Cyan
 }
 
+# 6. Copy mod_cups cleanup helper scripts (always update to latest)
+$DestModCupsDir = Join-Path $DestDataDir "mod_cups"
+foreach ($CleanupScript in @("CLEANUP_REMOVED_CUPS_WINDOWS.bat", "CLEANUP_REMOVED_CUPS_LINUX.sh")) {
+    $SourceCleanup = Join-Path $RepoRoot "mods\splitscreen_championship_data\mod_cups\$CleanupScript"
+    if (Test-Path $SourceCleanup) {
+        if (-not (Test-Path $DestModCupsDir)) {
+            New-Item -ItemType Directory -Path $DestModCupsDir | Out-Null
+        }
+        $DestCleanup = Join-Path $DestModCupsDir $CleanupScript
+        Copy-Item -Path $SourceCleanup -Destination $DestCleanup -Force
+        Write-Host "[DEPLOYED] $CleanupScript -> $DestCleanup" -ForegroundColor Cyan
+    }
+}
+
 Write-Host "Tip: Run rvgl.exe -dev and press Ctrl+M in-game to hot-reload scripts." -ForegroundColor Gray

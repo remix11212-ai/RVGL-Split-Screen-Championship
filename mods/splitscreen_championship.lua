@@ -1980,11 +1980,16 @@ function CupParser.parse(cup_id)
 end
 
 -- Unified mod cup directory under mods/splitscreen_championship_data/ (stores both .txt and .modcup; 0 top-level locals)
-CupParser.MOD_CUPS_SUBDIR     = DATA_DIR .. "/mod_cups"
-CupParser.MOD_CUPS_REL        = "mods/" .. DATA_DIR .. "/mod_cups"
-CupParser.DELETED_MARKER      = "; DELETED - safe to remove manually"
-CupParser.MAX_ORIGINAL_STAGES = 16 -- RVGL native STAGE 0..15
-CupParser.MODCUP_FORMAT_VER   = 1
+CupParser.MOD_CUPS_SUBDIR        = DATA_DIR .. "/mod_cups"
+CupParser.MOD_CUPS_REL           = "mods/" .. DATA_DIR .. "/mod_cups"
+CupParser.DELETED_MARKER         = "; DELETED - safe to remove manually"
+CupParser.DELETED_INDEX_FILENAME = "_DELETED_FILES.txt"
+CupParser.MAX_ORIGINAL_STAGES    = 16 -- RVGL native STAGE 0..15
+CupParser.MODCUP_FORMAT_VER      = 1
+
+function CupParser.is_deleted_index_file(fname)
+    return fname ~= nil and string.lower(fname) == string.lower(CupParser.DELETED_INDEX_FILENAME)
+end
 
 function CupParser.is_soft_deleted_content(content)
     if not content then return false end
@@ -1996,8 +2001,58 @@ function CupParser.is_soft_deleted_content(content)
     return string.lower(first_line):sub(1, 9) == "; deleted"
 end
 
--- Soft-deletes a cup file inside mods/.../mod_cups/ by overwriting it with a clear marker comment.
--- Returns true on success (false if path is outside mods/ or write fails).
+-- Rebuilds mods/splitscreen_championship_data/mod_cups/_DELETED_FILES.txt from live soft-deleted cup files.
+-- Auto-prunes entries if the user manually removes files or overwrites a soft-deleted filename with a new cup.
+function CupParser.refresh_deleted_index()
+    local files = ml.list_files and ml.list_files(CupParser.MOD_CUPS_REL) or nil
+    local index_rel_game = CupParser.MOD_CUPS_REL .. "/" .. CupParser.DELETED_INDEX_FILENAME
+    local index_rel_mods = CupParser.MOD_CUPS_SUBDIR .. "/" .. CupParser.DELETED_INDEX_FILENAME
+    local index_exists   = ml.file_exists and ml.file_exists(index_rel_game) or false
+
+    local deleted = {}
+    if files then
+        for _, fname in ipairs(files) do
+            if not CupParser.is_deleted_index_file(fname) then
+                local is_cup_ext = (fname:match("%.[Tt][Xx][Tt]$") ~= nil) or (fname:match("%.[Mm][Oo][Dd][Cc][Uu][Pp]$") ~= nil)
+                if is_cup_ext then
+                    local content = ml.read_file and ml.read_file(CupParser.MOD_CUPS_REL .. "/" .. fname) or nil
+                    if CupParser.is_soft_deleted_content(content) then
+                        deleted[#deleted + 1] = fname
+                    end
+                end
+            end
+        end
+    end
+
+    if #deleted == 0 and not index_exists then
+        return
+    end
+
+    table.sort(deleted, function(a, b) return string.lower(a) < string.lower(b) end)
+    ml.create_dir(DATA_DIR)
+    ml.create_dir(CupParser.MOD_CUPS_SUBDIR)
+
+    local lines
+    if #deleted > 0 then
+        lines = {
+            "; Soft-deleted cup files in this folder (safe to delete manually in Explorer):",
+            "; (You can also delete this _DELETED_FILES.txt file once cleaned up.)",
+            "",
+        }
+        for _, fname in ipairs(deleted) do
+            lines[#lines + 1] = fname
+        end
+    else
+        lines = {
+            "; No soft-deleted cup files remain in this folder.",
+            "; Safe to delete this _DELETED_FILES.txt file manually.",
+        }
+    end
+    ml.write_file(index_rel_mods, table.concat(lines, "\n") .. "\n", false)
+end
+
+-- Soft-deletes a cup file inside mods/.../mod_cups/ by overwriting it with a clear marker comment
+-- and updating mod_cups/_DELETED_FILES.txt so deleted files are easy to spot in Explorer.
 function CupParser.soft_delete_mod_cup(cup)
     if not cup or not cup.source_path or cup.source_path == "" then
         return false
@@ -2012,6 +2067,7 @@ function CupParser.soft_delete_mod_cup(cup)
     end
     local ok = ml.write_file(rel_under_mods, CupParser.DELETED_MARKER .. "\n", false)
     if ok then
+        CupParser.refresh_deleted_index()
         log_info(string.format("Soft-deleted cup '%s' -> %s", tostring(cup.name or cup.folder), tostring(cup.source_path)))
     end
     return ok == true
@@ -2862,7 +2918,7 @@ function CupParser.list_base_cups()
     local files = ml.list_files and ml.list_files(CupParser.MOD_CUPS_REL) or nil
     if not files then return cups end
     for _, fname in ipairs(files) do
-        local stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
+        local stem = (not CupParser.is_deleted_index_file(fname)) and fname:match("^(.+)%.[Tt][Xx][Tt]$") or nil
         if stem and stem ~= "" then
             local full = CupParser.MOD_CUPS_REL .. "/" .. fname
             local parsed = CupParser.parse_from_txt(full, stem, { require_stages = true })
@@ -3143,26 +3199,32 @@ function CupParser.build_unified_cup_list()
     local mod_files = ml.list_files and ml.list_files(CupParser.MOD_CUPS_REL) or nil
     if mod_files then
         for _, fname in ipairs(mod_files) do
-            local mod_stem = fname:match("^(.+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")
-            if mod_stem and mod_stem ~= "" then
-                local full = CupParser.MOD_CUPS_REL .. "/" .. fname
-                local parsed = CupParser.parse_from_modcup(full, mod_stem)
-                if parsed then
-                    mod_custom_cups[#mod_custom_cups + 1] = parsed
-                end
-            else
-                local txt_stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
-                if txt_stem and txt_stem ~= "" then
+            if not CupParser.is_deleted_index_file(fname) then
+                local mod_stem = fname:match("^(.+)%.[Mm][Oo][Dd][Cc][Uu][Pp]$")
+                if mod_stem and mod_stem ~= "" then
                     local full = CupParser.MOD_CUPS_REL .. "/" .. fname
-                    local parsed = CupParser.parse_from_txt(full, txt_stem, {
-                        require_stages = true,
-                    })
+                    local parsed = CupParser.parse_from_modcup(full, mod_stem)
                     if parsed then
-                        mod_base_cups[#mod_base_cups + 1] = parsed
+                        mod_custom_cups[#mod_custom_cups + 1] = parsed
+                    end
+                else
+                    local txt_stem = fname:match("^(.+)%.[Tt][Xx][Tt]$")
+                    if txt_stem and txt_stem ~= "" then
+                        local full = CupParser.MOD_CUPS_REL .. "/" .. fname
+                        local parsed = CupParser.parse_from_txt(full, txt_stem, {
+                            require_stages = true,
+                        })
+                        if parsed then
+                            mod_base_cups[#mod_base_cups + 1] = parsed
+                        end
                     end
                 end
             end
         end
+    end
+
+    if ml.file_exists and ml.file_exists(CupParser.MOD_CUPS_REL .. "/" .. CupParser.DELETED_INDEX_FILENAME) then
+        CupParser.refresh_deleted_index()
     end
 
     table.sort(stock_cups, function(a, b)
@@ -3312,6 +3374,7 @@ function CupParser.export_original_cup(form, app)
     if not ok then
         return false, nil, nil
     end
+    CupParser.refresh_deleted_index()
 
     local meta = {
         save_type   = "original",
@@ -3477,6 +3540,7 @@ function CupParser.export_mod_custom_cup(form, app)
     if not ok then
         return false, nil, nil
     end
+    CupParser.refresh_deleted_index()
 
     local resolved_pts = custom_pts_vals or CupParser.BUILTIN_POINT_TABLES[pt_mode] or { 10, 6, 4, 3, 2, 1 }
     local meta = {
