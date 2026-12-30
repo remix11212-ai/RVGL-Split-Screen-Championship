@@ -922,7 +922,10 @@ local STRINGS = {
         save_fld_difficulty         = "Cup Difficulty",
         save_fld_obtain             = "Cup Unlock Conditions",
         save_fld_tries              = "Retry Attempts",
+        save_val_tries_inf          = "Infinite",
         save_fld_qualify            = "Qualify Position",
+        save_fld_unlock             = "Cup Completion Position",
+        save_val_pos_any            = "%d (Any)",
         save_fld_type               = "Save Type",
         save_type_original          = "Original revolt cup",
         save_type_mod_custom        = "Mod custom cup save",
@@ -931,9 +934,12 @@ local STRINGS = {
         save_desc_filename_orig     = "Definition .txt filename in mods/splitscreen_championship_data/mod_cups/ (auto-syncs until edited).",
         save_desc_filename_mod      = "Definition .modcup filename in mods/splitscreen_championship_data/mod_cups/ (auto-syncs until edited).",
         save_desc_difficulty        = "Visible Cup difficulty on selection screen (affects CPU AI in original Championship).",
-        save_desc_obtain            = "Unlock requirement in original single-player Championship mode.",
-        save_desc_tries             = "Number of race restart attempts allowed in original Championship mode (0-100).",
-        save_desc_qualify           = "Minimum finish position to qualify per race in original Championship mode (1-%d).",
+        save_desc_obtain            = "Unlock requirement for this cup (used in Championship progression).",
+        save_desc_tries             = "Number of race restart attempts allowed in this cup (0-100).",
+        save_desc_tries_mod         = "Number of race restart attempts allowed in this cup (Infinite or 0-100). Not used in this mod version.",
+        save_desc_qualify           = "Minimum finish position to qualify per race (1-%d).",
+        save_desc_qualify_mod       = "Minimum finish position to qualify per race (1-%d). Not used in this mod version.",
+        save_desc_unlock            = "The minimum overall cup position to complete the cup (1-%d).",
         save_desc_type_original     = "This option will save CUP to file compatible with original RVGL cup file format",
         save_desc_type_mod_custom   = "This option allows for custom, more flexible cup saving format, not compatible with original cups",
         save_desc_commit_orig       = "Save the current cup setup into mods/splitscreen_championship_data/mod_cups/<file>.txt.",
@@ -1237,7 +1243,10 @@ local STRINGS = {
         save_fld_difficulty         = "Trudnosc pucharu",
         save_fld_obtain             = "Odblokowanie pucharu",
         save_fld_tries              = "Liczba prob",
+        save_val_tries_inf          = "Nieskonczone",
         save_fld_qualify            = "Pozycja kwalifikacji",
+        save_fld_unlock             = "Wymagana pozycja ukonczenia",
+        save_val_pos_any            = "%d (Dowolna)",
         save_fld_type               = "Typ zapisu",
         save_type_original          = "Oryginalny puchar Re-Volt",
         save_type_mod_custom        = "Wlasny zapis pucharu moda",
@@ -1246,9 +1255,12 @@ local STRINGS = {
         save_desc_filename_orig     = "Nazwa pliku .txt w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
         save_desc_filename_mod      = "Nazwa pliku .modcup w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
         save_desc_difficulty        = "Widoczna trudnosc pucharu na ekranie wyboru (wplywa na AI w oryginalnych Mistrzostwach).",
-        save_desc_obtain            = "Warunek odblokowania w oryginalnym trybie Mistrzostw (1 gracz).",
-        save_desc_tries             = "Liczba prob powtorzenia wyscigu w oryginalnych Mistrzostwach (0-100).",
-        save_desc_qualify           = "Minimalna pozycja kwalifikacyjna w oryginalnych Mistrzostwach (1-%d).",
+        save_desc_obtain            = "Warunek odblokowania pucharu (uzywany w postepie Mistrzostw).",
+        save_desc_tries             = "Liczba prob powtorzenia wyscigu w tym pucharze (0-100).",
+        save_desc_tries_mod         = "Liczba prob powtorzenia wyscigu w tym pucharze (Nieskonczone lub 0-100). Nieuzywane w tej wersji moda.",
+        save_desc_qualify           = "Minimalna pozycja kwalifikacyjna w kazdym wyscigu (1-%d).",
+        save_desc_qualify_mod       = "Minimalna pozycja kwalifikacyjna w kazdym wyscigu (1-%d). Nieuzywane w tej wersji moda.",
+        save_desc_unlock            = "Minimalna koncowa pozycja w pucharze wymagana do jego ukonczenia (1-%d).",
         save_desc_type_original     = "Ta opcja zapisze puchar w formacie kompatybilnym z oryginalnym RVGL",
         save_desc_type_mod_custom   = "Ta opcja umozliwia bardziej elastyczny format zapisu moda, niekompatybilny z oryginalnymi pucharami",
         save_desc_commit_orig       = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.txt.",
@@ -1794,9 +1806,9 @@ function CupParser.parse(cup_id)
     local pickups        = true
     local cup_difficulty = 0
     local obtain         = 0
-    local num_tries      = 3
-    local qualify_pos    = 3
-    local unlock_pos     = 1
+    local num_tries      = nil
+    local qualify_pos    = nil
+    local unlock_pos     = nil
 
     local lower_f = string.lower(folder)
     local lower_n = string.lower(trim(name))
@@ -1839,7 +1851,7 @@ function CupParser.parse(cup_id)
                             if n then num_tries = clamp(math.floor(n), 0, 100) end
                         elseif k == "qualifypos" then
                             local n = tonumber(rest:match("%-?%d+"))
-                            if n then qualify_pos = clamp(math.floor(n), 1, MAX_NATIVE_CARS) end
+                            if n then qualify_pos = clamp(math.floor(n), 1, 3) end
                         elseif k == "unlockpos" then
                             local n = tonumber(rest:match("%-?%d+"))
                             if n then unlock_pos = clamp(math.floor(n), 1, 3) end
@@ -2309,9 +2321,9 @@ function CupParser.parse_from_txt(full_rel_path, file_stem, opts)
     local cup_difficulty  = 0
     local obtain          = 0
     local num_cars        = 8
-    local num_tries       = 3
-    local qualify_pos     = 3
-    local unlock_pos      = 3
+    local num_tries       = nil
+    local qualify_pos     = nil
+    local unlock_pos      = nil
     local points          = { 10, 6, 4, 3, 2, 1 }
     local classes         = nil
     local pickups         = true
@@ -2354,7 +2366,7 @@ function CupParser.parse_from_txt(full_rel_path, file_stem, opts)
                     if n then num_tries = clamp(math.floor(n), 0, 100) end
                 elseif k == "qualifypos" then
                     local n = tonumber(rest:match("%-?%d+"))
-                    if n then qualify_pos = clamp(math.floor(n), 1, MAX_NATIVE_CARS) end
+                    if n then qualify_pos = clamp(math.floor(n), 1, 3) end
                 elseif k == "unlockpos" then
                     local n = tonumber(rest:match("%-?%d+"))
                     if n then unlock_pos = clamp(math.floor(n), 1, 3) end
@@ -2515,7 +2527,11 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
 
     local name                 = folder
     local cup_difficulty       = 0
+    local obtain               = 0
     local num_cars             = 8
+    local num_tries            = nil
+    local qualify_pos          = nil
+    local unlock_pos           = nil
     local pickups              = true
     local point_system_mode    = "CUP_DEFAULT"
     local cpu_class_mode       = "CUP_CLASSES"
@@ -2686,6 +2702,59 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
                                 warn_line(line_no, "Invalid Difficulty '" .. clean_v .. "'")
                             end
                         end
+                    elseif k == "obtain" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local n = tonumber(clean_v)
+                        if n then
+                            local fl = math.floor(n)
+                            obtain = clamp(fl, -1, 4)
+                            if fl ~= obtain then
+                                warn_line(line_no, "Obtain out of range (" .. clean_v .. "), clamped to " .. tostring(obtain))
+                            end
+                        else
+                            warn_line(line_no, "Invalid Obtain '" .. clean_v .. "'")
+                        end
+                    elseif k == "numtries" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local lv = string.lower(clean_v)
+                        if lv == "infinite" or lv == "unlimited" or lv == "inf" then
+                            num_tries = -1
+                        else
+                            local n = tonumber(clean_v)
+                            if n then
+                                local fl = math.floor(n)
+                                num_tries = clamp(fl, -1, 100)
+                                if fl ~= num_tries then
+                                    warn_line(line_no, "NumTries out of range (" .. clean_v .. "), clamped to " .. tostring(num_tries))
+                                end
+                            else
+                                warn_line(line_no, "Invalid NumTries '" .. clean_v .. "'")
+                            end
+                        end
+                    elseif k == "qualifypos" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local n = tonumber(clean_v)
+                        if n then
+                            local fl = math.floor(n)
+                            qualify_pos = clamp(fl, 1, MAX_TOTAL_CARS)
+                            if fl ~= qualify_pos then
+                                warn_line(line_no, "QualifyPos out of range (" .. clean_v .. "), clamped to " .. tostring(qualify_pos))
+                            end
+                        else
+                            warn_line(line_no, "Invalid QualifyPos '" .. clean_v .. "'")
+                        end
+                    elseif k == "unlockpos" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local n = tonumber(clean_v)
+                        if n then
+                            local fl = math.floor(n)
+                            unlock_pos = clamp(fl, 1, MAX_TOTAL_CARS)
+                            if fl ~= unlock_pos then
+                                warn_line(line_no, "UnlockPos out of range (" .. clean_v .. "), clamped to " .. tostring(unlock_pos))
+                            end
+                        else
+                            warn_line(line_no, "Invalid UnlockPos '" .. clean_v .. "'")
+                        end
                     else
                         warn_line(line_no, "Unknown key '" .. k .. "' in [Cup]")
                     end
@@ -2701,6 +2770,59 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
                             end
                         else
                             warn_line(line_no, "Invalid NumCars '" .. clean_v .. "'")
+                        end
+                    elseif k == "obtain" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local n = tonumber(clean_v)
+                        if n then
+                            local fl = math.floor(n)
+                            obtain = clamp(fl, -1, 4)
+                            if fl ~= obtain then
+                                warn_line(line_no, "Obtain out of range (" .. clean_v .. "), clamped to " .. tostring(obtain))
+                            end
+                        else
+                            warn_line(line_no, "Invalid Obtain '" .. clean_v .. "'")
+                        end
+                    elseif k == "numtries" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local lv = string.lower(clean_v)
+                        if lv == "infinite" or lv == "unlimited" or lv == "inf" then
+                            num_tries = -1
+                        else
+                            local n = tonumber(clean_v)
+                            if n then
+                                local fl = math.floor(n)
+                                num_tries = clamp(fl, -1, 100)
+                                if fl ~= num_tries then
+                                    warn_line(line_no, "NumTries out of range (" .. clean_v .. "), clamped to " .. tostring(num_tries))
+                                end
+                            else
+                                warn_line(line_no, "Invalid NumTries '" .. clean_v .. "'")
+                            end
+                        end
+                    elseif k == "qualifypos" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local n = tonumber(clean_v)
+                        if n then
+                            local fl = math.floor(n)
+                            qualify_pos = clamp(fl, 1, MAX_TOTAL_CARS)
+                            if fl ~= qualify_pos then
+                                warn_line(line_no, "QualifyPos out of range (" .. clean_v .. "), clamped to " .. tostring(qualify_pos))
+                            end
+                        else
+                            warn_line(line_no, "Invalid QualifyPos '" .. clean_v .. "'")
+                        end
+                    elseif k == "unlockpos" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        local n = tonumber(clean_v)
+                        if n then
+                            local fl = math.floor(n)
+                            unlock_pos = clamp(fl, 1, MAX_TOTAL_CARS)
+                            if fl ~= unlock_pos then
+                                warn_line(line_no, "UnlockPos out of range (" .. clean_v .. "), clamped to " .. tostring(unlock_pos))
+                            end
+                        else
+                            warn_line(line_no, "Invalid UnlockPos '" .. clean_v .. "'")
                         end
                     elseif k == "pickups" then
                         local bv, ok_b = CupParser.modcup_parse_bool(raw_v)
@@ -2878,6 +3000,8 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
     end
 
     local valid = (#stages > 0) and (#missing_tracks == 0)
+    local resolved_qualify = (qualify_pos ~= nil) and clamp(qualify_pos, 1, num_cars) or nil
+    local resolved_unlock  = (unlock_pos ~= nil) and clamp(unlock_pos, 1, num_cars) or nil
 
     return {
         cup_id               = -1,
@@ -2890,10 +3014,10 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
         base_name            = name,
         folder               = folder,
         cup_difficulty       = cup_difficulty,
-        obtain               = 0,
-        num_tries            = 3,
-        qualify_pos          = math.min(3, num_cars),
-        unlock_pos           = 3,
+        obtain               = obtain,
+        num_tries            = num_tries,
+        qualify_pos          = resolved_qualify,
+        unlock_pos           = resolved_unlock,
         stages               = stages,
         original_stages      = CupParser.clone_stages(stages),
         num_cars             = num_cars,
@@ -3325,11 +3449,13 @@ function CupParser.export_original_cup(form, app)
     local scheme = app.point_schemes[app.opt_scheme_idx] or app.point_schemes[1]
     local points = CupParser.build_export_points(scheme and scheme.points or nil, total_cars)
 
-    local diff_val    = clamp(tonumber(form.difficulty) or 0, 0, 4)
-    local obtain_val  = clamp(tonumber(form.obtain) or 0, -1, 4)
-    local tries_val   = clamp(tonumber(form.num_tries) or 3, 0, 100)
-    local qualify_val = clamp(tonumber(form.qualify_pos) or 3, 1, total_cars)
-    local unlock_val  = 3
+    local diff_val        = clamp(tonumber(form.difficulty) or 0, 0, 4)
+    local obtain_val      = clamp(tonumber(form.obtain) or 0, -1, 4)
+    local raw_tries       = tonumber(form.num_tries)
+    local tries_val       = (raw_tries and raw_tries >= 0) and clamp(math.floor(raw_tries), 0, 100) or 3
+    local max_orig_pos    = math.min(3, total_cars)
+    local qualify_val     = clamp(tonumber(form.qualify_pos) or max_orig_pos, 1, max_orig_pos)
+    local unlock_val      = clamp(tonumber(form.unlock_pos) or max_orig_pos, 1, max_orig_pos)
 
     local cls_parts = {}
     for i = 1, 6 do cls_parts[i] = tostring(classes[i]) end
@@ -3409,12 +3535,17 @@ function CupParser.export_mod_custom_cup(form, app)
         return false, nil, nil
     end
 
-    local pcount     = math.max(1, tonumber(app.player_count) or 1)
-    local total_cars = clamp(pcount + (app.opt_cpu_count or 0), 2, MAX_TOTAL_CARS)
-    local diff_val   = clamp(tonumber(form.difficulty) or 0, 0, 4)
-    local pickups_b  = (app.opt_pickups == true)
-    local allow_cust = (app.opt_allow_custom == true)
-    local cust_skins = (app.opt_cpu_custom_skins == true)
+    local pcount      = math.max(1, tonumber(app.player_count) or 1)
+    local total_cars  = clamp(pcount + (app.opt_cpu_count or 0), 2, MAX_TOTAL_CARS)
+    local diff_val    = clamp(tonumber(form.difficulty) or 0, 0, 4)
+    local obtain_val  = clamp(tonumber(form.obtain) or 0, -1, 4)
+    local raw_tries   = tonumber(form.num_tries)
+    local tries_val   = raw_tries and clamp(math.floor(raw_tries), -1, 100) or -1
+    local qualify_val = clamp(tonumber(form.qualify_pos) or total_cars, 1, total_cars)
+    local unlock_val  = clamp(tonumber(form.unlock_pos) or total_cars, 1, total_cars)
+    local pickups_b   = (app.opt_pickups == true)
+    local allow_cust  = (app.opt_allow_custom == true)
+    local cust_skins  = (app.opt_cpu_custom_skins == true)
 
     -- Point system: built-in IDs save by ID; Cup Default or point_schemes.txt custom schemes embed full [CustomPoints]
     local scheme = app.point_schemes[app.opt_scheme_idx] or app.point_schemes[1]
@@ -3479,9 +3610,13 @@ function CupParser.export_mod_custom_cup(form, app)
         string.format("FormatVersion = %d", CupParser.MODCUP_FORMAT_VER),
         "Name = " .. CupParser.modcup_quote_if_needed(clean_name),
         string.format("Difficulty = %d", diff_val),
+        string.format("Obtain = %d", obtain_val),
         "",
         "[Rules]",
         string.format("NumCars = %d", total_cars),
+        string.format("NumTries = %d", tries_val),
+        string.format("QualifyPos = %d", qualify_val),
+        string.format("UnlockPos = %d", unlock_val),
         "Pickups = " .. (pickups_b and "true" or "false"),
         "PointSystem = " .. pt_mode,
         "CpuCarClass = " .. cls_mode_out,
@@ -3559,6 +3694,10 @@ function CupParser.export_mod_custom_cup(form, app)
         cpu_custom_skins     = cust_skins,
         pickups              = pickups_b,
         difficulty           = diff_val,
+        obtain               = obtain_val,
+        num_tries            = tries_val,
+        qualify_pos          = qualify_val,
+        unlock_pos           = unlock_val,
         forced_laps          = forced_laps,
     }
     log_info(string.format("Exported mod custom cup '%s' -> %s (%d stages, %d cars)",
@@ -11532,10 +11671,10 @@ end
 
 -- Overhauled single-column SAVE CUP TO FILE modal:
 --   Top: Championship Rules Summary (incompatible rules in RED when Original revolt cup is selected)
---   Rows 1-3: Original-only options (greyed-out & skipped when Mod custom cup save is selected)
---   Rows 4-6: Mandatory fields (Cup Name, Cup File Name [.txt/.modcup], Cup Difficulty)
---   Row 7: Save Type toggle ('Original revolt cup' vs 'Mod custom cup save')
---   Row 8: Save Cup to the file button
+--   Row 1: Save Type toggle ('Original revolt cup' vs 'Mod custom cup save')
+--   Rows 2-4: Cup Name, Cup File Name [.txt/.modcup], Cup Difficulty
+--   Rows 5-8: Cup Unlock Conditions, Retry Attempts, Qualify Position, Cup Completion Position (UnlockPos)
+--   Row 9: Save Cup to the file button
 --   Below modal: context-sensitive description / red validation error box
 function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     local form = App.prestart_save_form
@@ -11545,22 +11684,27 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     local compat  = UI.get_original_cup_compat()
     local compact = (sh < 860)
 
-    local mw        = math.min(940, sw - 64)
-    local sum_hdr_h = compact and 22 or 26
-    local sum_row_h = compact and 21 or 26
-    local sum_box_h = sum_hdr_h + (sum_row_h * 4) + (compact and 10 or 14)
-    local row_step  = compact and 36 or 48
-    local box_h     = compact and 30 or 40
-    local sel_h     = compact and 34 or 44
-    local btn_h     = compact and 44 or 52
-    local desc_h    = compact and 54 or 66
-    local desc_gap  = 32 -- Matches Pre-Start frame-to-footer gap (32px: clears 1.0 + 0.70 outward border bleed)
-    local title_h   = compact and 46 or 58
+    local mw              = math.min(940, sw - 64)
+    local sum_hdr_h       = compact and 19 or 24
+    local sum_row_h       = compact and 18 or 23
+    local sum_box_h       = sum_hdr_h + (sum_row_h * 4) + (compact and 8 or 10)
+    local sum_to_rows_gap = compact and 14 or 18
+    local row_step        = compact and 39 or 50
+    local box_h           = compact and 26 or 34
+    local sel_h           = box_h
+    local sel_thick       = compact and 0.50 or 0.60
+    local btn_gap         = compact and 8 or 12
+    local btn_h           = compact and 38 or 48
+    local btn_thick       = compact and 0.64 or 0.72
+    local bottom_pad      = compact and 16 or 24
+    local desc_h          = compact and 46 or 62
+    local desc_gap        = compact and 24 or 32
+    local title_h         = compact and 38 or 52
 
-    local mh = title_h + sum_box_h + (compact and 10 or 14) + (row_step * 7) + (compact and 8 or 12) + btn_h + (compact and 16 or 22)
+    local mh = title_h + sum_box_h + sum_to_rows_gap + (row_step * 8) + btn_gap + btn_h + bottom_pad
     local total_stack = mh + desc_gap + desc_h
     local mx = math.floor((sw - mw) / 2)
-    local my = math.max(12, math.floor((sh - (compact and 116 or 84) - total_stack) / 2))
+    local my = math.max(10, math.floor((sh - (compact and 88 or 84) - total_stack) / 2))
 
     ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 188)
     ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 16, 18, 28, 246)
@@ -11628,8 +11772,9 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         sy_row = sy_row + sum_row_h
     end
 
-    -- 2. FORM ROWS (1 Save Type, 2-4 Mandatory, 5-7 Original-only)
-    local max_qualify = clamp(total_cars, 1, MAX_NATIVE_CARS)
+    -- 2. FORM ROWS (1 Save Type, 2-4 Cup Info, 5-8 Progression/Qualification — all enabled for both formats)
+    local max_qualify = is_orig and math.min(3, total_cars) or clamp(total_cars, 1, MAX_TOTAL_CARS)
+    local max_unlock  = is_orig and math.min(3, total_cars) or clamp(total_cars, 1, MAX_TOTAL_CARS)
     local blink = (math.floor((ml.time_now() or 0) * 2.4) % 2 == 0)
     local caret = blink and "_" or " "
 
@@ -11642,6 +11787,24 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     end
     local obt_str = string.format("%d: %s", obt_opt.id, Locale.t(obt_opt.key))
 
+    local tries_val
+    if is_orig then
+        tries_val = (form.num_tries ~= nil and form.num_tries >= 0) and clamp(form.num_tries, 0, 100) or 3
+    else
+        tries_val = (form.num_tries ~= nil) and clamp(form.num_tries, -1, 100) or -1
+    end
+    local tries_str  = (tries_val < 0) and Locale.t("save_val_tries_inf") or tostring(tries_val)
+
+    local qual_val   = clamp(form.qualify_pos or max_qualify, 1, max_qualify)
+    local qual_str   = (qual_val >= total_cars)
+        and Locale.t("save_val_pos_any", qual_val)
+        or tostring(qual_val)
+
+    local unlock_val = clamp(form.unlock_pos or max_unlock, 1, max_unlock)
+    local unlock_str = (unlock_val >= total_cars)
+        and Locale.t("save_val_pos_any", unlock_val)
+        or tostring(unlock_val)
+
     local file_ext = is_orig and ".txt" or ".modcup"
     local type_lbl = is_orig and Locale.t("save_type_original") or Locale.t("save_type_mod_custom")
 
@@ -11650,20 +11813,21 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         { label = Locale.t("save_fld_name"),       kind = "text",   val = form.cup_name or "",  suffix = "",       disabled = false },
         { label = Locale.t("save_fld_filename"),   kind = "text",   val = form.file_name or "", suffix = file_ext, disabled = false },
         { label = Locale.t("save_fld_difficulty"), kind = "select", val = "< " .. diff_str .. " >",                disabled = false },
-        { label = Locale.t("save_fld_obtain"),     kind = "select", val = "< " .. obt_str .. " >",                 disabled = not is_orig },
-        { label = Locale.t("save_fld_tries"),      kind = "select", val = "< " .. tostring(form.num_tries or 3) .. " >", disabled = not is_orig },
-        { label = Locale.t("save_fld_qualify"),    kind = "select", val = "< " .. tostring(clamp(form.qualify_pos or 3, 1, max_qualify)) .. " >", disabled = not is_orig },
+        { label = Locale.t("save_fld_obtain"),     kind = "select", val = "< " .. obt_str .. " >",                 disabled = false },
+        { label = Locale.t("save_fld_tries"),      kind = "select", val = "< " .. tries_str .. " >",               disabled = false, muted = not is_orig },
+        { label = Locale.t("save_fld_qualify"),    kind = "select", val = "< " .. qual_str .. " >",                disabled = false, muted = not is_orig },
+        { label = Locale.t("save_fld_unlock"),     kind = "select", val = "< " .. unlock_str .. " >",              disabled = false },
     }
 
-    local row_y = sum_y + sum_box_h + (compact and 10 or 14)
-    local sc    = compact and 0.54 or 0.60
+    local row_y = sum_y + sum_box_h + sum_to_rows_gap
+    local sc    = compact and 0.50 or 0.58
     local _, th = measure_ui_text("Ag", sc)
     th = (th and th > 0) and th or 15
 
     for i, r in ipairs(rows) do
         local sel = (form.cursor == i) and (not r.disabled)
         if sel then
-            draw_panel(mx + 26, row_y - 2, mw - 52, sel_h, 230, 194, 0, 220, 0.70)
+            draw_panel(mx + 26, row_y, mw - 52, sel_h, 230, 194, 0, 220, sel_thick)
         elseif r.disabled then
             ml.draw_rect(mx + 30, row_y, mw - 60, box_h, 20, 23, 34, 130)
         else
@@ -11673,6 +11837,8 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         local lr, lg, lb
         if r.disabled then
             lr, lg, lb = 105, 112, 128
+        elseif r.muted then
+            lr, lg, lb = sel and 185 or 122, sel and 190 or 128, sel and 202 or 144
         else
             lr, lg, lb = sel and 255 or 195, sel and 255 or 215, sel and 255 or 240
         end
@@ -11694,6 +11860,8 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
             local vr, vg, vb
             if r.disabled then
                 vr, vg, vb = 105, 112, 128
+            elseif r.muted then
+                vr, vg, vb = sel and 185 or 122, sel and 190 or 128, sel and 202 or 144
             elseif r.is_type then
                 if is_orig then
                     vr, vg, vb = 105, 205, 255
@@ -11708,13 +11876,13 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         row_y = row_y + row_step
     end
 
-    -- 3. ROW 8: SAVE CUP TO THE FILE BUTTON
+    -- 3. ROW 9: SAVE CUP TO THE FILE BUTTON
     local form_err = UI.get_save_form_lock_error(form)
     local btn_w = mw - 120
     local btn_x = mx + 60
-    local btn_y = row_y + (compact and 6 or 10)
+    local btn_y = row_y + btn_gap
     UI.draw_action_button(btn_x, btn_y, btn_w, btn_h, Locale.t("save_btn_commit"), nil,
-        (form.cursor == 8), (form_err ~= nil), tr, tg, tb, compact and 0.66 or 0.72, 0.76)
+        (form.cursor == 9), (form_err ~= nil), tr, tg, tb, compact and 0.62 or 0.70, btn_thick)
 
     -- 4. DESCRIPTION / VALIDATION HINT BOX DIRECTLY BELOW MODAL
     local desc_y = my + mh + desc_gap
@@ -11723,7 +11891,7 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
 
     local desc_txt
     local dr, dg, db = 200, 225, 255
-    if form.cursor == 8 and form_err then
+    if form.cursor == 9 and form_err then
         desc_txt = form_err
         dr, dg, db = 255, 125, 95
     elseif form.cursor == 1 then
@@ -11737,13 +11905,15 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     elseif form.cursor == 5 then
         desc_txt = Locale.t("save_desc_obtain")
     elseif form.cursor == 6 then
-        desc_txt = Locale.t("save_desc_tries")
+        desc_txt = Locale.t(is_orig and "save_desc_tries" or "save_desc_tries_mod")
     elseif form.cursor == 7 then
-        desc_txt = Locale.t("save_desc_qualify", max_qualify)
+        desc_txt = Locale.t(is_orig and "save_desc_qualify" or "save_desc_qualify_mod", max_qualify)
+    elseif form.cursor == 8 then
+        desc_txt = Locale.t("save_desc_unlock", max_unlock)
     else
         desc_txt = Locale.t(is_orig and "save_desc_commit_orig" or "save_desc_commit_mod")
     end
-    UI.draw_wrapped_centered(mx + mw / 2, desc_y + (compact and 8 or 11), desc_txt, mw - 52, compact and 0.50 or 0.54, dr, dg, db, compact and 19 or 22)
+    UI.draw_wrapped_centered(mx + mw / 2, desc_y + (compact and 7 or 10), desc_txt, mw - 52, compact and 0.48 or 0.54, dr, dg, db, compact and 18 or 22)
 end
 
 function UI.draw_prestart_save_overwrite_modal(sw, sh, tr, tg, tb)
@@ -13988,29 +14158,34 @@ end
 function MenuFlow.open_save_cup_form()
     local cup = App.cup_data
     local pcount = math.max(1, tonumber(App.player_count) or 1)
-    local max_qualify = clamp(pcount + (App.opt_cpu_count or 0), 1, MAX_NATIVE_CARS)
+    local total_cars = clamp(pcount + (App.opt_cpu_count or 0), 1, MAX_TOTAL_CARS)
 
     local effective_plain = select(1, UI.get_effective_cup_title())
     local base_name = (cup and (cup.base_name or cup.name)) or "Custom Cup"
     local default_name = CupParser.is_vanilla_cup(cup) and effective_plain or base_name
     local default_file = CupParser.name_to_filename(default_name)
 
-    local default_diff = (cup and cup.cup_difficulty ~= nil) and clamp(cup.cup_difficulty, 0, 4) or 0
-    local default_obt  = (cup and cup.obtain ~= nil) and clamp(cup.obtain, -1, 4) or 0
-    local default_try  = (cup and cup.num_tries ~= nil) and clamp(cup.num_tries, 0, 100) or 3
-    local default_qual = (cup and cup.qualify_pos ~= nil) and clamp(cup.qualify_pos, 1, max_qualify) or math.min(3, max_qualify)
+    local default_diff   = (cup and cup.cup_difficulty ~= nil) and clamp(cup.cup_difficulty, 0, 4) or 0
+    local default_obt    = (cup and cup.obtain ~= nil) and clamp(cup.obtain, -1, 4) or 0
+    local default_try    = (cup and cup.num_tries ~= nil) and clamp(cup.num_tries, -1, 100) or -1
+    local default_qual   = (cup and cup.qualify_pos ~= nil) and clamp(cup.qualify_pos, 1, total_cars) or total_cars
+    local default_unlock = (cup and cup.unlock_pos ~= nil) and clamp(cup.unlock_pos, 1, total_cars) or total_cars
 
     -- Always default Save Type to 'mod_custom' (Mod custom cup save); start cursor on Row 1 (Save Type)
     App.prestart_save_form = {
-        cursor      = 1,
-        save_type   = "mod_custom",
-        cup_name    = default_name,
-        file_name   = default_file,
-        file_edited = false,
-        difficulty  = default_diff,
-        obtain      = default_obt,
-        num_tries   = default_try,
-        qualify_pos = default_qual,
+        cursor          = 1,
+        save_type       = "mod_custom",
+        cup_name        = default_name,
+        file_name       = default_file,
+        file_edited     = false,
+        difficulty      = default_diff,
+        obtain          = default_obt,
+        num_tries       = default_try,
+        mod_num_tries   = default_try,
+        qualify_pos     = default_qual,
+        mod_qualify_pos = default_qual,
+        unlock_pos      = default_unlock,
+        mod_unlock_pos  = default_unlock,
     }
     App.prestart_save_overwrite = nil
     App.prestart_mode = "SAVE_CUP_FORM"
@@ -14053,6 +14228,10 @@ function MenuFlow.commit_save_cup_form()
     cup.folder          = meta.file_stem
     cup.source_path     = meta.full_path
     cup.cup_difficulty  = meta.difficulty
+    cup.obtain          = meta.obtain
+    cup.num_tries       = meta.num_tries
+    cup.qualify_pos     = meta.qualify_pos
+    cup.unlock_pos      = meta.unlock_pos
     cup.num_cars        = meta.num_cars
     cup.points          = meta.points
     cup.classes         = meta.classes
@@ -14086,10 +14265,6 @@ function MenuFlow.commit_save_cup_form()
         cup.catalog              = "mod_base"
         cup.cup_key              = "mod_base:" .. string.lower(meta.file_stem)
         cup.is_modcup            = false
-        cup.obtain               = meta.obtain
-        cup.num_tries            = meta.num_tries
-        cup.qualify_pos          = meta.qualify_pos
-        cup.unlock_pos           = meta.unlock_pos
         cup.pickups              = true
         cup.point_system_mode    = nil
         cup.custom_points_name   = nil
@@ -14173,7 +14348,7 @@ function MenuFlow.handle_save_cup_key(key, action)
         return
     end
 
-    -- C. Pre-Save Form modal (8 rows: 1 Save Type, 2-3 text input, 4 Difficulty, 5-7 Original-only, 8 Save button)
+    -- C. Pre-Save Form modal (9 rows: 1 Save Type, 2-3 text input, 4 Difficulty, 5-8 Progression/Qualification, 9 Save button)
     local form = App.prestart_save_form
     if not form then
         App.prestart_mode = "RIGHT_MENU"
@@ -14181,20 +14356,11 @@ function MenuFlow.handle_save_cup_key(key, action)
     end
 
     local is_orig = (form.save_type == "original")
-    local function is_row_enabled(r)
-        if r < 1 or r > 8 then return false end
-        if (not is_orig) and (r >= 5 and r <= 7) then return false end
-        return true
-    end
+    local SAVE_FORM_ROWS = 9
     local function step_row(cur, delta)
-        local nxt = cur
-        for _ = 1, 8 do
-            nxt = ((nxt - 1 + delta) % 8) + 1
-            if is_row_enabled(nxt) then return nxt end
-        end
-        return 1
+        return ((cur - 1 + delta) % SAVE_FORM_ROWS) + 1
     end
-    if not is_row_enabled(form.cursor) then
+    if form.cursor < 1 or form.cursor > SAVE_FORM_ROWS then
         form.cursor = 1
     end
 
@@ -14212,7 +14378,7 @@ function MenuFlow.handle_save_cup_key(key, action)
         return
     end
 
-    -- Up / Down row navigation (skips disabled Original-only rows 5-7 when mod_custom is active)
+    -- Up / Down row navigation across all 9 rows
     if (on_text_row and raw_up) or ((not on_text_row) and is_up_input(key, action)) then
         form.cursor = step_row(form.cursor, -1)
         ml.play_2d_sound(SFX.NAV, 100)
@@ -14276,19 +14442,40 @@ function MenuFlow.handle_save_cup_key(key, action)
         return
     end
 
-    -- Left / Right value cycling on Row 1 (Save Type), Row 4 (Difficulty), Rows 5..7 (when Original)
+    -- Left / Right value cycling on Row 1 (Save Type), Row 4 (Difficulty), Rows 5..8 (Obtain, Tries, QualifyPos, UnlockPos)
     local dir = 0
     if is_left_input(key, action) then dir = -1
     elseif is_right_input(key, action) then dir = 1 end
     if dir ~= 0 then
         local c = form.cursor
+        local pcount = math.max(1, tonumber(App.player_count) or 1)
+        local total_cars = clamp(pcount + (App.opt_cpu_count or 0), 1, MAX_TOTAL_CARS)
+        local step = (last_input_mode == "keyboard" and ml.is_key_down and (ml.is_key_down(KEY.LSHIFT) or ml.is_key_down(KEY.RSHIFT))) and 5 or 1
+
         if c == 1 then
-            form.save_type = is_orig and "mod_custom" or "original"
+            if is_orig then
+                -- Switching Original (.txt) -> Mod Custom (.modcup): restore uncapped NumTries, QualifyPos & UnlockPos
+                form.save_type   = "mod_custom"
+                form.num_tries   = clamp((form.mod_num_tries ~= nil) and form.mod_num_tries or (form.num_tries or -1), -1, 100)
+                form.qualify_pos = clamp(form.mod_qualify_pos or form.qualify_pos or total_cars, 1, total_cars)
+                form.unlock_pos  = clamp(form.mod_unlock_pos or form.unlock_pos or total_cars, 1, total_cars)
+            else
+                -- Switching Mod Custom (.modcup) -> Original (.txt): snapshot uncapped values & clamp to classic .txt limits
+                form.mod_num_tries   = form.num_tries
+                form.mod_qualify_pos = form.qualify_pos
+                form.mod_unlock_pos  = form.unlock_pos
+                form.save_type       = "original"
+                local cur_t          = (form.num_tries ~= nil) and form.num_tries or -1
+                form.num_tries       = (cur_t < 0) and 3 or clamp(cur_t, 0, 100)
+                local max_orig_pos   = math.min(3, total_cars)
+                form.qualify_pos     = clamp(form.qualify_pos or max_orig_pos, 1, max_orig_pos)
+                form.unlock_pos      = clamp(form.unlock_pos or max_orig_pos, 1, max_orig_pos)
+            end
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 4 then
             form.difficulty = (form.difficulty + dir) % 5
             ml.play_2d_sound(SFX.NAV, 100)
-        elseif c == 5 and is_orig then
+        elseif c == 5 then
             local opts = CupParser.OBTAIN_OPTIONS
             local pos = 2
             for i = 1, #opts do
@@ -14297,34 +14484,44 @@ function MenuFlow.handle_save_cup_key(key, action)
             local next_pos = ((pos - 1 + dir) % #opts) + 1
             form.obtain = opts[next_pos].id
             ml.play_2d_sound(SFX.NAV, 100)
-        elseif c == 6 and is_orig then
-            local step = (last_input_mode == "keyboard" and ml.is_key_down and (ml.is_key_down(KEY.LSHIFT) or ml.is_key_down(KEY.RSHIFT))) and 5 or 1
-            local next_t = clamp((form.num_tries or 3) + dir * step, 0, 100)
+        elseif c == 6 then
+            local min_t = is_orig and 0 or -1
+            local cur_t = (form.num_tries ~= nil) and form.num_tries or (is_orig and 3 or -1)
+            local next_t = clamp(cur_t + dir * step, min_t, 100)
             if next_t ~= form.num_tries then
-                form.num_tries = next_t
+                form.num_tries     = next_t
+                form.mod_num_tries = next_t
                 ml.play_2d_sound(SFX.NAV, 100)
             end
-        elseif c == 7 and is_orig then
-            local pcount = math.max(1, tonumber(App.player_count) or 1)
-            local max_q = clamp(pcount + (App.opt_cpu_count or 0), 1, MAX_NATIVE_CARS)
-            local next_q = clamp((form.qualify_pos or 3) + dir, 1, max_q)
+        elseif c == 7 then
+            local max_q = is_orig and math.min(3, total_cars) or total_cars
+            local next_q = clamp((form.qualify_pos or max_q) + dir * step, 1, max_q)
             if next_q ~= form.qualify_pos then
-                form.qualify_pos = next_q
+                form.qualify_pos     = next_q
+                form.mod_qualify_pos = next_q
+                ml.play_2d_sound(SFX.NAV, 100)
+            end
+        elseif c == 8 then
+            local max_u = is_orig and math.min(3, total_cars) or total_cars
+            local next_u = clamp((form.unlock_pos or max_u) + dir * step, 1, max_u)
+            if next_u ~= form.unlock_pos then
+                form.unlock_pos     = next_u
+                form.mod_unlock_pos = next_u
                 ml.play_2d_sound(SFX.NAV, 100)
             end
         end
         return
     end
 
-    -- Accept on non-text rows (1, 4, 5..8)
+    -- Accept on non-text rows (1, 4, 5..9)
     if is_accept_input(key, action) then
-        if form.cursor < 8 then
+        if form.cursor < SAVE_FORM_ROWS then
             form.cursor = step_row(form.cursor, 1)
             ml.play_2d_sound(SFX.NAV, 100)
             return
         end
 
-        -- Row 8: Save Cup to the file
+        -- Row 9: Save Cup to the file
         local err = UI.get_save_form_lock_error(form)
         if err then
             ml.play_2d_sound(SFX.CANCEL, 100, 44100)
