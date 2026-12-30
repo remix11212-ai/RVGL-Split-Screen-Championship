@@ -80,6 +80,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
   - `POINT_SCHEMES_REL = "mods/splitscreen_championship_data/point_schemes.txt"`
   - `PODIUM_MESSAGES_REL = "mods/splitscreen_championship_data/podium_messages.txt"`
   - `CUSTOM_CPU_CLASSES_REL = "mods/splitscreen_championship_data/custom_cpu_classes.txt"`
+  - `LANGUAGE_STRINGS_REL = "mods/splitscreen_championship_data/language_strings"`
   - `SAVE_VERSION = 2` (active mid-cup checkpoints only; per-profile Pre-Start preset persistence was removed in favor of direct Cup-file baselines).
 - **Top-Level `GameModes` Registry & Capability Map:**
   - `GameModes.DEFAULT = "Championship"` (currently the only registered mode in `GameModes.REGISTRY`, with `ORDER`, `LOWER_TO_ID`, `normalize()`, `resolve()`, `get()`, `is_rule_applicable()`, and `supports_original_txt()`).
@@ -103,7 +104,7 @@ Located at the top of `mods/splitscreen_championship.lua`:
 - **Compatibility Helpers:**
   - `get_gui_button_str_id(gui_id, button_id)`: Wraps `ml.get_gui_button_string_id` with fallback to `ml.get_gui_button_text`.
   - `safe_atan2(y, x)`: Lua 5.4 compatibility (`math.atan2` was removed in Lua 5.4; falls back to two-argument `math.atan(y, x)`).
-  - `sprite_safe(text)`: Transliterates Polish UTF-8 diacritics (`ą ć ę ł ń ó ś ź ż` and uppercase) to ASCII because RVGL's `gfx/font.bmp` bitmap sprite font lacks those glyphs.
+  - `sprite_safe(text)` (backed by `SPRITE_DIACRITIC_MAP`): Transliterates Polish and common European Latin UTF-8 diacritics to ASCII because RVGL's `gfx/font.bmp` bitmap sprite font lacks those glyphs.
   - `check_game_sprite_font()` / `measure_ui_text()` / `draw_ui_text()`: Verifies `gfx/font.bmp` availability at startup (and guards against zero-width sprite measurements at runtime); if missing (e.g. RVGL Launcher `packs/` installs), logs a clear warning to `modloader.log` and automatically falls back to Modloader's built-in `ml.draw_text()` / `ml.measure_text()` with dynamic height-matched scale calibration (also bypassing `draw_frame_text_box` so no UI prompt goes blank).
   - `format_time(sec, is_estimated)`: Formats `MM:SS.mmm` with a leading `~` when estimated.
   - `format_points_preview(pts, prefix, max_w, scale)`: Formats the full comma-separated point list if it fits within `max_w` (measured via `measure_ui_text`), appending `,...` only when values genuinely overflow the line.
@@ -114,9 +115,16 @@ Located at the top of `mods/splitscreen_championship.lua`:
 
 ### Module 1 — `Locale`
 
-- Stores two complete dictionaries in `STRINGS`: `English` and `Polski`, including `_pad` gamepad hint variants for all custom-menu prompts.
-- `Locale.t(key, ...)`: Resolves language dynamically via `ml.get_game_language()`, automatically prefers `<key>_pad` when `last_input_mode == "gamepad"`, falls back to `English`, then `key`, and applies `string.format` when varargs are provided.
+- **Hardcoded English Only (`STRINGS.English`):** English is the sole dictionary hardcoded in `mods/splitscreen_championship.lua`, serving as both the default language (zero external file I/O when RVGL is set to `English`) and the per-key fallback for all other languages (including `_pad` gamepad variants and `ordinal_style` used by `UI.format_place_ordinal()`).
+- **Lazy On-Demand External Language Loader (`Locale.ensure_loaded()`, `Locale.resolve_language_stem()`, `Locale.find_language_file()`, `Locale.load_language_file()`):**
+  - Tracks `Locale.loaded_lang` and `Locale.loaded_dict` so at most **one** external language dictionary is ever loaded into memory, and **only** when that language is selected in RVGL (`ml.get_game_language()`). Switching RVGL's language at runtime automatically unloads the old dictionary and loads the new file (transient `nil`/empty startup reads fall back to English without caching `nil`).
+  - Maps RVGL's display language name (e.g. `"Polski"`, `"Français"`) to RVGL's `<RVGL>/strings/<stem>.txt` filename stem (e.g. `"polish"`, `"french"`) by lazily reading `\LN<Name>` headers from `<RVGL>/strings/*.txt` (with `Locale.KNOWN_RVGL_STEMS` fallback), then resolves `mods/splitscreen_championship_data/language_strings/cc_mod_<stem>.txt` (primary, e.g. `cc_mod_polish.txt`) or `cc_mod_<display_name>.txt` (secondary fallback, case-insensitive, ignoring `_`-prefixed files like `_english_template.txt`).
+  - Parses UTF-8 (BOM-safe, normalized line endings), skips empty lines and `#` / `;` / `--` comments, splits `key = value` on the first `=`, strips optional surrounding `"..."` quotes (preserving intentional leading/trailing spaces), checks `ml.read_file`'s `truncated` flag, validates every entry's `%d`/`%s` format specifiers against `STRINGS.English` at load time (`Locale.validate_value_format()` — rejecting bad lines with exact line numbers in `modloader.log` and falling back to English), and prints missing/unknown key audits when `ml.is_dev_mode_enabled()` is `true`.
+- `Locale.t(key, ...)`: Calls `Locale.ensure_loaded()`, resolves `<key>_pad` when `last_input_mode == "gamepad"`, falls back `loaded_dict → STRINGS.English → key`, and guards `string.format` with `pcall` (falling back to English with a one-time warning if runtime formatting ever fails).
 - `Locale.ts(key, ...)`: Wrapper around `Locale.t(...)` piped through `sprite_safe()` for `ml.draw_game_sprite_text()`.
+
+> **Developer / Maintainer Note — Keeping External Language Files in Sync:**
+> Polish is no longer hardcoded in `mods/splitscreen_championship.lua`; it lives in `mods/splitscreen_championship_data/language_strings/cc_mod_polish.txt` (alongside the translator template `language_strings/_english_template.txt`). **Whenever any text key is added, renamed, removed, or has its `%d`/`%s` placeholders changed in `STRINGS.English`, you MUST update `cc_mod_polish.txt` and `_english_template.txt` accordingly.** Running `scripts/deploy.ps1` automatically checks English vs bundled language file parity and warns on any missing, stale, or mismatched keys.
 
 ### Module 2 — `CupParser`
 

@@ -125,7 +125,7 @@ local PODIUM_CONFIG = {
         skip_debounce_sec   = 0.28, -- Anti double-skip debounce for ENTER/FIRE & Esc
     },
 
-    -- 8. Editable text templates (leave nil to use podium_messages.txt / built-in English/Polski Locale defaults)
+    -- 8. Editable text templates (leave nil to use podium_messages.txt / built-in Locale defaults)
     text = {
         cup_finished    = nil, -- e.g. "%s Cup finished!"
         place_3rd       = nil, -- e.g. "3rd place"
@@ -178,6 +178,7 @@ local DATA_DIR                  = "splitscreen_championship_data"
 local POINT_SCHEMES_REL         = "mods/" .. DATA_DIR .. "/point_schemes.txt"
 local PODIUM_MESSAGES_REL       = "mods/" .. DATA_DIR .. "/podium_messages.txt"
 local CUSTOM_CPU_CLASSES_REL    = "mods/" .. DATA_DIR .. "/custom_cpu_classes.txt"
+local LANGUAGE_STRINGS_REL      = "mods/" .. DATA_DIR .. "/language_strings"
 local SAVE_VERSION              = 2
 
 -- Top-level GameMode registry & capability definitions.
@@ -430,16 +431,40 @@ local function sanitize_filename(name)
 end
 
 -- Sanitize diacritics for gfx/font.bmp sprite text so glyphs never render blank
+local SPRITE_DIACRITIC_MAP = {
+    -- Polish
+    ["ą"] = "a", ["ć"] = "c", ["ę"] = "e", ["ł"] = "l", ["ń"] = "n",
+    ["ó"] = "o", ["ś"] = "s", ["ź"] = "z", ["ż"] = "z",
+    ["Ą"] = "A", ["Ć"] = "C", ["Ę"] = "E", ["Ł"] = "L", ["Ń"] = "N",
+    ["Ó"] = "O", ["Ś"] = "S", ["Ź"] = "Z", ["Ż"] = "Z",
+    -- Western / Central / Northern / Eastern European Latin
+    ["à"] = "a", ["á"] = "a", ["â"] = "a", ["ã"] = "a", ["ä"] = "a", ["å"] = "a", ["ă"] = "a", ["ā"] = "a",
+    ["À"] = "A", ["Á"] = "A", ["Â"] = "A", ["Ã"] = "A", ["Ä"] = "A", ["Å"] = "A", ["Ă"] = "A", ["Ā"] = "A",
+    ["æ"] = "ae", ["Æ"] = "AE", ["œ"] = "oe", ["Œ"] = "OE", ["ß"] = "ss",
+    ["ç"] = "c", ["č"] = "c", ["Ç"] = "C", ["Č"] = "C",
+    ["ď"] = "d", ["đ"] = "d", ["Ď"] = "D", ["Đ"] = "D",
+    ["è"] = "e", ["é"] = "e", ["ê"] = "e", ["ë"] = "e", ["ě"] = "e", ["ė"] = "e", ["ē"] = "e",
+    ["È"] = "E", ["É"] = "E", ["Ê"] = "E", ["Ë"] = "E", ["Ě"] = "E", ["Ė"] = "E", ["Ē"] = "E",
+    ["ğ"] = "g", ["Ğ"] = "G",
+    ["ì"] = "i", ["í"] = "i", ["î"] = "i", ["ï"] = "i", ["į"] = "i", ["ī"] = "i", ["ı"] = "i",
+    ["Ì"] = "I", ["Í"] = "I", ["Î"] = "I", ["Ï"] = "I", ["Į"] = "I", ["Ī"] = "I", ["İ"] = "I",
+    ["ĺ"] = "l", ["ľ"] = "l", ["Ĺ"] = "L", ["Ľ"] = "L",
+    ["ñ"] = "n", ["ň"] = "n", ["Ñ"] = "N", ["Ň"] = "N",
+    ["ò"] = "o", ["ô"] = "o", ["õ"] = "o", ["ö"] = "o", ["ø"] = "o", ["ő"] = "o",
+    ["Ò"] = "O", ["Ô"] = "O", ["Õ"] = "O", ["Ö"] = "O", ["Ø"] = "O", ["Ő"] = "O",
+    ["ŕ"] = "r", ["ř"] = "r", ["Ŕ"] = "R", ["Ř"] = "R",
+    ["š"] = "s", ["ş"] = "s", ["ș"] = "s", ["Š"] = "S", ["Ş"] = "S", ["Ș"] = "S",
+    ["ť"] = "t", ["ţ"] = "t", ["ț"] = "t", ["Ť"] = "T", ["Ţ"] = "T", ["Ț"] = "T",
+    ["ù"] = "u", ["ú"] = "u", ["û"] = "u", ["ü"] = "u", ["ů"] = "u", ["ų"] = "u", ["ū"] = "u", ["ű"] = "u",
+    ["Ù"] = "U", ["Ú"] = "U", ["Û"] = "U", ["Ü"] = "U", ["Ů"] = "U", ["Ų"] = "U", ["Ū"] = "U", ["Ű"] = "U",
+    ["ý"] = "y", ["ÿ"] = "y", ["Ý"] = "Y", ["Ÿ"] = "Y",
+    ["ž"] = "z", ["Ž"] = "Z",
+}
+
 local function sprite_safe(text)
     if not text then return "" end
-    local map = {
-        ["ą"] = "a", ["ć"] = "c", ["ę"] = "e", ["ł"] = "l", ["ń"] = "n",
-        ["ó"] = "o", ["ś"] = "s", ["ź"] = "z", ["ż"] = "z",
-        ["Ą"] = "A", ["Ć"] = "C", ["Ę"] = "E", ["Ł"] = "L", ["Ń"] = "N",
-        ["Ó"] = "O", ["Ś"] = "S", ["Ź"] = "Z", ["Ż"] = "Z",
-    }
     return (text:gsub("[\192-\255][\128-\191]*", function(ch)
-        return map[ch] or ch
+        return SPRITE_DIACRITIC_MAP[ch] or ch
     end))
 end
 
@@ -881,8 +906,57 @@ end
 -- ################################################################################################################################ --
 -- MODULE 1: LOCALE
 -- ################################################################################################################################ --
+-- English is the only hardcoded language (default + fallback for any missing or invalid keys).
+-- Any other RVGL language is loaded lazily ON DEMAND from:
+--   mods/splitscreen_championship_data/language_strings/cc_mod_<languagename>.txt
+-- where <languagename> matches RVGL's <RVGL>/strings/<languagename>.txt (e.g. polish.txt -> cc_mod_polish.txt).
+--
+-- MAINTAINER NOTE:
+--   Whenever any UI text key is added, modified, or removed in STRINGS.English below,
+--   update mods/splitscreen_championship_data/language_strings/cc_mod_polish.txt
+--   and mods/splitscreen_championship_data/language_strings/_english_template.txt to stay in sync.
 
-local Locale = {}
+local Locale = {
+    PREFIX             = "cc_mod_",
+    EXT                = ".txt",
+    loaded_lang        = nil,  -- last resolved ml.get_game_language() string
+    loaded_dict        = nil,  -- active non-English dictionary (nil when English or no file exists)
+    loaded_file        = nil,  -- active language file path (or nil)
+    strings_stem_cache = nil,  -- lazily built map: display name -> GAMEDIR/strings/<stem>.txt stem
+    warned_fmt_keys    = {},   -- one-time runtime format-error warning tracker
+    -- Fallback map from RVGL display name (lowercase) -> GAMEDIR/strings/<stem>.txt stem
+    KNOWN_RVGL_STEMS = {
+        ["english"]     = "english",
+        ["polski"]      = "polish",
+        ["italiano"]    = "italian",
+        ["euskara"]     = "basque",
+        ["čeština"]     = "czech",
+        ["cestina"]     = "czech",
+        ["nederlands"]  = "dutch",
+        ["français"]    = "french",
+        ["francais"]    = "french",
+        ["deutsch"]     = "german",
+        ["magyar"]      = "hungarian",
+        ["lietuvių"]    = "lithuanian",
+        ["lietuviu"]    = "lithuanian",
+        ["português"]   = "portuguese",
+        ["portugues"]   = "portuguese",
+        ["română"]      = "romanian",
+        ["romana"]      = "romanian",
+        ["srpski"]      = "serbian",
+        ["slovenčina"]  = "slovak",
+        ["slovencina"]  = "slovak",
+        ["slovenščina"] = "slovenian",
+        ["slovenscina"] = "slovenian",
+        ["español"]     = "spanish",
+        ["espanol"]     = "spanish",
+        ["svenska"]     = "swedish",
+        ["türkçe"]      = "turkish",
+        ["turkce"]      = "turkish",
+        ["русский"]     = "russian",
+        ["українська"]  = "ukrainian",
+    },
+}
 
 local STRINGS = {
     English = {
@@ -1195,6 +1269,7 @@ local STRINGS = {
         podium_hint_scroll_pad = "D-PAD UP/DOWN: Scroll (%d-%d / %d) | A: Main Menu",
         scroll_hint            = "UP/DOWN: Scroll (%d-%d / %d)",
         scroll_hint_pad        = "D-PAD UP/DOWN: Scroll (%d-%d / %d)",
+        ordinal_style      = "en",
         place_1st          = "1ST",
         place_2nd          = "2ND",
         place_3rd          = "3RD",
@@ -1210,343 +1285,352 @@ local STRINGS = {
         scheme_extended_20 = "Extended 20-Car",
         scheme_full_30     = "Full Grid 30",
     },
-    Polski = {
-        missing_util       = "Split-Screen Championship wymaga CustomGuiUtility!",
-        gui2_custom_champ  = "Wlasne Mistrzostwa",
-        cup_missing_tracks = "Puchar niedostepny - brakujace tory: %s",
-        resume_caption     = "Wznowic %s (Etap %d/%d)?",
-        resume_yes         = "Wznow",
-        resume_no          = "Nowy puchar",
-        mismatch_line1     = "Zapisany puchar wymaga %d graczy!",
-        mismatch_line2     = "Aktualna liczba graczy: %d.",
-        mismatch_line3     = "Wybierz %d graczy w menu Split-Screen aby wznowic.",
-        skip_track_native  = "Pomin tor",
-        skip_caption       = "Pominac ten tor? Wszyscy otrzymaja 0 pkt.",
-        yes                = "Tak",
-        no                 = "Nie",
-        prestart_title     = "USTAWIENIA MISTRZOSTW",
-        cup_summary        = "PODSUMOWANIE PUCHARU",
-        stages_header      = "TORY (%d)",
-        tracks_count_one   = "%d Tor",
-        tracks_count_few   = "%d Tory",
-        tracks_count_many  = "%d Torow",
-        player_header      = "GRACZ",
-        players_header     = "GRACZE",
-        settings_header    = "ZASADY MISTRZOSTW",
-        opt_cpus           = "Liczba aut",
-        opt_laps           = "Okrazenia",
-        opt_points         = "System punktacji",
-        opt_pickups        = "Bronie (Pickups)",
-        opt_cpu_class      = "Klasa aut CPU",
-        opt_cpu_pool       = "Pula aut CPU",
-        opt_cpu_skins      = "Skorki aut CPU",
-        opt_start          = "ROZPOCZNIJ MISTRZOSTWA",
-        btn_edit_tracks_l1 = "Edytuj tory",
-        btn_edit_tracks_l2 = "pucharu",
-        btn_save_cup_l1    = "Zapisz konfiguracje",
-        btn_save_cup_l2    = "pucharu do pliku",
-        btn_reset_cup_l1   = "Przywroc",
-        btn_reset_cup_l2   = "domyslne ustawienia",
-        save_cup_soon      = "Zapisywanie pucharu bedzie dostepne w przyszlej aktualizacji.",
-        -- Cup Saving & Unified Cup Selection
-        mod_cups_empty1             = "Brak zapisanych wlasnych pucharow moda.",
-        mod_cups_empty2             = "Zmodyfikuj puchar w ustawieniach i zapisz w formacie moda!",
-        mod_cups_meta_diff          = "Trudnosc",
-        mod_cups_meta_cars          = "Auta",
-        mod_cups_meta_file          = "Plik",
-        mod_cups_missing_badge      = "BRAKUJACE TORY",
-        cup_sel_title               = "WYBIERZ MISTRZOSTWA",
-        cup_badge_stock             = "STOCK",
-        cup_badge_game              = "Wlasny",
-        cup_badge_mod_custom        = "Mod",
-        cup_badge_parse_error       = "BLAD PLIKU",
-        cup_filter_all              = "Wszystkie",
-        cup_filter_original         = "Oryginalne puchary",
-        cup_filter_mod_custom       = "Wlasne puchary moda",
-        cup_parse_error_line        = "Nie mozna odczytac pliku pucharu, blad w linii %d",
-        cup_parse_error_hint        = "Popraw lub usun ten plik .modcup w edytorze tekstu.",
-        cup_parse_error_close       = "ENTER / ESC: Zamknij",
-        cup_parse_error_close_pad   = "A / B: Zamknij",
-        cup_embedded_class_fallback = "Wlasna klasa CPU pucharu '%s' nie ma zainstalowanych aut; uzyto Klas pucharu.",
-        cup_embedded_class_suffix   = "%s (Puchar)",
-        cup_search_label            = "Filtr",
-        cup_search_placeholder      = "Wpisz nazwe pucharu...",
-        cup_search_no_match         = "Brak pasujacych pucharow",
-        cup_search_no_match_sub     = "Nacisnij BACKSPACE lub ESC aby wyczyscic filtr.",
-        cup_stage_missing           = "(BRAK)",
-        cup_sel_hint                = "L/P: Puchar | G/D: Tory | PISZ: Filtr | TAB: Zrodlo | DEL: Usun | ENTER: Wybierz | ESC: Powrot",
-        cup_sel_hint_pad            = "D-PAD L/P: Puchar | G/D: Tory | Y: Zrodlo | A: Wybierz | B: Powrot",
-        cup_sel_hint_clear          = "L/P: Puchar | G/D: Tory | BS/ESC: Wyczysc filtr | TAB: Zrodlo | DEL: Usun | ENTER: Wybierz",
-        cup_sel_hint_clear_pad      = "D-PAD L/P: Puchar | G/D: Tory | B: Wyczysc filtr | Y: Zrodlo | A: Wybierz",
-        cup_del_confirm_title       = "USUN PUCHAR",
-        cup_del_confirm_msg         = "Czy na pewno chcesz usunac puchar '%s'?",
-        cup_del_confirm_hint        = "LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Anuluj",
-        cup_del_confirm_hint_pad    = "D-PAD L/P: Wybor | A: Zatwierdz | B: Anuluj",
-        cup_del_cannot_title        = "NIE MOZNA USUNAC PUCHARU",
-        cup_del_cannot_vanilla      = "Oryginalnych pucharow z gry (Bronze - Platinum) nie mozna usunac.",
-        cup_del_cannot_cups_dir     = "Pucharow w folderze gry 'cups/' nie mozna usunac z poziomu moda ze wzgledu na ograniczenia RVGL Lua. Usun ten plik recznie:",
-        cup_del_done_title          = "PUCHAR USUNIETY",
-        cup_del_done_msg            = "Puchar '%s' zostal usuniety. Aby calkowicie posprzatac, usun recznie pozostaly plik:",
-        cup_del_failed_msg          = "Nie udalo sie usunac pliku pucharu '%s'.",
-        cup_del_ok_hint             = "ENTER / ESC: Zamknij",
-        cup_del_ok_hint_pad         = "A / B: Zamknij",
-        save_blocked_title          = "NIE MOZNA ZAPISAC PUCHARU",
-        save_blocked_missing_tracks = "Usun lub zamien wszystkie brakujace tory przed zapisaniem (brak: %d).",
-        save_blocked_no_changes     = "Nie wprowadzono zadnych zmian (wymagane (CR) lub (MOD)).",
-        save_blocked_cars_range     = "Oryginalny puchar wymaga 4-16 aut (obecnie: %d).",
-        save_blocked_tracks_max     = "Oryginalny puchar obsluguje maksymalnie %d torow (obecnie: %d).",
-        save_blocked_class          = "Klasa aut CPU '%s' nie jest obslugiwana w oryginalnych plikach pucharu RVGL.",
-        save_blocked_gamemode       = "Tryb gry '%s' nie jest obslugiwany w oryginalnych plikach pucharu RVGL.",
-        save_blocked_player_rating  = "Dopasuj do graczy wymaga co najmniej jednego gracza w standardowej klasie (Rookie - Super Pro).",
-        gamemode_championship       = "Mistrzostwa",
-        save_blocked_no_stages      = "Puchar musi zawierac przynajmniej 1 tor.",
-        start_blocked_title         = "NIE MOZNA ROZPOCZAC MISTRZOSTW",
-        start_blocked_no_stages     = "Puchar musi zawierac przynajmniej 1 tor. Uzyj 'Edytuj tory pucharu', aby dodac tory.",
-        start_blocked_missing       = "Usun lub zamien wszystkie brakujace tory przed startem (brak: %d). Uzyj 'Edytuj tory pucharu'.",
-        blocked_missing_list        = "Brakujace tory: %s",
-        prestart_missing_count      = "(brak: %d)",
-        prestart_missing_note       = "Brakujace tory! Uzyj 'Edytuj tory pucharu', aby je zamienic lub usunac.",
-        save_blocked_hint           = "ENTER / ESC: Powrot do ustawien",
-        save_blocked_hint_pad       = "A / B: Powrot do ustawien",
-        save_form_title             = "ZAPISZ PUCHAR DO PLIKU",
-        save_summary_header         = "PODSUMOWANIE ZASAD MISTRZOSTW",
-        save_summary_tracks         = "Tory",
-        save_fld_name               = "Nazwa pucharu",
-        save_fld_filename           = "Nazwa pliku",
-        save_fld_difficulty         = "Trudnosc pucharu",
-        save_fld_obtain             = "Odblokowanie pucharu",
-        save_fld_tries              = "Liczba prob",
-        save_val_tries_inf          = "Nieskonczone",
-        save_fld_qualify            = "Pozycja kwalifikacji",
-        save_fld_unlock             = "Wymagana pozycja ukonczenia",
-        save_val_pos_any            = "%d (Dowolna)",
-        save_fld_type               = "Typ zapisu",
-        save_type_original          = "Oryginalny puchar Re-Volt",
-        save_type_mod_custom        = "Wlasny zapis pucharu moda",
-        save_btn_commit             = "Zapisz puchar do pliku",
-        save_desc_name              = "Widoczna nazwa pucharu w grze. Wpisz z klawiatury (Backspace usuwa).",
-        save_desc_filename_orig     = "Nazwa pliku .txt w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
-        save_desc_filename_mod      = "Nazwa pliku .modcup w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
-        save_desc_difficulty        = "Widoczna trudnosc pucharu na ekranie wyboru (wplywa na AI w oryginalnych Mistrzostwach).",
-        save_desc_obtain            = "Warunek odblokowania pucharu (uzywany w postepie Mistrzostw).",
-        save_desc_obtain_mod        = "Warunek odblokowania pucharu (uzywany w postepie Mistrzostw). Nieuzywane w tej wersji moda.",
-        save_desc_tries             = "Liczba prob powtorzenia wyscigu w tym pucharze (0-100).",
-        save_desc_tries_mod         = "Liczba prob powtorzenia wyscigu w tym pucharze (Nieskonczone lub 0-100). Nieuzywane w tej wersji moda.",
-        save_desc_qualify           = "Minimalna pozycja kwalifikacyjna w kazdym wyscigu (1-%d).",
-        save_desc_qualify_mod       = "Minimalna pozycja kwalifikacyjna w kazdym wyscigu (1-%d). Nieuzywane w tej wersji moda.",
-        save_desc_unlock            = "Minimalna koncowa pozycja w pucharze wymagana do jego ukonczenia (1-%d).",
-        save_desc_type_original     = "Ta opcja zapisze puchar w formacie kompatybilnym z oryginalnym RVGL",
-        save_desc_type_mod_custom   = "Ta opcja umozliwia bardziej elastyczny format zapisu moda, niekompatybilny z oryginalnymi pucharami",
-        save_desc_commit_orig       = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.txt.",
-        save_desc_commit_mod        = "Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.modcup.",
-        save_err_empty_name         = "Nazwa pucharu nie moze byc pusta.",
-        save_err_empty_file         = "Nazwa pliku nie moze byc pusta.",
-        save_err_vanilla_name       = "Nie mozna uzyc oryginalnej nazwy ('Bronze/Silver/Gold/Platinum Cup').",
-        save_err_vanilla_file       = "Nie mozna uzyc oryginalnej nazwy pliku ('bronze/silver/gold/platinum').",
-        save_overwrite_title        = "PUCHAR JUZ ISTNIEJE",
-        save_overwrite_base_msg     = "Puchar '%s' (%s.txt) juz istnieje w mod_cups/. Nadpisac?",
-        save_overwrite_mod_msg      = "Puchar '%s' (%s.modcup) juz istnieje w mod_cups/. Nadpisac?",
-        save_overwrite_game_msg     = "Puchar o tej nazwie lub pliku istnieje juz w cups/ gry. Zapisac mimo to?",
-        save_overwrite_cross_msg    = "Puchar o nazwie '%s' istnieje juz w %s. Zapisac mimo to w %s?",
-        save_success_box_title      = "%s zapisano!",
-        save_success_box_hint       = "ENTER / ESC: Dalej (zamkniecie za %ds)",
-        save_success_box_hint_pad   = "A / B: Dalej (zamkniecie za %ds)",
-        save_failed_msg             = "Nie udalo sie zapisac pliku pucharu '%s'!",
-        cup_diff_0                  = "Nieznana",
-        cup_diff_1                  = "Latwa",
-        cup_diff_2                  = "Normalna",
-        cup_diff_3                  = "Trudna",
-        cup_diff_4                  = "Ekstremalna",
-        track_diff_unknown          = "Nieznana",
-        track_diff_easy             = "Latwa",
-        track_diff_medium           = "Srednia",
-        track_diff_hard             = "Trudna",
-        track_diff_extreme          = "Ekstremalna",
-        cup_obtain_m1               = "Nigdy",
-        cup_obtain_0                = "Zawsze",
-        cup_obtain_1                = "Po latwym pucharze",
-        cup_obtain_2                = "Po normalnym pucharze",
-        cup_obtain_3                = "Po trudnym pucharze",
-        cup_obtain_4                = "Po ekstremalnym pucharze",
-        prestart_hint_save_form     = "GORA/DOL: Pole | PISZ / L/P: Zmien | ENTER: Dalej / Zapisz | ESC: Anuluj",
-        prestart_hint_save_form_pad = "D-PAD G/D: Pole | L/P: Zmien | A: Dalej / Zapisz | B: Anuluj",
-        prestart_hint_save_over     = "LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Powrot do okna zapisu",
-        prestart_hint_save_over_pad = "D-PAD L/P: Wybor | A: Zatwierdz | B: Powrot do okna zapisu",
-        add_new_track      = "+ Dodaj nowy tor / Losuj wszystkie tory",
-        add_new_track_max  = "Limit %d torow / Losuj wszystkie tory",
-        track_action_title = "OPCJE TORU #%d",
-        act_change_map     = "Zmien tor",
-        act_change_laps    = "Zmien okrazenia",
-        act_move_map       = "Przesun tor",
-        act_duplicate_map  = "Duplikuj tor",
-        act_remove_map     = "Usun tor",
-        act_locked_laps    = "(Zablok.: wymuszone okr.)",
-        act_locked_last    = "(Zablok.: ostatni tor)",
-        act_locked_max     = "(Zablok.: limit %d torow)",
-        act_locked_missing = "(Zablok.: brak toru)",
-        edit_map_title     = "ZMIEN TOR",
-        add_map_title      = "DODAJ NOWY TOR",
-        edit_map_mirror             = "Lustrzany",
-        edit_map_reverse            = "Odwrocony",
-        edit_map_sprint             = "SPRINT",
-        edit_map_search_placeholder = "Wpisz nazwe toru...",
-        edit_map_no_match           = "Brak pasujacych torow",
-        edit_map_random_hint        = "TAB aby wylosowac tor",
-        edit_map_random_hint_pad    = "Y aby wylosowac tor",
-        edit_laps_title    = "ZMIEN OKRAZENIA",
-        edit_laps_step     = "LEWO/PRAWO: +/-1  |  LSHIFT + L/P: +/-5",
-        edit_laps_step_pad = "D-PAD L/P: +/-1  |  RT + L/P: +/-5",
-        move_map_badge     = "PRZESUWANIE",
-        reset_title        = "PRZYWROC DOMYSLNE PUCHARU",
-        reset_confirm_msg  = "Czy chcesz przywrocic wszystkie modyfikacje pucharu do domyslnych?",
-        val_cup_default    = "Domyslne pucharu",
-        val_per_stage      = "Domyslne (wg toru)",
-        laps_forced_fmt    = "Wymuszone %d",
-        val_on             = "WLACZONE",
-        val_off            = "WYLACZONE",
-        val_na             = "BRAK",
-        cls_cup            = "Klasy pucharu",
-        cls_players        = "Dopasuj do graczy",
-        cls_wildcard       = "Dowolna klasa",
-        cls_rookie         = "Rookie",
-        cls_amateur        = "Amateur",
-        cls_advanced       = "Advanced",
-        cls_semipro        = "Semi-Pro",
-        cls_pro            = "Pro",
-        cls_superpro       = "Super Pro",
-        cls_clockwork      = "Clockwork Carnage",
-        cls_missing_cars   = "(BRAK AUT)",
-        pool_stock         = "Tylko oryginalne",
-        pool_custom        = "Oryginalne + Custom",
-        pool_custom_forced   = "Oryginalne + Custom (Wym.)",
-        cpu_pool_preview     = "Pula CPU (%d): ",
-        cpu_pool_class_one   = "klasa %s",
-        cpu_pool_class_many  = "klasy %s",
-        cpu_pool_stock_tag   = "%s (Org.)",
-        cpu_pool_all_classes = "Wszystkie klasy",
-        skins_stock          = "Tylko domyslne",
-        skins_custom       = "Uzyj wlasnych skorek",
-        badge_normal_dir   = "[NORMALNY KIER.]",
-        note_normal_dir    = "Uwaga: Tory lustrzane/odwrocone jada w normalnym kierunku.",
-        prestart_hint                  = "GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER: Dalej | ESC: Powrot",
-        prestart_hint_pad              = "D-PAD G/D: Wybor | L/P: Zmien | A: Dalej | B/START: Powrot",
-        prestart_hint_fast             = "GORA/DOL: Wybor | L/P: Zmien (SHIFT +/-5) | ENTER: Dalej | ESC: Powrot",
-        prestart_hint_fast_pad         = "D-PAD G/D: Wybor | L/P: Zmien (RT +/-5) | A: Dalej | B/START: Powrot",
-        prestart_hint_actions          = "LEWO/PRAWO: Przycisk | ENTER: Wybierz | GORA/DOL: Zasady/Start | ESC: Powrot",
-        prestart_hint_actions_pad      = "D-PAD L/P: Przycisk | A: Wybierz | G/D: Zasady/Start | B/START: Powrot",
-        prestart_hint_start_scroll     = "LEWO/PRAWO: Przewin tory | ENTER: Start | GORA: Przyciski | ESC: Powrot",
-        prestart_hint_start_scroll_pad = "D-PAD L/P: Przewin tory | A: Start | GORA: Przyciski | B: Powrot",
-        prestart_hint_left_tracks      = "GORA/DOL: Wybierz tor | ENTER: Edytuj / Dodaj | ESC: Powrot do zasad",
-        prestart_hint_left_tracks_pad  = "D-PAD G/D: Wybierz tor | A: Edytuj / Dodaj | B/START: Powrot do zasad",
-        prestart_hint_left_add         = "GORA/DOL: Wybierz tor | ENTER: Dodaj tor | TAB: Losuj wszystkie | ESC: Powrot",
-        prestart_hint_left_add_pad     = "D-PAD G/D: Wybierz tor | A: Dodaj tor | Y: Losuj wszystkie | B: Powrot",
-        prestart_hint_track_action     = "GORA/DOL: Opcja | ENTER: Zatwierdz | ESC: Powrot do torow",
-        prestart_hint_track_action_pad = "D-PAD G/D: Opcja | A: Zatwierdz | B/START: Powrot do torow",
-        prestart_hint_edit_map           = "L/P: Tor | G/D: Lus/Odw | SPACJA/TAB: Losuj | PISZ: Filtr | ENTER: OK | ESC: Cofnij",
-        prestart_hint_edit_map_pad       = "D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | A: OK | B: Cofnij",
-        prestart_hint_edit_map_clear     = "L/P: Tor | G/D: Lus/Odw | TAB: Losuj | BS/ESC: Wyczysc filtr | ENTER: OK",
-        prestart_hint_edit_map_clear_pad = "D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | B: Wyczysc filtr | A: OK",
-        prestart_hint_edit_laps        = "LEWO/PRAWO: +/-1 (SHIFT +/-5) | ENTER: OK | ESC: Cofnij",
-        prestart_hint_edit_laps_pad    = "D-PAD L/P: +/-1 (RT +/-5) | A: OK | B: Cofnij",
-        prestart_hint_move_map         = "GORA/DOL: Przesun tor | ENTER: Zatwierdz | ESC: Anuluj",
-        prestart_hint_move_map_pad     = "D-PAD G/D: Przesun tor | A: Zatwierdz | B: Anuluj",
-        prestart_hint_confirm_reset    = "LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Anuluj",
-        prestart_hint_confirm_reset_pad = "D-PAD L/P: Wybor | A: Zatwierdz | B: Anuluj",
-        wait_cpus_prompt       = "Nacisnij ENTER aby zakonczyc CPU i pokazac tabele",
-        wait_cpus_prompt_pad   = "Nacisnij A aby zakonczyc CPU i pokazac tabele",
-        wait_all_prompt        = "Wszyscy na mecie! Nacisnij ENTER aby pokazac tabele",
-        wait_all_prompt_pad    = "Wszyscy na mecie! Nacisnij A aby pokazac tabele",
-        stage_header       = "ETAP %d / %d - %s",
-        stage_final_banner = "OSTATNI ETAP - KONIEC MISTRZOSTW!",
-        stage_skipped      = "TOR POMINIETY (+0 PKT DLA WSZYSTKICH)",
-        col_pos            = "#",
-        col_racer          = "ZAWODNIK",
-        col_race           = "WYSC.",
-        col_time           = "CZAS",
-        col_pts            = "PKT",
-        col_add            = "+PKT",
-        col_wins           = "W",
-        col_best           = "NAJL.",
-        col_total          = "SUMA",
-        prompt_award               = "Nacisnij ENTER aby przyznac punkty",
-        prompt_award_pad           = "Nacisnij A aby przyznac punkty",
-        prompt_tallying            = "Naliczanie punktow... (ENTER aby pominac)",
-        prompt_tallying_pad        = "Naliczanie punktow... (A aby pominac)",
-        prompt_next_track          = "Nacisnij ENTER - Nastepny tor: %s",
-        prompt_next_track_pad      = "Nacisnij A - Nastepny tor: %s",
-        prompt_to_podium           = "Nacisnij ENTER - Podium koncowe",
-        prompt_to_podium_pad       = "Nacisnij A - Podium koncowe",
-        loading_next_track         = "NASTEPNY TOR: %s",
-        loading_podium             = "PRZYGOTOWYWANIE PODIUM...",
-        podium_quit_caption        = "Przejsc do Ceremonii Podium?",
-        podium_title               = "MISTRZOSTWA ZAKONCZONE!",
-        podium_standings           = "KONCOWA KLASYFIKACJA MISTRZOSTW",
-        podium_race_summary        = "PODSUMOWANIE WSZYSTKICH WYSCIGOW",
-        podium_standings_next_hint     = "ENTER: Podsumowanie wyscigow  |  S: Zapisz CSV  |  ESC: Menu glowne",
-        podium_standings_next_hint_pad = "A: Podsumowanie wyscigow  |  B / START: Menu glowne",
-        csv_export_title               = "ZAPISZ WYNIKI PUCHARU DO CSV",
-        csv_export_field_label         = "Nazwa pliku:",
-        csv_export_path_preview        = "Sciezka: %s",
-        csv_export_overwrite_warn      = "Plik juz istnieje - ENTER nadpisze plik",
-        csv_export_empty_err           = "Wpisz najpierw nazwe pliku",
-        csv_export_write_err           = "Nie udalo sie zapisac plikow wynikow!",
-        csv_export_edit_hint           = "Pisz aby edytowac  |  ENTER: Zapisz  |  ESC: Anuluj",
-        csv_export_saved_title         = "Wyniki pucharu zapisane!",
-        csv_export_already_title       = "Wyniki pucharu sa juz zapisane",
-        csv_export_saved_hint          = "ENTER / ESC: Dalej (zamkniecie za %ds)",
-        csv_export_saved_hint_pad      = "A / B: Dalej (zamkniecie za %ds)",
-        summary_skip_cell          = "POMIN.",
-        summary_scroll_rows        = "GORA/DOL: Auta (%d-%d / %d)",
-        summary_scroll_rows_pad    = "D-PAD GORA/DOL: Auta (%d-%d / %d)",
-        summary_scroll_cols        = "LEWO/PRAWO: Tory (%d-%d / %d)",
-        summary_scroll_cols_pad    = "D-PAD LEWO/PRAWO: Tory (%d-%d / %d)",
-        podium_champion    = "MISTRZ: %s",
-        podium_cup_done       = "Puchar %s zakonczony!",
-        podium_cup_done_plain = "%s zakonczony!",
-        podium_place_3rd   = "3. miejsce",
-        podium_place_2nd   = "2. miejsce",
-        podium_place_1st   = "1. miejsce",
-        podium_congrats    = "Gratulacje!",
-        podium_winner_line = "Zwyciestwo!",
-        podium_other_med   = "Swietne miejsce na podium!",
-        podium_better_sub  = "Powodzenia nastepnym razem!",
-        podium_better_all  = "Powodzenia nastepnym razem!",
-        podium_skip_hint       = "Nacisnij ENTER aby kontynuowac",
-        podium_skip_hint_pad   = "Nacisnij A aby kontynuowac",
-        podium_hint            = "ENTER: Menu glowne  |  S: Zapisz CSV",
-        podium_hint_pad        = "Nacisnij A aby wrocic do menu glownego",
-        podium_hint_scroll     = "GORA/DOL: Przewijaj (%d-%d / %d) | ENTER: Menu glowne",
-        podium_hint_scroll_pad = "D-PAD GORA/DOL: Przewijaj (%d-%d / %d) | A: Menu glowne",
-        scroll_hint            = "GORA/DOL: Przewijaj (%d-%d / %d)",
-        scroll_hint_pad        = "D-PAD GORA/DOL: Przewijaj (%d-%d / %d)",
-        place_1st          = "1.",
-        place_2nd          = "2.",
-        place_3rd          = "3.",
-        pts_short          = "pkt",
-        wins_short         = "wygr.",
-        laps_short         = "%d okr.",
-        cars_total_fmt     = "%d (%d CPU)",
-        cars_default_fmt   = "%d (%d CPU, Domyslne pucharu)",
-        scheme_cup         = "Domyslny pucharu",
-        scheme_cup_named   = "Domyslny (%s)",
-        scheme_classic     = "Klasyczny Re-Volt",
-        scheme_extended    = "Rozszerzony (12 aut)",
-        scheme_extended_20 = "Rozszerzony (20 aut)",
-        scheme_full_30     = "Pelna stawka (30 aut)",
-    },
 }
 
+-- Extract ordered Lua string.format specifier families (ignoring escaped '%%')
+function Locale.extract_format_specs(tmpl)
+    local specs = {}
+    local i = 1
+    local len = #tmpl
+    while i <= len do
+        local p = tmpl:find("%%", i)
+        if not p then break end
+        if p == len then
+            return nil, "trailing unescaped '%'"
+        end
+        if tmpl:sub(p + 1, p + 1) == "%" then
+            i = p + 2
+        else
+            local s, e, conv = tmpl:find("%%([%-%+ #0]*%d*%.?%d*[cdiouxXeEfgGaAqsp])", p)
+            if not s or s ~= p then
+                return nil, "invalid format specifier near '" .. tmpl:sub(p, math.min(len, p + 6)) .. "'"
+            end
+            local kind = conv:sub(-1)
+            if kind == "d" or kind == "i" or kind == "u" or kind == "o" or kind == "x" or kind == "X" or kind == "c" then
+                specs[#specs + 1] = "int"
+            elseif kind == "f" or kind == "e" or kind == "E" or kind == "g" or kind == "G" or kind == "a" or kind == "A" then
+                specs[#specs + 1] = "num"
+            else
+                specs[#specs + 1] = kind
+            end
+            i = e + 1
+        end
+    end
+    return specs, nil
+end
+
+function Locale.validate_value_format(en_tmpl, val)
+    local en_specs = Locale.extract_format_specs(en_tmpl)
+    if not en_specs or #en_specs == 0 then
+        return true, nil
+    end
+    local val_specs, err = Locale.extract_format_specs(val)
+    if err then
+        return false, err
+    end
+    if #val_specs ~= #en_specs then
+        return false, string.format("expected %d format placeholder(s), got %d", #en_specs, #val_specs)
+    end
+    for idx = 1, #en_specs do
+        if val_specs[idx] ~= en_specs[idx] then
+            return false, string.format("placeholder #%d type mismatch (expected %s, got %s)", idx, en_specs[idx], val_specs[idx])
+        end
+    end
+    return true, nil
+end
+
+-- Map RVGL's ml.get_game_language() display name (e.g. "Polski", "Français")
+-- to RVGL's GAMEDIR/strings/<stem>.txt filename stem (e.g. "polish", "french").
+-- Called lazily ONLY when a non-English language is active.
+function Locale.resolve_language_stem(lang)
+    if not lang or lang == "" then return nil end
+
+    if Locale.strings_stem_cache == nil then
+        local cache = {}
+        local files = ml.list_files and ml.list_files("strings") or nil
+        if files and ml.read_file then
+            for _, fname in ipairs(files) do
+                if type(fname) == "string" and #fname > 4 and fname:sub(-4):lower() == ".txt" then
+                    local stem = fname:sub(1, -5)
+                    local content = ml.read_file("strings/" .. fname)
+                    if content and content ~= "" then
+                        local head = content:sub(1, 256)
+                        if head:sub(1, 3) == "\239\187\191" then
+                            head = head:sub(4)
+                        end
+                        local display = head:match("\\LN([^\\\r\n]+)")
+                        if display then
+                            display = trim(display)
+                            if display ~= "" then
+                                cache[display] = stem
+                                cache[display:lower()] = stem
+                                cache[sprite_safe(display):lower()] = stem
+                            end
+                        end
+                    end
+                    local stem_low = stem:lower()
+                    if not cache[stem_low] then
+                        cache[stem_low] = stem
+                    end
+                end
+            end
+        end
+        Locale.strings_stem_cache = cache
+    end
+
+    local lang_low = lang:lower()
+    local lang_ascii = sprite_safe(lang):lower()
+    local cache = Locale.strings_stem_cache
+    return cache[lang]
+        or cache[lang_low]
+        or cache[lang_ascii]
+        or Locale.KNOWN_RVGL_STEMS[lang_low]
+        or Locale.KNOWN_RVGL_STEMS[lang_ascii]
+end
+
+-- Locate ONLY the single language file matching the active RVGL language.
+-- Primary: cc_mod_<strings_stem>.txt (matches GAMEDIR/strings/<name>.txt, e.g. cc_mod_polish.txt).
+-- Secondary fallback: cc_mod_<display_name>.txt (e.g. cc_mod_polski.txt).
+function Locale.find_language_file(lang)
+    local stem = Locale.resolve_language_stem(lang)
+    local candidates = {}
+    local seen = {}
+    local function add_candidate(name)
+        if not name or name == "" then return end
+        local fname = Locale.PREFIX .. name .. Locale.EXT
+        if not seen[fname] then
+            seen[fname] = true
+            candidates[#candidates + 1] = fname
+        end
+    end
+
+    if stem and stem ~= "" then
+        add_candidate(stem:lower())
+        add_candidate(stem)
+    end
+    add_candidate(lang:lower())
+    add_candidate(lang)
+    add_candidate(sprite_safe(lang):lower())
+
+    if ml.file_exists then
+        for _, fname in ipairs(candidates) do
+            local rel = LANGUAGE_STRINGS_REL .. "/" .. fname
+            if ml.file_exists(rel) then
+                return rel, stem
+            end
+        end
+    end
+
+    -- Case-insensitive fallback scan (useful on case-sensitive filesystems)
+    local dir_files = ml.list_files and ml.list_files(LANGUAGE_STRINGS_REL) or nil
+    if dir_files then
+        local by_lower = {}
+        for _, actual in ipairs(dir_files) do
+            if type(actual) == "string" and actual:sub(1, 1) ~= "_" then
+                by_lower[actual:lower()] = actual
+            end
+        end
+        for _, fname in ipairs(candidates) do
+            local matched = by_lower[fname:lower()]
+            if matched then
+                return LANGUAGE_STRINGS_REL .. "/" .. matched, stem
+            end
+        end
+    end
+
+    return nil, stem
+end
+
+function Locale.load_language_file(lang)
+    local rel_path, stem = Locale.find_language_file(lang)
+    if not rel_path then
+        local expected = Locale.PREFIX .. tostring((stem and stem:lower()) or sprite_safe(lang):lower()) .. Locale.EXT
+        log_info(string.format("Locale: No external file for '%s' (expected '%s/%s'); using built-in English.",
+            tostring(lang), LANGUAGE_STRINGS_REL, expected))
+        return nil, nil
+    end
+
+    local content, truncated = ml.read_file and ml.read_file(rel_path) or nil
+    if not content then
+        log_info(string.format("WARNING: Locale failed to read '%s'; falling back to built-in English.", rel_path))
+        return nil, nil
+    end
+    if truncated then
+        log_info(string.format("WARNING: Locale file '%s' was truncated by RVGL Modloader! Trailing keys will fall back to English.", rel_path))
+    end
+
+    if content:sub(1, 3) == "\239\187\191" then
+        content = content:sub(4)
+    end
+    content = content:gsub("\r\n", "\n"):gsub("\r", "\n")
+
+    local en = STRINGS.English
+    local dict = {}
+    local loaded_count = 0
+    local bad_fmt_count = 0
+    local unknown_keys = {}
+    local unknown_seen = {}
+    local line_no = 0
+
+    for raw_line in (content .. "\n"):gmatch("([^\n]*)\n") do
+        line_no = line_no + 1
+        local stripped = trim(raw_line)
+        if stripped ~= ""
+            and stripped:sub(1, 1) ~= "#"
+            and stripped:sub(1, 1) ~= ";"
+            and stripped:sub(1, 2) ~= "--"
+        then
+            local eq_pos = raw_line:find("=", 1, true)
+            if not eq_pos then
+                log_info(string.format("WARNING: %s:%d missing '=' separator; line skipped.", rel_path, line_no))
+            else
+                local key = trim(raw_line:sub(1, eq_pos - 1))
+                local val = trim(raw_line:sub(eq_pos + 1))
+                -- Optional surrounding "..." quotes preserve intentional leading/trailing whitespace
+                if #val >= 2 and val:sub(1, 1) == '"' and val:sub(-1) == '"' then
+                    val = val:sub(2, -2)
+                end
+
+                if key ~= "" then
+                    local en_val = en[key]
+                    if en_val == nil then
+                        if not unknown_seen[key] then
+                            unknown_seen[key] = true
+                            unknown_keys[#unknown_keys + 1] = key
+                        end
+                    else
+                        local fmt_ok, fmt_err = Locale.validate_value_format(en_val, val)
+                        if not fmt_ok then
+                            bad_fmt_count = bad_fmt_count + 1
+                            log_info(string.format("WARNING: %s:%d key '%s' rejected (%s); falling back to English.",
+                                rel_path, line_no, key, tostring(fmt_err)))
+                        else
+                            if dict[key] == nil then
+                                loaded_count = loaded_count + 1
+                            end
+                            dict[key] = val
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local en_total = 0
+    local missing_keys = {}
+    for k in pairs(en) do
+        en_total = en_total + 1
+        if dict[k] == nil then
+            missing_keys[#missing_keys + 1] = k
+        end
+    end
+
+    local extra_notes = {}
+    if #missing_keys > 0 then
+        extra_notes[#extra_notes + 1] = string.format("%d missing -> English fallback", #missing_keys)
+    end
+    if bad_fmt_count > 0 then
+        extra_notes[#extra_notes + 1] = string.format("%d invalid format rejected", bad_fmt_count)
+    end
+    if #extra_notes > 0 then
+        log_info(string.format("Locale: Loaded '%s' for '%s' (%d/%d keys; %s).",
+            rel_path, tostring(lang), loaded_count, en_total, table.concat(extra_notes, ", ")))
+    else
+        log_info(string.format("Locale: Loaded '%s' for '%s' (%d/%d keys).",
+            rel_path, tostring(lang), loaded_count, en_total))
+    end
+
+    if ml.is_dev_mode_enabled and ml.is_dev_mode_enabled() then
+        if #missing_keys > 0 then
+            table.sort(missing_keys)
+            log_info(string.format("[DEV] Locale missing keys (%d) in '%s' (falling back to English):", #missing_keys, rel_path))
+            for i = 1, #missing_keys, 10 do
+                local chunk = {}
+                for j = i, math.min(i + 9, #missing_keys) do
+                    chunk[#chunk + 1] = missing_keys[j]
+                end
+                log_info("[DEV]   " .. table.concat(chunk, ", "))
+            end
+        end
+        if #unknown_keys > 0 then
+            table.sort(unknown_keys)
+            log_info(string.format("[DEV] Locale unknown/stale keys (%d) in '%s': %s",
+                #unknown_keys, rel_path, table.concat(unknown_keys, ", ")))
+        end
+    end
+
+    return dict, rel_path
+end
+
+function Locale.ensure_loaded()
+    local raw_lang = ml.get_game_language and ml.get_game_language() or nil
+    if not raw_lang or raw_lang == "" then
+        -- Transient startup before RVGL reports active language: use English without caching nil
+        return nil
+    end
+
+    if raw_lang == Locale.loaded_lang then
+        return Locale.loaded_dict
+    end
+
+    -- Language changed (or first lookup): unload previous custom dictionary immediately
+    Locale.loaded_lang = raw_lang
+    Locale.loaded_dict = nil
+    Locale.loaded_file = nil
+    Locale.warned_fmt_keys = {}
+
+    if raw_lang:lower() == "english" then
+        -- Hardcoded English default: zero file I/O
+        return nil
+    end
+
+    local dict, rel_path = Locale.load_language_file(raw_lang)
+    Locale.loaded_dict = dict
+    Locale.loaded_file = rel_path
+    return dict
+end
+
 function Locale.t(key, ...)
-    local lang = ml.get_game_language and ml.get_game_language() or "English"
-    local dict = STRINGS[lang] or STRINGS.English
+    local dict = Locale.ensure_loaded()
+    local en   = STRINGS.English
     local tmpl = nil
+    local from_custom = false
     if last_input_mode == "gamepad" then
         local pad_key = key .. "_pad"
-        tmpl = dict[pad_key] or STRINGS.English[pad_key]
+        if dict and dict[pad_key] ~= nil then
+            tmpl = dict[pad_key]
+            from_custom = true
+        elseif en[pad_key] ~= nil then
+            tmpl = en[pad_key]
+        end
     end
-    tmpl = tmpl or dict[key] or STRINGS.English[key] or key
+    if tmpl == nil then
+        if dict and dict[key] ~= nil then
+            tmpl = dict[key]
+            from_custom = true
+        else
+            tmpl = en[key] or key
+        end
+    end
     if select("#", ...) > 0 then
-        return string.format(tmpl, ...)
+        local ok, formatted = pcall(string.format, tmpl, ...)
+        if ok then
+            return formatted
+        end
+        if from_custom then
+            local warn_id = tostring(Locale.loaded_lang or "") .. ":" .. tostring(key)
+            if not Locale.warned_fmt_keys[warn_id] then
+                Locale.warned_fmt_keys[warn_id] = true
+                log_info(string.format("WARNING: Locale runtime format error for key '%s' in '%s' (%s); falling back to English.",
+                    tostring(key), tostring(Locale.loaded_file or Locale.loaded_lang), tostring(formatted)))
+            end
+            local en_tmpl = (last_input_mode == "gamepad" and en[key .. "_pad"]) or en[key] or key
+            local ok_en, formatted_en = pcall(string.format, en_tmpl, ...)
+            if ok_en then
+                return formatted_en
+            end
+        end
+        return tmpl
     end
     return tmpl
 end
@@ -10769,6 +10853,9 @@ function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
     if custom_cls then
         local active_models, active_names = CustomCpuClasses.get_active_pool(custom_cls, allow_custom)
         local pfx = Locale.t("cpu_pool_preview", #active_models)
+        if pfx ~= "" and pfx:sub(-1) ~= " " then
+            pfx = pfx .. " "
+        end
         local text
         if custom_cls.has_keywords and custom_cls.preview_entries then
             local eff_custom = (custom_cls.all_custom or allow_custom)
@@ -10879,7 +10966,11 @@ function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
         count, desc = summarize_ratings(ratings)
     end
 
-    local full = Locale.t("cpu_pool_preview", count) .. desc
+    local pfx = Locale.t("cpu_pool_preview", count)
+    if pfx ~= "" and pfx:sub(-1) ~= " " then
+        pfx = pfx .. " "
+    end
+    local full = pfx .. desc
     return UI.truncate_ui_text(full, max_w, scale), 165, 235, 195
 end
 
@@ -12853,9 +12944,16 @@ end
 function UI.format_place_ordinal(rank)
     local r = tonumber(rank)
     if not r or r < 1 then return "--" end
-    local lang = ml.get_game_language and ml.get_game_language() or "English"
-    if lang == "Polski" then
+    local style = trim(tostring(Locale.t("ordinal_style") or "en"))
+    local style_low = style:lower()
+    if style_low == "dot" then
         return tostring(r) .. "."
+    end
+    if style_low ~= "en" and style:find("%%", 1) then
+        local ok, formatted = pcall(string.format, style, r)
+        if ok and formatted and formatted ~= "" then
+            return formatted
+        end
     end
     local mod100 = r % 100
     if mod100 >= 11 and mod100 <= 13 then

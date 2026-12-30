@@ -85,14 +85,109 @@ foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt", "custom_cpu_
     }
 }
 
-# 6. Ensure saves/ subdirectory exists for championship and future progress saves
+# 6. Deploy bundled language_strings files (always update to latest; preserves user-added languages)
+#    Also verifies key & placeholder parity between hardcoded English in Lua and bundled language files.
+$SourceLangDir = Join-Path $RepoRoot "mods\splitscreen_championship_data\language_strings"
+$DestLangDir   = Join-Path $DestDataDir "language_strings"
+if (Test-Path $SourceLangDir) {
+    # Extract hardcoded STRINGS.English keys from splitscreen_championship.lua
+    $EnKeys = @{}
+    $InEnglishBlock = $false
+    foreach ($Line in (Get-Content -Path $SourceLua -Encoding UTF8)) {
+        if (-not $InEnglishBlock) {
+            if ($Line -match '^\s*English\s*=\s*\{\s*$') { $InEnglishBlock = $true }
+            continue
+        }
+        if ($Line -match '^\s*\},\s*$') { break }
+        if ($Line -match '^\s*([a-zA-Z0-9_]+)\s*=\s*"(.*)",\s*$') {
+            $EnKeys[$matches[1]] = $matches[2]
+        }
+    }
+
+    function Get-FormatSpecSignature([string]$Text) {
+        $Specs = [System.Collections.Generic.List[string]]::new()
+        $i = 0
+        while ($i -lt $Text.Length) {
+            $p = $Text.IndexOf('%', $i)
+            if ($p -lt 0) { break }
+            if ($p + 1 -ge $Text.Length) { return "INVALID" }
+            if ($Text[$p + 1] -eq '%') { $i = $p + 2; continue }
+            $Sub = $Text.Substring($p)
+            if ($Sub -match '^%([\-\+ #0]*\d*\.?\d*([cdiouxXeEfgGaAqsp]))') {
+                $Kind = $matches[2]
+                if ($Kind -cmatch '^[diuoxXc]$') { $Specs.Add("int") }
+                elseif ($Kind -cmatch '^[feEgGaA]$') { $Specs.Add("num") }
+                else { $Specs.Add($Kind) }
+                $i = $p + $matches[0].Length
+            } else {
+                return "INVALID"
+            }
+        }
+        return ($Specs -join ",")
+    }
+
+    if (-not (Test-Path $DestLangDir)) {
+        New-Item -ItemType Directory -Path $DestLangDir -Force | Out-Null
+    }
+
+    foreach ($LangFile in (Get-ChildItem -Path $SourceLangDir -Filter "*.txt" -File | Sort-Object Name)) {
+        if ($EnKeys.Count -gt 0) {
+            $FileKeys = @{}
+            foreach ($RawLine in (Get-Content -Path $LangFile.FullName -Encoding UTF8)) {
+                $Trimmed = $RawLine.Trim()
+                if ($Trimmed -eq "" -or $Trimmed.StartsWith("#") -or $Trimmed.StartsWith(";") -or $Trimmed.StartsWith("--")) { continue }
+                $EqIdx = $RawLine.IndexOf('=')
+                if ($EqIdx -lt 0) { continue }
+                $K = $RawLine.Substring(0, $EqIdx).Trim()
+                $V = $RawLine.Substring($EqIdx + 1).Trim()
+                if ($V.Length -ge 2 -and $V.StartsWith('"') -and $V.EndsWith('"')) {
+                    $V = $V.Substring(1, $V.Length - 2)
+                }
+                if ($K -ne "") { $FileKeys[$K] = $V }
+            }
+
+            $Missing = @($EnKeys.Keys | Where-Object { -not $FileKeys.ContainsKey($_) } | Sort-Object)
+            $Extra   = @($FileKeys.Keys | Where-Object { -not $EnKeys.ContainsKey($_) } | Sort-Object)
+            $BadFmt  = [System.Collections.Generic.List[string]]::new()
+            foreach ($K in $EnKeys.Keys) {
+                if ($FileKeys.ContainsKey($K)) {
+                    $EnSig = Get-FormatSpecSignature $EnKeys[$K]
+                    if ($EnSig -ne "") {
+                        $FileSig = Get-FormatSpecSignature $FileKeys[$K]
+                        if ($FileSig -ne $EnSig) { $BadFmt.Add($K) }
+                    }
+                }
+            }
+
+            if ($Missing.Count -eq 0 -and $Extra.Count -eq 0 -and $BadFmt.Count -eq 0) {
+                Write-Host "[OK] Language parity verified: $($LangFile.Name) ($($FileKeys.Count)/$($EnKeys.Count) keys)." -ForegroundColor Green
+            } else {
+                if ($Missing.Count -gt 0) {
+                    Write-Warning "Language file $($LangFile.Name) is missing $($Missing.Count) key(s): $($Missing -join ', ')"
+                }
+                if ($Extra.Count -gt 0) {
+                    Write-Warning "Language file $($LangFile.Name) has $($Extra.Count) unknown/stale key(s): $($Extra -join ', ')"
+                }
+                if ($BadFmt.Count -gt 0) {
+                    Write-Warning "Language file $($LangFile.Name) has format-placeholder mismatch in: $($BadFmt -join ', ')"
+                }
+            }
+        }
+
+        $DestLangFile = Join-Path $DestLangDir $LangFile.Name
+        Copy-Item -Path $LangFile.FullName -Destination $DestLangFile -Force
+        Write-Host "[DEPLOYED] Language file $($LangFile.Name) -> $DestLangFile" -ForegroundColor Cyan
+    }
+}
+
+# 7. Ensure saves/ subdirectory exists for championship and future progress saves
 $DestSavesDir = Join-Path $DestDataDir "saves"
 if (-not (Test-Path $DestSavesDir)) {
     New-Item -ItemType Directory -Path $DestSavesDir -Force | Out-Null
     Write-Host "[CREATED] Saves directory -> $DestSavesDir" -ForegroundColor Cyan
 }
 
-# 6. Copy mod_cups cleanup helper scripts (always update to latest)
+# 8. Copy mod_cups cleanup helper scripts (always update to latest)
 $DestModCupsDir = Join-Path $DestDataDir "mod_cups"
 foreach ($CleanupScript in @("CLEANUP_REMOVED_CUPS_WINDOWS.bat", "CLEANUP_REMOVED_CUPS_LINUX.sh")) {
     $SourceCleanup = Join-Path $RepoRoot "mods\splitscreen_championship_data\mod_cups\$CleanupScript"

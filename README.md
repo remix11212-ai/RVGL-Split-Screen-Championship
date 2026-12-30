@@ -29,7 +29,7 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 - **Championship-Aware Pause Menu:** Unlimited `Restart` (preserves roster, lap count, and pre-race standings), `Skip Track` replacing `Next Track` (with `GUI 21` confirmation, awarding `+0` points to all racers), and safe mid-race `Quit` (preserves the last saved checkpoint without scoring the abandoned race).
 - **13-Stage Cinematic Final Podium Ceremony:** Returns to the active frontend for a choreographed 3D `CAMPOS` ceremony on the default stock frontend (`PODIUMSTART` → `PODIUMVIEW3/2/1` → `PODIUM` → smooth return to `GUI 0`), featuring RVGL's native high-res `gfx/font.bmo` big red `3rd`/`2nd`/`1st` badges with borderless names, flicker-free AI-disabled native-gravity car drops onto the physical pedestals, Sparks & Fireworks VFX, a descending `PODIUM`-aimed 3D Cup trophy, sequential 2-line split-screen victory messages (randomized per cup from `mods/splitscreen_championship_data/podium_messages.txt`), a full-screen scrollable single-column Final Standings overlay (Stage 11), a **2D-scrollable All-Races Summary grid** (Stage 12) with track `gfx` thumbnails, per-race `1st (+25)` cells, and frozen car/total columns, and one-key **`S` Cup Results CSV Export** (`mods/splitscreen_championship_data/cup_results/<name>.csv` + companion `<name>_Details.txt` with editable filename and auto-numbered defaults) — or cleanly displays 2D Gold/Silver/Bronze podium cards on any custom frontend (see [docs/PODIUM_SCENE.md](docs/PODIUM_SCENE.md)).
 - **Per-Profile Auto-Save & Resume (Separate SP / Split-Screen Slots):** Automatically checkpoints Single-Player progress to `mods/splitscreen_championship_data/saves/cup_sp_<profile>.txt` and Split-Screen progress to `mods/splitscreen_championship_data/saves/cup_ss_<profile>.txt` inside the dedicated `saves/` directory (also reserved for future progress saves), so active Single-Player and Split-Screen cups never overwrite or block each other, with a native Resume prompt (`GUI 21`), Split-Screen player-count mismatch guard (`GUI 23`), and clean profile-switch isolation (`on_profile_change`).
-- **Built-in Localization:** English (`English`) and Polish (`Polski`) UI text selected automatically from RVGL's language setting.
+- **Extensible Localization (`language_strings/`):** Hardcoded **English** default & per-key fallback inside the script, plus on-demand external translation files under `mods/splitscreen_championship_data/language_strings/cc_mod_<languagename>.txt` (matching `<RVGL>/strings/<languagename>.txt`, loaded **only** when that language is selected). Ships with **Polish** (`cc_mod_polish.txt`) as a full translation and `_english_template.txt` as a starting point for community translations.
 
 ---
 
@@ -60,7 +60,7 @@ A Lua mod for **RVGL Build `23.1030a1` (win64)** that adds a full multi-stage **
 
 ## Documentation
 
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Detailed requirements, installation, custom point schemes (`point_schemes.txt`), custom CPU car classes (`custom_cpu_classes.txt`), custom podium messages (`podium_messages.txt`), and `-dev` hot-reload workflow.
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Detailed requirements, installation, custom languages (`language_strings/`), custom point schemes (`point_schemes.txt`), custom CPU car classes (`custom_cpu_classes.txt`), custom podium messages (`podium_messages.txt`), and `-dev` hot-reload workflow.
 - [docs/USAGE.md](docs/USAGE.md) — Complete gameplay walkthrough, Pre-Start options, controls, pause menu behavior, scoring, tie-breakers, and Save/Resume.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Complete technical documentation of `mods/splitscreen_championship.lua` (modules, state machine, data formats, Modloader callbacks, and engine invariants).
 - [docs/PODIUM_SCENE.md](docs/PODIUM_SCENE.md) — Complete technical specification, `PODIUM_CONFIG` tuning reference, and `-dev` calibration guide for the 13-stage Finale / Podium Ceremony.
@@ -75,6 +75,9 @@ RVGL-Split-Screen-Championship/
 ├── mods/
 │   ├── splitscreen_championship.lua            # Complete single-file Lua mod
 │   └── splitscreen_championship_data/
+│       ├── language_strings/
+│       │   ├── cc_mod_polish.txt               # External Polish translation (loaded only when Polski is active)
+│       │   └── _english_template.txt           # Ignored reference template for creating new translations
 │       ├── mod_cups/
 │       │   ├── CLEANUP_REMOVED_CUPS_WINDOWS.bat # Windows helper to purge soft-deleted cups listed in _DELETED_FILES.txt
 │       │   └── CLEANUP_REMOVED_CUPS_LINUX.sh    # Linux helper to purge soft-deleted cups listed in _DELETED_FILES.txt

@@ -134,7 +134,7 @@ An example file is included at `mods/splitscreen_championship_data/podium_messag
 - Empty lines and comments starting with `#`, `;`, or `--` are ignored.
 - Each completed cup randomly selects one message from each applicable section. The file is reloaded automatically whenever a podium ceremony begins (no RVGL restart needed).
 - Polish UTF-8 diacritics (`ą ć ę ł ń ó ś ź ż`) are automatically converted to ASCII for RVGL's sprite font.
-- If the file is missing or a section has no lines, the mod falls back to its built-in localized default (`English` / `Polski`). The top `"Congratulations!"` header remains localized in Lua.
+- If the file is missing or a section has no lines, the mod falls back to its built-in localized default (English or active external language file). The top `"Congratulations!"` header remains localized via `Locale`.
 
 ### Example
 
@@ -158,6 +158,38 @@ The CPUs took over the podium!
 
 ---
 
+## Custom Languages (`language_strings/`)
+
+**English** is hardcoded inside `mods/splitscreen_championship.lua` as the default language (zero external file I/O when English is selected) and as the automatic fallback for any missing or invalid entry.
+
+Any other RVGL language can be translated by placing a `.txt` file inside:
+
+```text
+<RVGL>/mods/splitscreen_championship_data/language_strings/
+```
+
+### Filename Convention & On-Demand Loading
+
+- Name your file **`cc_mod_<languagename>.txt`**, where `<languagename>` matches the corresponding language file in **`<RVGL>/strings/`** (for example: `<RVGL>/strings/polish.txt` → **`cc_mod_polish.txt`**, `german.txt` → `cc_mod_german.txt`, `french.txt` → `cc_mod_french.txt`, `spanish.txt` → `cc_mod_spanish.txt`, `czech.txt` → `cc_mod_czech.txt`).
+- The mod automatically reads RVGL's `<RVGL>/strings/*.txt` `\LN` headers (with a built-in fallback map for stock RVGL languages) so both official and user-added RVGL languages resolve cleanly. As a secondary fallback, filenames matching the native display name (e.g. `cc_mod_polski.txt`) are also accepted case-insensitively.
+- **On-demand only:** Only the single file matching RVGL's currently selected language is loaded into memory. Switching languages in RVGL Options automatically unloads the previous language and loads the new one.
+- **Bundled Polish (`cc_mod_polish.txt`):** Included in `mods/splitscreen_championship_data/language_strings/cc_mod_polish.txt` and automatically updated to the latest version by `scripts/deploy.ps1` (which also preserves any custom `cc_mod_*.txt` files you add).
+- **Translator Template (`_english_template.txt`):** Copy `language_strings/_english_template.txt` (ignored by the loader) to `cc_mod_<languagename>.txt` and translate the values after `=`.
+
+### File Format & Validation
+
+- Plain UTF-8 text with one `key = value` pair per line (split on the first `=`).
+- Empty lines and comments starting with `#`, `;`, or `--` are ignored.
+- Wrap a value in double quotes (`"..."`) if you need to preserve intentional leading/trailing whitespace (e.g. `cpu_pool_preview = "Pula CPU (%d): "`).
+- Keep all `%d` and `%s` format placeholders in the exact same count and order as in English. On load, every line is validated against hardcoded English — any line with a mismatched placeholder is rejected (logged with its exact line number in `modloader.log`) and falls back safely to English.
+- Set `ordinal_style` to `en` (`1st`/`2nd`/`3rd`/`4th`), `dot` (`1.`/`2.`/`3.`/`4.`), or a custom `%d` format (e.g. `%do`) for All-Races Summary rank labels.
+- Common European UTF-8 diacritics (Polish, German, French, Spanish, Czech, Slovak, Portuguese, Hungarian, Romanian, Lithuanian, Turkish, Swedish, etc.) are transliterated automatically when rendered with RVGL's `gfx/font.bmp` bitmap sprite font.
+- Run RVGL with **`-dev`** to see detailed `[DEV]` missing-key and unknown/stale-key diagnostics in `modloader.log`.
+
+> **Maintainer Note:** Whenever any UI text key is added, modified, or removed in `mods/splitscreen_championship.lua` (`STRINGS.English`), update `mods/splitscreen_championship_data/language_strings/cc_mod_polish.txt` and `mods/splitscreen_championship_data/language_strings/_english_template.txt` to match (`scripts/deploy.ps1` runs an automatic key & placeholder parity check on deploy).
+
+---
+
 ## Runtime Data Files
 
 At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship_data/` (created automatically when saving). If the mod data directory (`DATA_DIR`) is ever renamed or moved, update `DATA_DIR`, save dialog descriptions, `scripts/deploy.ps1`, and the documentation to match:
@@ -173,6 +205,8 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | `point_schemes.txt` | Optional user-defined point systems. |
 | `custom_cpu_classes.txt` | Optional user-defined **CPU Car Class** car pools (`[Class Name]` sections). |
 | `podium_messages.txt` | Optional language-independent randomized Stage 9 podium messages (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`). |
+| `language_strings/cc_mod_<languagename>.txt` | External language translations (matches `<RVGL>/strings/<languagename>.txt`; ships with `cc_mod_polish.txt`, loaded **only** when that language is selected, with automatic per-key English fallback). |
+| `language_strings/_english_template.txt` | Reference template listing all English keys for community translators (ignored by the loader; updated and parity-checked by `scripts/deploy.ps1`). |
 
 ---
 

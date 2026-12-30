@@ -1,0 +1,359 @@
+# ============================================================================
+# RVGL Split-Screen Championship - Polish Language Strings (Polski)
+# ============================================================================
+# Location:
+#   <RVGL>/mods/splitscreen_championship_data/language_strings/cc_mod_polish.txt
+#
+# How custom languages work:
+# - English is hardcoded inside mods/splitscreen_championship.lua as the
+#   default language and automatic fallback for any missing or invalid entry.
+# - Any other RVGL language is loaded ONLY when selected in RVGL Options.
+# - Filename format:
+#     cc_mod_<languagename>.txt
+#   where <languagename> matches the RVGL filename in <RVGL>/strings/
+#   (e.g. strings/polish.txt -> cc_mod_polish.txt,
+#         strings/german.txt -> cc_mod_german.txt,
+#         strings/french.txt -> cc_mod_french.txt).
+# - To create a new translation, copy _english_template.txt, rename it to
+#   cc_mod_<languagename>.txt, and translate the values after '='.
+#
+# Syntax rules:
+# - Format: key = value  (split on the first '='; wrap value in "..." to keep
+#   leading/trailing spaces, e.g. cpu_pool_preview = "Pula CPU (%d): ").
+# - Empty lines and lines starting with #, ;, or -- are ignored.
+# - Keep all %d and %s placeholders in the exact same count and order as in
+#   English (entries with mismatched placeholders are rejected on load and
+#   fall back to English with a line warning in modloader.log).
+# - ordinal_style controls All-Races Summary ranks: "en" (1st/2nd/3rd/4th),
+#   "dot" (1./2./3./4.), or a custom %d format (e.g. "%do").
+# - UTF-8 diacritics (e.g. Polish, German, French, Czech, Spanish) are
+#   transliterated automatically when drawn with RVGL's gfx/font.bmp sprite font.
+#
+# Maintainer note:
+#   Whenever any UI text key is added, modified, or removed in
+#   mods/splitscreen_championship.lua (STRINGS.English), update this file
+#   and _english_template.txt to stay in sync.
+# ============================================================================
+
+missing_util                    = Split-Screen Championship wymaga CustomGuiUtility!
+gui2_custom_champ               = Wlasne Mistrzostwa
+cup_missing_tracks              = Puchar niedostepny - brakujace tory: %s
+resume_caption                  = Wznowic %s (Etap %d/%d)?
+resume_yes                      = Wznow
+resume_no                       = Nowy puchar
+mismatch_line1                  = Zapisany puchar wymaga %d graczy!
+mismatch_line2                  = Aktualna liczba graczy: %d.
+mismatch_line3                  = Wybierz %d graczy w menu Split-Screen aby wznowic.
+skip_track_native               = Pomin tor
+skip_caption                    = Pominac ten tor? Wszyscy otrzymaja 0 pkt.
+yes                             = Tak
+no                              = Nie
+prestart_title                  = USTAWIENIA MISTRZOSTW
+cup_summary                     = PODSUMOWANIE PUCHARU
+stages_header                   = TORY (%d)
+tracks_count_one                = %d Tor
+tracks_count_few                = %d Tory
+tracks_count_many               = %d Torow
+player_header                   = GRACZ
+players_header                  = GRACZE
+settings_header                 = ZASADY MISTRZOSTW
+opt_cpus                        = Liczba aut
+opt_laps                        = Okrazenia
+opt_points                      = System punktacji
+opt_pickups                     = Bronie (Pickups)
+opt_cpu_class                   = Klasa aut CPU
+opt_cpu_pool                    = Pula aut CPU
+opt_cpu_skins                   = Skorki aut CPU
+opt_start                       = ROZPOCZNIJ MISTRZOSTWA
+btn_edit_tracks_l1              = Edytuj tory
+btn_edit_tracks_l2              = pucharu
+btn_save_cup_l1                 = Zapisz konfiguracje
+btn_save_cup_l2                 = pucharu do pliku
+btn_reset_cup_l1                = Przywroc
+btn_reset_cup_l2                = domyslne ustawienia
+save_cup_soon                   = Zapisywanie pucharu bedzie dostepne w przyszlej aktualizacji.
+mod_cups_empty1                 = Brak zapisanych wlasnych pucharow moda.
+mod_cups_empty2                 = Zmodyfikuj puchar w ustawieniach i zapisz w formacie moda!
+mod_cups_meta_diff              = Trudnosc
+mod_cups_meta_cars              = Auta
+mod_cups_meta_file              = Plik
+mod_cups_missing_badge          = BRAKUJACE TORY
+cup_sel_title                   = WYBIERZ MISTRZOSTWA
+cup_badge_stock                 = STOCK
+cup_badge_game                  = Wlasny
+cup_badge_mod_custom            = Mod
+cup_badge_parse_error           = BLAD PLIKU
+cup_filter_all                  = Wszystkie
+cup_filter_original             = Oryginalne puchary
+cup_filter_mod_custom           = Wlasne puchary moda
+cup_parse_error_line            = Nie mozna odczytac pliku pucharu, blad w linii %d
+cup_parse_error_hint            = Popraw lub usun ten plik .modcup w edytorze tekstu.
+cup_parse_error_close           = ENTER / ESC: Zamknij
+cup_parse_error_close_pad       = A / B: Zamknij
+cup_embedded_class_fallback     = Wlasna klasa CPU pucharu '%s' nie ma zainstalowanych aut; uzyto Klas pucharu.
+cup_embedded_class_suffix       = %s (Puchar)
+cup_search_label                = Filtr
+cup_search_placeholder          = Wpisz nazwe pucharu...
+cup_search_no_match             = Brak pasujacych pucharow
+cup_search_no_match_sub         = Nacisnij BACKSPACE lub ESC aby wyczyscic filtr.
+cup_stage_missing               = (BRAK)
+cup_sel_hint                    = L/P: Puchar | G/D: Tory | PISZ: Filtr | TAB: Zrodlo | DEL: Usun | ENTER: Wybierz | ESC: Powrot
+cup_sel_hint_pad                = D-PAD L/P: Puchar | G/D: Tory | Y: Zrodlo | A: Wybierz | B: Powrot
+cup_sel_hint_clear              = L/P: Puchar | G/D: Tory | BS/ESC: Wyczysc filtr | TAB: Zrodlo | DEL: Usun | ENTER: Wybierz
+cup_sel_hint_clear_pad          = D-PAD L/P: Puchar | G/D: Tory | B: Wyczysc filtr | Y: Zrodlo | A: Wybierz
+cup_del_confirm_title           = USUN PUCHAR
+cup_del_confirm_msg             = Czy na pewno chcesz usunac puchar '%s'?
+cup_del_confirm_hint            = LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Anuluj
+cup_del_confirm_hint_pad        = D-PAD L/P: Wybor | A: Zatwierdz | B: Anuluj
+cup_del_cannot_title            = NIE MOZNA USUNAC PUCHARU
+cup_del_cannot_vanilla          = Oryginalnych pucharow z gry (Bronze - Platinum) nie mozna usunac.
+cup_del_cannot_cups_dir         = Pucharow w folderze gry 'cups/' nie mozna usunac z poziomu moda ze wzgledu na ograniczenia RVGL Lua. Usun ten plik recznie:
+cup_del_done_title              = PUCHAR USUNIETY
+cup_del_done_msg                = Puchar '%s' zostal usuniety. Aby calkowicie posprzatac, usun recznie pozostaly plik:
+cup_del_failed_msg              = Nie udalo sie usunac pliku pucharu '%s'.
+cup_del_ok_hint                 = ENTER / ESC: Zamknij
+cup_del_ok_hint_pad             = A / B: Zamknij
+save_blocked_title              = NIE MOZNA ZAPISAC PUCHARU
+save_blocked_missing_tracks     = Usun lub zamien wszystkie brakujace tory przed zapisaniem (brak: %d).
+save_blocked_no_changes         = Nie wprowadzono zadnych zmian (wymagane (CR) lub (MOD)).
+save_blocked_cars_range         = Oryginalny puchar wymaga 4-16 aut (obecnie: %d).
+save_blocked_tracks_max         = Oryginalny puchar obsluguje maksymalnie %d torow (obecnie: %d).
+save_blocked_class              = Klasa aut CPU '%s' nie jest obslugiwana w oryginalnych plikach pucharu RVGL.
+save_blocked_gamemode           = Tryb gry '%s' nie jest obslugiwany w oryginalnych plikach pucharu RVGL.
+save_blocked_player_rating      = Dopasuj do graczy wymaga co najmniej jednego gracza w standardowej klasie (Rookie - Super Pro).
+gamemode_championship           = Mistrzostwa
+save_blocked_no_stages          = Puchar musi zawierac przynajmniej 1 tor.
+start_blocked_title             = NIE MOZNA ROZPOCZAC MISTRZOSTW
+start_blocked_no_stages         = Puchar musi zawierac przynajmniej 1 tor. Uzyj 'Edytuj tory pucharu', aby dodac tory.
+start_blocked_missing           = Usun lub zamien wszystkie brakujace tory przed startem (brak: %d). Uzyj 'Edytuj tory pucharu'.
+blocked_missing_list            = Brakujace tory: %s
+prestart_missing_count          = (brak: %d)
+prestart_missing_note           = Brakujace tory! Uzyj 'Edytuj tory pucharu', aby je zamienic lub usunac.
+save_blocked_hint               = ENTER / ESC: Powrot do ustawien
+save_blocked_hint_pad           = A / B: Powrot do ustawien
+save_form_title                 = ZAPISZ PUCHAR DO PLIKU
+save_summary_header             = PODSUMOWANIE ZASAD MISTRZOSTW
+save_summary_tracks             = Tory
+save_fld_name                   = Nazwa pucharu
+save_fld_filename               = Nazwa pliku
+save_fld_difficulty             = Trudnosc pucharu
+save_fld_obtain                 = Odblokowanie pucharu
+save_fld_tries                  = Liczba prob
+save_val_tries_inf              = Nieskonczone
+save_fld_qualify                = Pozycja kwalifikacji
+save_fld_unlock                 = Wymagana pozycja ukonczenia
+save_val_pos_any                = %d (Dowolna)
+save_fld_type                   = Typ zapisu
+save_type_original              = Oryginalny puchar Re-Volt
+save_type_mod_custom            = Wlasny zapis pucharu moda
+save_btn_commit                 = Zapisz puchar do pliku
+save_desc_name                  = Widoczna nazwa pucharu w grze. Wpisz z klawiatury (Backspace usuwa).
+save_desc_filename_orig         = Nazwa pliku .txt w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).
+save_desc_filename_mod          = Nazwa pliku .modcup w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).
+save_desc_difficulty            = Widoczna trudnosc pucharu na ekranie wyboru (wplywa na AI w oryginalnych Mistrzostwach).
+save_desc_obtain                = Warunek odblokowania pucharu (uzywany w postepie Mistrzostw).
+save_desc_obtain_mod            = Warunek odblokowania pucharu (uzywany w postepie Mistrzostw). Nieuzywane w tej wersji moda.
+save_desc_tries                 = Liczba prob powtorzenia wyscigu w tym pucharze (0-100).
+save_desc_tries_mod             = Liczba prob powtorzenia wyscigu w tym pucharze (Nieskonczone lub 0-100). Nieuzywane w tej wersji moda.
+save_desc_qualify               = Minimalna pozycja kwalifikacyjna w kazdym wyscigu (1-%d).
+save_desc_qualify_mod           = Minimalna pozycja kwalifikacyjna w kazdym wyscigu (1-%d). Nieuzywane w tej wersji moda.
+save_desc_unlock                = Minimalna koncowa pozycja w pucharze wymagana do jego ukonczenia (1-%d).
+save_desc_type_original         = Ta opcja zapisze puchar w formacie kompatybilnym z oryginalnym RVGL
+save_desc_type_mod_custom       = Ta opcja umozliwia bardziej elastyczny format zapisu moda, niekompatybilny z oryginalnymi pucharami
+save_desc_commit_orig           = Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.txt.
+save_desc_commit_mod            = Zapisz biezace ustawienia pucharu do mods/splitscreen_championship_data/mod_cups/<plik>.modcup.
+save_err_empty_name             = Nazwa pucharu nie moze byc pusta.
+save_err_empty_file             = Nazwa pliku nie moze byc pusta.
+save_err_vanilla_name           = Nie mozna uzyc oryginalnej nazwy ('Bronze/Silver/Gold/Platinum Cup').
+save_err_vanilla_file           = Nie mozna uzyc oryginalnej nazwy pliku ('bronze/silver/gold/platinum').
+save_overwrite_title            = PUCHAR JUZ ISTNIEJE
+save_overwrite_base_msg         = Puchar '%s' (%s.txt) juz istnieje w mod_cups/. Nadpisac?
+save_overwrite_mod_msg          = Puchar '%s' (%s.modcup) juz istnieje w mod_cups/. Nadpisac?
+save_overwrite_game_msg         = Puchar o tej nazwie lub pliku istnieje juz w cups/ gry. Zapisac mimo to?
+save_overwrite_cross_msg        = Puchar o nazwie '%s' istnieje juz w %s. Zapisac mimo to w %s?
+save_success_box_title          = %s zapisano!
+save_success_box_hint           = ENTER / ESC: Dalej (zamkniecie za %ds)
+save_success_box_hint_pad       = A / B: Dalej (zamkniecie za %ds)
+save_failed_msg                 = Nie udalo sie zapisac pliku pucharu '%s'!
+cup_diff_0                      = Nieznana
+cup_diff_1                      = Latwa
+cup_diff_2                      = Normalna
+cup_diff_3                      = Trudna
+cup_diff_4                      = Ekstremalna
+track_diff_unknown              = Nieznana
+track_diff_easy                 = Latwa
+track_diff_medium               = Srednia
+track_diff_hard                 = Trudna
+track_diff_extreme              = Ekstremalna
+cup_obtain_m1                   = Nigdy
+cup_obtain_0                    = Zawsze
+cup_obtain_1                    = Po latwym pucharze
+cup_obtain_2                    = Po normalnym pucharze
+cup_obtain_3                    = Po trudnym pucharze
+cup_obtain_4                    = Po ekstremalnym pucharze
+prestart_hint_save_form         = GORA/DOL: Pole | PISZ / L/P: Zmien | ENTER: Dalej / Zapisz | ESC: Anuluj
+prestart_hint_save_form_pad     = D-PAD G/D: Pole | L/P: Zmien | A: Dalej / Zapisz | B: Anuluj
+prestart_hint_save_over         = LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Powrot do okna zapisu
+prestart_hint_save_over_pad     = D-PAD L/P: Wybor | A: Zatwierdz | B: Powrot do okna zapisu
+add_new_track                   = + Dodaj nowy tor / Losuj wszystkie tory
+add_new_track_max               = Limit %d torow / Losuj wszystkie tory
+track_action_title              = OPCJE TORU #%d
+act_change_map                  = Zmien tor
+act_change_laps                 = Zmien okrazenia
+act_move_map                    = Przesun tor
+act_duplicate_map               = Duplikuj tor
+act_remove_map                  = Usun tor
+act_locked_laps                 = (Zablok.: wymuszone okr.)
+act_locked_last                 = (Zablok.: ostatni tor)
+act_locked_max                  = (Zablok.: limit %d torow)
+act_locked_missing              = (Zablok.: brak toru)
+edit_map_title                  = ZMIEN TOR
+add_map_title                   = DODAJ NOWY TOR
+edit_map_mirror                 = Lustrzany
+edit_map_reverse                = Odwrocony
+edit_map_sprint                 = SPRINT
+edit_map_search_placeholder     = Wpisz nazwe toru...
+edit_map_no_match               = Brak pasujacych torow
+edit_map_random_hint            = TAB aby wylosowac tor
+edit_map_random_hint_pad        = Y aby wylosowac tor
+edit_laps_title                 = ZMIEN OKRAZENIA
+edit_laps_step                  = LEWO/PRAWO: +/-1  |  LSHIFT + L/P: +/-5
+edit_laps_step_pad              = D-PAD L/P: +/-1  |  RT + L/P: +/-5
+move_map_badge                  = PRZESUWANIE
+reset_title                     = PRZYWROC DOMYSLNE PUCHARU
+reset_confirm_msg               = Czy chcesz przywrocic wszystkie modyfikacje pucharu do domyslnych?
+val_cup_default                 = Domyslne pucharu
+val_per_stage                   = Domyslne (wg toru)
+laps_forced_fmt                 = Wymuszone %d
+val_on                          = WLACZONE
+val_off                         = WYLACZONE
+val_na                          = BRAK
+cls_cup                         = Klasy pucharu
+cls_players                     = Dopasuj do graczy
+cls_wildcard                    = Dowolna klasa
+cls_rookie                      = Rookie
+cls_amateur                     = Amateur
+cls_advanced                    = Advanced
+cls_semipro                     = Semi-Pro
+cls_pro                         = Pro
+cls_superpro                    = Super Pro
+cls_clockwork                   = Clockwork Carnage
+cls_missing_cars                = (BRAK AUT)
+pool_stock                      = Tylko oryginalne
+pool_custom                     = Oryginalne + Custom
+pool_custom_forced              = Oryginalne + Custom (Wym.)
+cpu_pool_preview                = "Pula CPU (%d): "
+cpu_pool_class_one              = klasa %s
+cpu_pool_class_many             = klasy %s
+cpu_pool_stock_tag              = %s (Org.)
+cpu_pool_all_classes            = Wszystkie klasy
+skins_stock                     = Tylko domyslne
+skins_custom                    = Uzyj wlasnych skorek
+badge_normal_dir                = [NORMALNY KIER.]
+note_normal_dir                 = Uwaga: Tory lustrzane/odwrocone jada w normalnym kierunku.
+prestart_hint                   = GORA/DOL: Wybor | LEWO/PRAWO: Zmien | ENTER: Dalej | ESC: Powrot
+prestart_hint_pad               = D-PAD G/D: Wybor | L/P: Zmien | A: Dalej | B/START: Powrot
+prestart_hint_fast              = GORA/DOL: Wybor | L/P: Zmien (SHIFT +/-5) | ENTER: Dalej | ESC: Powrot
+prestart_hint_fast_pad          = D-PAD G/D: Wybor | L/P: Zmien (RT +/-5) | A: Dalej | B/START: Powrot
+prestart_hint_actions           = LEWO/PRAWO: Przycisk | ENTER: Wybierz | GORA/DOL: Zasady/Start | ESC: Powrot
+prestart_hint_actions_pad       = D-PAD L/P: Przycisk | A: Wybierz | G/D: Zasady/Start | B/START: Powrot
+prestart_hint_start_scroll      = LEWO/PRAWO: Przewin tory | ENTER: Start | GORA: Przyciski | ESC: Powrot
+prestart_hint_start_scroll_pad  = D-PAD L/P: Przewin tory | A: Start | GORA: Przyciski | B: Powrot
+prestart_hint_left_tracks       = GORA/DOL: Wybierz tor | ENTER: Edytuj / Dodaj | ESC: Powrot do zasad
+prestart_hint_left_tracks_pad   = D-PAD G/D: Wybierz tor | A: Edytuj / Dodaj | B/START: Powrot do zasad
+prestart_hint_left_add          = GORA/DOL: Wybierz tor | ENTER: Dodaj tor | TAB: Losuj wszystkie | ESC: Powrot
+prestart_hint_left_add_pad      = D-PAD G/D: Wybierz tor | A: Dodaj tor | Y: Losuj wszystkie | B: Powrot
+prestart_hint_track_action      = GORA/DOL: Opcja | ENTER: Zatwierdz | ESC: Powrot do torow
+prestart_hint_track_action_pad  = D-PAD G/D: Opcja | A: Zatwierdz | B/START: Powrot do torow
+prestart_hint_edit_map          = L/P: Tor | G/D: Lus/Odw | SPACJA/TAB: Losuj | PISZ: Filtr | ENTER: OK | ESC: Cofnij
+prestart_hint_edit_map_pad      = D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | A: OK | B: Cofnij
+prestart_hint_edit_map_clear    = L/P: Tor | G/D: Lus/Odw | TAB: Losuj | BS/ESC: Wyczysc filtr | ENTER: OK
+prestart_hint_edit_map_clear_pad = D-PAD L/P: Tor | G/D: Lustro/Odw. | Y: Losuj | B: Wyczysc filtr | A: OK
+prestart_hint_edit_laps         = LEWO/PRAWO: +/-1 (SHIFT +/-5) | ENTER: OK | ESC: Cofnij
+prestart_hint_edit_laps_pad     = D-PAD L/P: +/-1 (RT +/-5) | A: OK | B: Cofnij
+prestart_hint_move_map          = GORA/DOL: Przesun tor | ENTER: Zatwierdz | ESC: Anuluj
+prestart_hint_move_map_pad      = D-PAD G/D: Przesun tor | A: Zatwierdz | B: Anuluj
+prestart_hint_confirm_reset     = LEWO/PRAWO: Wybor | ENTER: Zatwierdz | ESC: Anuluj
+prestart_hint_confirm_reset_pad = D-PAD L/P: Wybor | A: Zatwierdz | B: Anuluj
+wait_cpus_prompt                = Nacisnij ENTER aby zakonczyc CPU i pokazac tabele
+wait_cpus_prompt_pad            = Nacisnij A aby zakonczyc CPU i pokazac tabele
+wait_all_prompt                 = Wszyscy na mecie! Nacisnij ENTER aby pokazac tabele
+wait_all_prompt_pad             = Wszyscy na mecie! Nacisnij A aby pokazac tabele
+stage_header                    = ETAP %d / %d - %s
+stage_final_banner              = OSTATNI ETAP - KONIEC MISTRZOSTW!
+stage_skipped                   = TOR POMINIETY (+0 PKT DLA WSZYSTKICH)
+col_pos                         = #
+col_racer                       = ZAWODNIK
+col_race                        = WYSC.
+col_time                        = CZAS
+col_pts                         = PKT
+col_add                         = +PKT
+col_wins                        = W
+col_best                        = NAJL.
+col_total                       = SUMA
+prompt_award                    = Nacisnij ENTER aby przyznac punkty
+prompt_award_pad                = Nacisnij A aby przyznac punkty
+prompt_tallying                 = Naliczanie punktow... (ENTER aby pominac)
+prompt_tallying_pad             = Naliczanie punktow... (A aby pominac)
+prompt_next_track               = Nacisnij ENTER - Nastepny tor: %s
+prompt_next_track_pad           = Nacisnij A - Nastepny tor: %s
+prompt_to_podium                = Nacisnij ENTER - Podium koncowe
+prompt_to_podium_pad            = Nacisnij A - Podium koncowe
+loading_next_track              = NASTEPNY TOR: %s
+loading_podium                  = PRZYGOTOWYWANIE PODIUM...
+podium_quit_caption             = Przejsc do Ceremonii Podium?
+podium_title                    = MISTRZOSTWA ZAKONCZONE!
+podium_standings                = KONCOWA KLASYFIKACJA MISTRZOSTW
+podium_race_summary             = PODSUMOWANIE WSZYSTKICH WYSCIGOW
+podium_standings_next_hint      = ENTER: Podsumowanie wyscigow  |  S: Zapisz CSV  |  ESC: Menu glowne
+podium_standings_next_hint_pad  = A: Podsumowanie wyscigow  |  B / START: Menu glowne
+csv_export_title                = ZAPISZ WYNIKI PUCHARU DO CSV
+csv_export_field_label          = Nazwa pliku:
+csv_export_path_preview         = Sciezka: %s
+csv_export_overwrite_warn       = Plik juz istnieje - ENTER nadpisze plik
+csv_export_empty_err            = Wpisz najpierw nazwe pliku
+csv_export_write_err            = Nie udalo sie zapisac plikow wynikow!
+csv_export_edit_hint            = Pisz aby edytowac  |  ENTER: Zapisz  |  ESC: Anuluj
+csv_export_saved_title          = Wyniki pucharu zapisane!
+csv_export_already_title        = Wyniki pucharu sa juz zapisane
+csv_export_saved_hint           = ENTER / ESC: Dalej (zamkniecie za %ds)
+csv_export_saved_hint_pad       = A / B: Dalej (zamkniecie za %ds)
+summary_skip_cell               = POMIN.
+summary_scroll_rows             = GORA/DOL: Auta (%d-%d / %d)
+summary_scroll_rows_pad         = D-PAD GORA/DOL: Auta (%d-%d / %d)
+summary_scroll_cols             = LEWO/PRAWO: Tory (%d-%d / %d)
+summary_scroll_cols_pad         = D-PAD LEWO/PRAWO: Tory (%d-%d / %d)
+podium_champion                 = MISTRZ: %s
+podium_cup_done                 = Puchar %s zakonczony!
+podium_cup_done_plain           = %s zakonczony!
+podium_place_3rd                = 3. miejsce
+podium_place_2nd                = 2. miejsce
+podium_place_1st                = 1. miejsce
+podium_congrats                 = Gratulacje!
+podium_winner_line              = Zwyciestwo!
+podium_other_med                = Swietne miejsce na podium!
+podium_better_sub               = Powodzenia nastepnym razem!
+podium_better_all               = Powodzenia nastepnym razem!
+podium_skip_hint                = Nacisnij ENTER aby kontynuowac
+podium_skip_hint_pad            = Nacisnij A aby kontynuowac
+podium_hint                     = ENTER: Menu glowne  |  S: Zapisz CSV
+podium_hint_pad                 = Nacisnij A aby wrocic do menu glownego
+podium_hint_scroll              = GORA/DOL: Przewijaj (%d-%d / %d) | ENTER: Menu glowne
+podium_hint_scroll_pad          = D-PAD GORA/DOL: Przewijaj (%d-%d / %d) | A: Menu glowne
+scroll_hint                     = GORA/DOL: Przewijaj (%d-%d / %d)
+scroll_hint_pad                 = D-PAD GORA/DOL: Przewijaj (%d-%d / %d)
+ordinal_style                   = dot
+place_1st                       = 1.
+place_2nd                       = 2.
+place_3rd                       = 3.
+pts_short                       = pkt
+wins_short                      = wygr.
+laps_short                      = %d okr.
+cars_total_fmt                  = %d (%d CPU)
+cars_default_fmt                = %d (%d CPU, Domyslne pucharu)
+scheme_cup                      = Domyslny pucharu
+scheme_cup_named                = Domyslny (%s)
+scheme_classic                  = Klasyczny Re-Volt
+scheme_extended                 = Rozszerzony (12 aut)
+scheme_extended_20              = Rozszerzony (20 aut)
+scheme_full_30                  = Pelna stawka (30 aut)
