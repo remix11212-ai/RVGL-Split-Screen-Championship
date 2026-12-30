@@ -841,7 +841,7 @@ local STRINGS = {
         player_header      = "Player",
         players_header     = "Players",
         settings_header    = "CHAMPIONSHIP RULES",
-        opt_cpus           = "CPU Opponents",
+        opt_cpus           = "Number of cars",
         opt_laps           = "Laps",
         opt_points         = "Point System",
         opt_pickups        = "Pickups",
@@ -1131,7 +1131,8 @@ local STRINGS = {
         pts_short          = "pts",
         wins_short         = "wins",
         laps_short         = "%dL",
-        cars_total_fmt     = "%d (%d total)",
+        cars_total_fmt     = "%d (%d CPU)",
+        cars_default_fmt   = "%d (%d CPU, Cup Default)",
         scheme_cup         = "Cup Default",
         scheme_cup_named   = "Cup Default (%s)",
         scheme_classic     = "Classic Re-Volt",
@@ -1162,7 +1163,7 @@ local STRINGS = {
         player_header      = "GRACZ",
         players_header     = "GRACZE",
         settings_header    = "ZASADY MISTRZOSTW",
-        opt_cpus           = "Przeciwnicy CPU",
+        opt_cpus           = "Liczba aut",
         opt_laps           = "Okrazenia",
         opt_points         = "System punktacji",
         opt_pickups        = "Bronie (Pickups)",
@@ -1451,7 +1452,8 @@ local STRINGS = {
         pts_short          = "pkt",
         wins_short         = "wygr.",
         laps_short         = "%d okr.",
-        cars_total_fmt     = "%d (%d aut)",
+        cars_total_fmt     = "%d (%d CPU)",
+        cars_default_fmt   = "%d (%d CPU, Domyslne pucharu)",
         scheme_cup         = "Domyslny pucharu",
         scheme_cup_named   = "Domyslny (%s)",
         scheme_classic     = "Klasyczny Re-Volt",
@@ -8105,7 +8107,7 @@ function Podium.export_cup_results_csv(raw_stem)
         "",
         "Cup Configuration:",
         "Tracks: " .. tostring(#stages),
-        string.format("CPU Opponents: %d (%d total)", cpu_count, total_cars),
+        string.format("Number of cars: %d (%d CPU)", total_cars, cpu_count),
         "Laps: " .. laps_str,
         "Point System: " .. clean_scheme,
         "Pickups: " .. pickups_str,
@@ -11737,7 +11739,7 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         { lbl = Locale.t("opt_cpu_pool"),        val = pool_forced and Locale.t("pool_custom_forced") or (App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")), bad = false, ignored = is_orig },
     }
     local sum_right = {
-        { lbl = Locale.t("opt_cpus"),      val = Locale.t("cars_total_fmt", App.opt_cpu_count or 0, total_cars), bad = is_orig and compat.cars_bad, ignored = false },
+        { lbl = Locale.t("opt_cpus"),      val = Locale.t("cars_total_fmt", total_cars, App.opt_cpu_count or 0), bad = is_orig and compat.cars_bad, ignored = false },
         { lbl = Locale.t("opt_points"),    val = (scheme and scheme.name) or Locale.t("scheme_cup"), bad = false, ignored = false },
         { lbl = Locale.t("opt_cpu_class"), val = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx), bad = is_orig and compat.class_bad, ignored = false },
         { lbl = Locale.t("opt_cpu_skins"), val = App.opt_cpu_custom_skins and Locale.t("skins_custom") or Locale.t("skins_stock"), bad = false, ignored = is_orig },
@@ -12250,9 +12252,9 @@ function UI.draw_prestart_settings(dt)
     local cpu_is_default = (App.opt_cpu_count == base_cfg.cpu_count)
     local cpu_val
     if cpu_is_default then
-        cpu_val = tostring(App.opt_cpu_count) .. " (" .. Locale.t("val_cup_default") .. ")"
+        cpu_val = Locale.t("cars_default_fmt", total_selected_cars, App.opt_cpu_count)
     else
-        cpu_val = Locale.t("cars_total_fmt", App.opt_cpu_count, total_selected_cars)
+        cpu_val = Locale.t("cars_total_fmt", total_selected_cars, App.opt_cpu_count)
     end
 
     local laps_is_default = ((App.opt_laps_override or 0) == (base_cfg.laps_override or 0))
