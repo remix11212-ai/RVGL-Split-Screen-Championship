@@ -180,6 +180,73 @@ local PODIUM_MESSAGES_REL       = "mods/" .. DATA_DIR .. "/podium_messages.txt"
 local CUSTOM_CPU_CLASSES_REL    = "mods/" .. DATA_DIR .. "/custom_cpu_classes.txt"
 local SAVE_VERSION              = 2
 
+-- Top-level GameMode registry & capability definitions.
+-- Current mode is "Championship"; future modes (e.g. Knockout Tournament) can register here
+-- and declare which Pre-Start rules and export formats apply to them.
+local GameModes = {
+    DEFAULT = "Championship",
+    ORDER   = { "Championship" },
+    REGISTRY = {
+        Championship = {
+            id                    = "Championship",
+            name_key              = "gamemode_championship",
+            supports_original_txt = true,
+            applicable_rules = {
+                cpu_count        = true,
+                laps_override    = true,
+                point_system     = true,
+                pickups          = true,
+                cpu_car_class    = true,
+                cpu_car_pool     = true,
+                cpu_custom_skins = true,
+                reverse_grid     = true,
+                track_editor     = true,
+            },
+        },
+    },
+    LOWER_TO_ID = {
+        championship = "Championship",
+    },
+}
+
+-- Case-insensitive lookup against registered GameModes; returns canonical ID or nil if invalid/empty.
+function GameModes.normalize(raw)
+    if raw == nil then return nil end
+    local s = tostring(raw):match("^%s*(.-)%s*$")
+    if s == "" then return nil end
+    return GameModes.LOWER_TO_ID[string.lower(s)]
+end
+
+-- Resolves raw GameMode value:
+--   - nil/empty -> GameModes.DEFAULT when allow_default ~= false (otherwise nil)
+--   - non-empty -> canonical registered ID, or nil if unrecognized
+function GameModes.resolve(raw, allow_default)
+    if raw == nil then
+        return (allow_default ~= false) and GameModes.DEFAULT or nil
+    end
+    local s = tostring(raw):match("^%s*(.-)%s*$")
+    if s == "" then
+        return (allow_default ~= false) and GameModes.DEFAULT or nil
+    end
+    return GameModes.LOWER_TO_ID[string.lower(s)]
+end
+
+function GameModes.get(mode_id)
+    local norm = GameModes.normalize(mode_id)
+    return norm and GameModes.REGISTRY[norm] or nil
+end
+
+function GameModes.is_rule_applicable(mode_id, rule_key)
+    local def = GameModes.get(mode_id or GameModes.DEFAULT)
+    if not def or not def.applicable_rules then return true end
+    return def.applicable_rules[rule_key] == true
+end
+
+function GameModes.supports_original_txt(mode_id)
+    local def = GameModes.get(mode_id or GameModes.DEFAULT)
+    return (def ~= nil and def.supports_original_txt == true)
+end
+
 local KEY = {
     BACKSPACE = 8,
     TAB       = 9,
@@ -904,7 +971,9 @@ local STRINGS = {
         save_blocked_cars_range     = "Original cup requires 4 to 16 total cars (current: %d).",
         save_blocked_tracks_max     = "Original cup supports at most %d tracks (current: %d).",
         save_blocked_class          = "CPU Car Class '%s' is not supported in Original RVGL cup files.",
+        save_blocked_gamemode       = "GameMode '%s' is not supported in Original RVGL cup files.",
         save_blocked_player_rating  = "Match Players requires at least one player in a standard class (Rookie - Super Pro).",
+        gamemode_championship       = "Championship",
         save_blocked_no_stages      = "Cup must contain at least 1 track.",
         start_blocked_title         = "CANNOT START CHAMPIONSHIP",
         start_blocked_no_stages     = "Cup must contain at least 1 track. Use 'Edit Cup Tracks' to add tracks.",
@@ -935,6 +1004,7 @@ local STRINGS = {
         save_desc_filename_mod      = "Definition .modcup filename in mods/splitscreen_championship_data/mod_cups/ (auto-syncs until edited).",
         save_desc_difficulty        = "Visible Cup difficulty on selection screen (affects CPU AI in original Championship).",
         save_desc_obtain            = "Unlock requirement for this cup (used in Championship progression).",
+        save_desc_obtain_mod        = "Unlock requirement for this cup (used in Championship progression). Not used in this mod version.",
         save_desc_tries             = "Number of race restart attempts allowed in this cup (0-100).",
         save_desc_tries_mod         = "Number of race restart attempts allowed in this cup (Infinite or 0-100). Not used in this mod version.",
         save_desc_qualify           = "Minimum finish position to qualify per race (1-%d).",
@@ -1226,7 +1296,9 @@ local STRINGS = {
         save_blocked_cars_range     = "Oryginalny puchar wymaga 4-16 aut (obecnie: %d).",
         save_blocked_tracks_max     = "Oryginalny puchar obsluguje maksymalnie %d torow (obecnie: %d).",
         save_blocked_class          = "Klasa aut CPU '%s' nie jest obslugiwana w oryginalnych plikach pucharu RVGL.",
+        save_blocked_gamemode       = "Tryb gry '%s' nie jest obslugiwany w oryginalnych plikach pucharu RVGL.",
         save_blocked_player_rating  = "Dopasuj do graczy wymaga co najmniej jednego gracza w standardowej klasie (Rookie - Super Pro).",
+        gamemode_championship       = "Mistrzostwa",
         save_blocked_no_stages      = "Puchar musi zawierac przynajmniej 1 tor.",
         start_blocked_title         = "NIE MOZNA ROZPOCZAC MISTRZOSTW",
         start_blocked_no_stages     = "Puchar musi zawierac przynajmniej 1 tor. Uzyj 'Edytuj tory pucharu', aby dodac tory.",
@@ -1257,6 +1329,7 @@ local STRINGS = {
         save_desc_filename_mod      = "Nazwa pliku .modcup w mods/splitscreen_championship_data/mod_cups/ (auto-synchronizacja do recznej edycji).",
         save_desc_difficulty        = "Widoczna trudnosc pucharu na ekranie wyboru (wplywa na AI w oryginalnych Mistrzostwach).",
         save_desc_obtain            = "Warunek odblokowania pucharu (uzywany w postepie Mistrzostw).",
+        save_desc_obtain_mod        = "Warunek odblokowania pucharu (uzywany w postepie Mistrzostw). Nieuzywane w tej wersji moda.",
         save_desc_tries             = "Liczba prob powtorzenia wyscigu w tym pucharze (0-100).",
         save_desc_tries_mod         = "Liczba prob powtorzenia wyscigu w tym pucharze (Nieskonczone lub 0-100). Nieuzywane w tej wersji moda.",
         save_desc_qualify           = "Minimalna pozycja kwalifikacyjna w kazdym wyscigu (1-%d).",
@@ -1976,6 +2049,7 @@ function CupParser.parse(cup_id)
         name            = name,
         base_name       = name,
         folder          = folder,
+        game_mode       = GameModes.DEFAULT,
         cup_difficulty  = cup_difficulty,
         obtain          = obtain,
         num_tries       = num_tries,
@@ -2458,6 +2532,7 @@ function CupParser.parse_from_txt(full_rel_path, file_stem, opts)
         name            = name,
         base_name       = name,
         folder          = folder,
+        game_mode       = GameModes.DEFAULT,
         cup_difficulty  = cup_difficulty,
         obtain          = obtain,
         num_tries       = num_tries,
@@ -2528,6 +2603,7 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
     content = content:gsub("\r\n", "\n"):gsub("\r", "\n")
 
     local name                 = folder
+    local game_mode            = nil
     local cup_difficulty       = 0
     local obtain               = 0
     local num_cars             = 8
@@ -2683,6 +2759,19 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
                         if not ver or math.floor(ver) ~= ver or ver < 1 or ver > CupParser.MODCUP_FORMAT_VER then
                             return make_error_cup(line_no, "Unsupported FormatVersion '" .. tostring(clean_v) .. "'")
                         end
+                    elseif k == "gamemode" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        if clean_v ~= "" then
+                            local norm_gm = GameModes.normalize(clean_v)
+                            if not norm_gm then
+                                log_info(string.format("Ignoring .modcup '%s' at line %d: unsupported GameMode '%s'",
+                                    tostring(full_rel_path), line_no, tostring(clean_v)))
+                                return nil
+                            end
+                            game_mode = norm_gm
+                        else
+                            warn_line(line_no, "Empty GameMode")
+                        end
                     elseif k == "name" then
                         local parsed_name = trim(CupParser.modcup_unquote(raw_v))
                         if parsed_name ~= "" then
@@ -2761,7 +2850,20 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
                         warn_line(line_no, "Unknown key '" .. k .. "' in [Cup]")
                     end
                 elseif current_section == "rules" then
-                    if k == "numcars" then
+                    if k == "gamemode" then
+                        local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
+                        if clean_v ~= "" then
+                            local norm_gm = GameModes.normalize(clean_v)
+                            if not norm_gm then
+                                log_info(string.format("Ignoring .modcup '%s' at line %d: unsupported GameMode '%s'",
+                                    tostring(full_rel_path), line_no, tostring(clean_v)))
+                                return nil
+                            end
+                            game_mode = norm_gm
+                        else
+                            warn_line(line_no, "Empty GameMode")
+                        end
+                    elseif k == "numcars" then
                         local clean_v = CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v))
                         local n = tonumber(clean_v)
                         if n then
@@ -3015,6 +3117,7 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
         name                 = name,
         base_name            = name,
         folder               = folder,
+        game_mode            = game_mode or GameModes.DEFAULT,
         cup_difficulty       = cup_difficulty,
         obtain               = obtain,
         num_tries            = num_tries,
@@ -3424,7 +3527,8 @@ end
 function CupParser.export_original_cup(form, app)
     local cup = app and app.cup_data or nil
     if not cup or not cup.stages or #cup.stages == 0 or #cup.stages > CupParser.MAX_ORIGINAL_STAGES
-        or CupParser.count_missing_stages(cup) > 0 then
+        or CupParser.count_missing_stages(cup) > 0
+        or not GameModes.supports_original_txt(app.opt_game_mode) then
         return false, nil, nil
     end
 
@@ -3506,6 +3610,7 @@ function CupParser.export_original_cup(form, app)
 
     local meta = {
         save_type   = "original",
+        game_mode   = GameModes.DEFAULT,
         name        = clean_name,
         file_stem   = clean_file,
         full_path   = "mods/" .. rel_under_mods,
@@ -3537,9 +3642,10 @@ function CupParser.export_mod_custom_cup(form, app)
         return false, nil, nil
     end
 
-    local pcount      = math.max(1, tonumber(app.player_count) or 1)
-    local total_cars  = clamp(pcount + (app.opt_cpu_count or 0), 2, MAX_TOTAL_CARS)
-    local diff_val    = clamp(tonumber(form.difficulty) or 0, 0, 4)
+    local pcount        = math.max(1, tonumber(app.player_count) or 1)
+    local total_cars    = clamp(pcount + (app.opt_cpu_count or 0), 2, MAX_TOTAL_CARS)
+    local game_mode_val = GameModes.resolve(app.opt_game_mode, true) or GameModes.DEFAULT
+    local diff_val      = clamp(tonumber(form.difficulty) or 0, 0, 4)
     local obtain_val  = clamp(tonumber(form.obtain) or 0, -1, 4)
     local raw_tries   = tonumber(form.num_tries)
     local tries_val   = raw_tries and clamp(math.floor(raw_tries), -1, 100) or -1
@@ -3610,6 +3716,7 @@ function CupParser.export_mod_custom_cup(form, app)
         "",
         "[Cup]",
         string.format("FormatVersion = %d", CupParser.MODCUP_FORMAT_VER),
+        "GameMode = " .. game_mode_val,
         "Name = " .. CupParser.modcup_quote_if_needed(clean_name),
         string.format("Difficulty = %d", diff_val),
         string.format("Obtain = %d", obtain_val),
@@ -3682,6 +3789,7 @@ function CupParser.export_mod_custom_cup(form, app)
     local resolved_pts = custom_pts_vals or CupParser.BUILTIN_POINT_TABLES[pt_mode] or { 10, 6, 4, 3, 2, 1 }
     local meta = {
         save_type            = "mod_custom",
+        game_mode            = game_mode_val,
         name                 = clean_name,
         file_stem            = clean_file,
         full_path            = "mods/" .. rel_under_mods,
@@ -4318,6 +4426,7 @@ local App = {
     prestart_save_overwrite     = nil,          -- { choice, scope, cup_name, file_name, save_type } for SAVE_CONFIRM_OVERWRITE
     prestart_save_success       = nil,          -- { cup_name, file_path, timer } for 5s SAVE_SUCCESS box
     point_schemes         = {},
+    opt_game_mode       = GameModes.DEFAULT, -- Top-level gamemode ID (currently "Championship")
     opt_cpu_count       = 6,    -- 0 .. (MAX_TOTAL_CARS - player_count)
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..MAX_LAPS_OVERRIDE = forced
     opt_scheme_idx      = 1,
@@ -5712,6 +5821,18 @@ function Persistence.get_profile_tag()
     return sanitize_filename(profile)
 end
 
+-- Shared GameMode validator for active championship saves and all future progress save types.
+-- Missing/empty values default to GameModes.DEFAULT ("Championship"); unrecognized values log a warning and return nil.
+function Persistence.validate_game_mode(raw, context_label)
+    local resolved = GameModes.resolve(raw, true)
+    if not resolved then
+        log_info(string.format("Ignoring save '%s': unsupported game_mode '%s'",
+            tostring(context_label or "unknown"), tostring(raw)))
+        return nil
+    end
+    return resolved
+end
+
 local function get_save_rel_under_mods(is_sp)
     local sp = (is_sp == nil) and (App.is_single_player == true) or (is_sp == true)
     local prefix = sp and "cup_sp_" or "cup_ss_"
@@ -5728,6 +5849,7 @@ function Persistence.save()
     Persistence.ensure_saves_dir()
     local lines = {
         "version=" .. tostring(SAVE_VERSION),
+        "game_mode=" .. esc_field(GameModes.resolve(App.opt_game_mode, true) or GameModes.DEFAULT),
         "profile=" .. esc_field(ml.get_current_profile_name() or "default"),
         "cup_id=" .. tostring(App.selected_cup_id or 0),
         "cup_folder=" .. esc_field(App.cup_folder),
@@ -5880,7 +6002,8 @@ function Persistence.load(is_sp)
     local stage_idx = tonumber(kv.stage_index) or 1
     local pcount = tonumber(kv.player_count) or 0
     local valid_pcount = want_sp and (pcount == 1) or (pcount >= 2 and pcount <= 4)
-    if ver ~= SAVE_VERSION or #stages == 0 or #roster == 0 or stage_idx > #stages or not valid_pcount then
+    local valid_game_mode = Persistence.validate_game_mode(kv.game_mode, full)
+    if ver ~= SAVE_VERSION or not valid_game_mode or #stages == 0 or #roster == 0 or stage_idx > #stages or not valid_pcount then
         return nil
     end
 
@@ -5895,6 +6018,7 @@ function Persistence.load(is_sp)
     end
 
     return {
+        game_mode         = valid_game_mode,
         cup_id            = tonumber(kv.cup_id) or 0,
         cup_folder        = kv.cup_folder or "",
         cup_name          = kv.cup_name or "Championship",
@@ -5916,6 +6040,7 @@ function Persistence.load(is_sp)
 end
 
 function Persistence.apply_loaded_save(saved)
+    App.opt_game_mode     = GameModes.resolve(saved.game_mode, true) or GameModes.DEFAULT
     App.selected_cup_id   = saved.cup_id
     App.cup_folder        = saved.cup_folder
     App.cup_name          = saved.cup_name
@@ -8101,6 +8226,7 @@ function Podium.export_cup_results_csv(raw_stem)
     local txt_lines = {
         "Points: " .. table.concat(pts_str, ", "),
         "Cup: " .. cup_label,
+        "Game Mode: " .. tostring(GameModes.resolve(App.opt_game_mode, true) or GameModes.DEFAULT),
         "Point System: " .. clean_scheme,
         "Mode: " .. mode_str,
         "Difficulty: " .. Podium.get_race_difficulty_label(App.difficulty),
@@ -9173,6 +9299,7 @@ function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
     App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
     App.point_schemes              = PointSchemes.build_list(cup and cup.points or nil, cup and cup.custom_points_name or nil)
 
+    local base_game_mode    = GameModes.resolve(cup and cup.game_mode, true) or GameModes.DEFAULT
     local base_cpu_count    = UI.get_cup_default_cpus(cup)
     local base_laps         = 0
     local base_pickups      = (cup == nil or cup.pickups ~= false)
@@ -9220,6 +9347,7 @@ function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
     end
 
     local baseline = {
+        game_mode        = base_game_mode,
         cpu_count        = base_cpu_count,
         laps_override    = base_laps,
         scheme_idx       = base_scheme_idx,
@@ -9232,6 +9360,7 @@ function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
         cup.baseline = baseline
     end
 
+    App.opt_game_mode        = baseline.game_mode
     App.opt_cpu_count        = baseline.cpu_count
     App.opt_laps_override    = baseline.laps_override
     App.opt_scheme_idx       = baseline.scheme_idx
@@ -10405,6 +10534,7 @@ function UI.get_cup_baseline(cup)
         return cup.baseline
     end
     return {
+        game_mode        = GameModes.resolve(cup and cup.game_mode, true) or GameModes.DEFAULT,
         cpu_count        = UI.get_cup_default_cpus(cup),
         laps_override    = 0,
         scheme_idx       = 1,
@@ -10429,7 +10559,8 @@ function UI.get_effective_cup_title()
     end
 
     local b = UI.get_cup_baseline(cup)
-    local rules_modified = (App.opt_cpu_count ~= b.cpu_count)
+    local rules_modified = ((App.opt_game_mode or GameModes.DEFAULT) ~= (b.game_mode or GameModes.DEFAULT))
+        or (App.opt_cpu_count ~= b.cpu_count)
         or ((App.opt_laps_override or 0) ~= (b.laps_override or 0))
         or ((App.opt_scheme_idx or 1) ~= (b.scheme_idx or 1))
         or ((App.opt_pickups == true) ~= (b.pickups == true))
@@ -11561,11 +11692,17 @@ function UI.get_original_cup_compat()
     local class_mode = CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)
 
     local res = {
-        tracks_bad = false,
-        cars_bad   = false,
-        class_bad  = false,
-        reasons    = {},
+        gamemode_bad = false,
+        tracks_bad   = false,
+        cars_bad     = false,
+        class_bad    = false,
+        reasons      = {},
     }
+
+    if not GameModes.supports_original_txt(App.opt_game_mode) then
+        res.gamemode_bad = true
+        res.reasons[#res.reasons + 1] = Locale.t("save_blocked_gamemode", tostring(App.opt_game_mode or GameModes.DEFAULT))
+    end
 
     if #stages == 0 then
         res.tracks_bad = true
@@ -11815,7 +11952,7 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         { label = Locale.t("save_fld_name"),       kind = "text",   val = form.cup_name or "",  suffix = "",       disabled = false },
         { label = Locale.t("save_fld_filename"),   kind = "text",   val = form.file_name or "", suffix = file_ext, disabled = false },
         { label = Locale.t("save_fld_difficulty"), kind = "select", val = "< " .. diff_str .. " >",                disabled = false },
-        { label = Locale.t("save_fld_obtain"),     kind = "select", val = "< " .. obt_str .. " >",                 disabled = false },
+        { label = Locale.t("save_fld_obtain"),     kind = "select", val = "< " .. obt_str .. " >",                 disabled = false, muted = not is_orig },
         { label = Locale.t("save_fld_tries"),      kind = "select", val = "< " .. tries_str .. " >",               disabled = false, muted = not is_orig },
         { label = Locale.t("save_fld_qualify"),    kind = "select", val = "< " .. qual_str .. " >",                disabled = false, muted = not is_orig },
         { label = Locale.t("save_fld_unlock"),     kind = "select", val = "< " .. unlock_str .. " >",              disabled = false },
@@ -11905,7 +12042,7 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     elseif form.cursor == 4 then
         desc_txt = Locale.t("save_desc_difficulty")
     elseif form.cursor == 5 then
-        desc_txt = Locale.t("save_desc_obtain")
+        desc_txt = Locale.t(is_orig and "save_desc_obtain" or "save_desc_obtain_mod")
     elseif form.cursor == 6 then
         desc_txt = Locale.t(is_orig and "save_desc_tries" or "save_desc_tries_mod")
     elseif form.cursor == 7 then
@@ -14229,6 +14366,7 @@ function MenuFlow.commit_save_cup_form()
     cup.base_name       = meta.name
     cup.folder          = meta.file_stem
     cup.source_path     = meta.full_path
+    cup.game_mode       = meta.game_mode or GameModes.DEFAULT
     cup.cup_difficulty  = meta.difficulty
     cup.obtain          = meta.obtain
     cup.num_tries       = meta.num_tries
@@ -15748,6 +15886,7 @@ function on_profile_change(previous_profile, current_profile)
     App.prestart_save_block_reasons = nil
     App.prestart_save_overwrite     = nil
     App.prestart_save_success       = nil
+    App.opt_game_mode               = GameModes.DEFAULT
     CustomCpuClasses.cup_embedded_class = nil
 end
 
