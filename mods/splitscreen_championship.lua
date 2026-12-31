@@ -177,7 +177,7 @@ local PODIUM_CONFIG = {
 local DATA_DIR                  = "splitscreen_championship_data"
 local POINT_SCHEMES_REL         = "mods/" .. DATA_DIR .. "/point_schemes.txt"
 local PODIUM_MESSAGES_REL       = "mods/" .. DATA_DIR .. "/podium_messages.txt"
-local CUSTOM_CPU_CLASSES_REL    = "mods/" .. DATA_DIR .. "/custom_cpu_classes.txt"
+local CUSTOM_CAR_CLASSES_REL    = "mods/" .. DATA_DIR .. "/custom_car_classes.txt"
 local LANGUAGE_STRINGS_REL      = "mods/" .. DATA_DIR .. "/language_strings"
 local SAVE_VERSION              = 2
 
@@ -197,6 +197,7 @@ local GameModes = {
                 laps_override    = true,
                 point_system     = true,
                 pickups          = true,
+                player_car_class = true,
                 cpu_car_class    = true,
                 cpu_car_pool     = true,
                 cpu_custom_skins = true,
@@ -371,7 +372,7 @@ local FORCED_CLASS_RATING = {
 local STOCK_MAX_MODEL_ID    = 27
 local MAX_NATIVE_CARS       = 16
 local MAX_TOTAL_CARS        = 30
-local PRESTART_ITEM_COUNT   = 9
+local PRESTART_ITEM_COUNT   = 10
 local DEBOUNCE_SECONDS      = 0.60
 local TALLY_TICK_SECONDS    = 0.30
 local FADE_SECONDS          = 2.00
@@ -986,6 +987,7 @@ local STRINGS = {
         opt_laps           = "Laps",
         opt_points         = "Point System",
         opt_pickups        = "Pickups",
+        opt_player_class   = "Player Car Class",
         opt_cpu_class      = "CPU Car Class",
         opt_cpu_pool       = "CPU Car Pool",
         opt_cpu_skins      = "CPU Custom Skins",
@@ -1003,6 +1005,20 @@ local STRINGS = {
         mod_cups_meta_diff          = "Difficulty",
         mod_cups_meta_cars          = "Cars",
         mod_cups_meta_file          = "File",
+        cup_meta_player_cars           = "Player Cars",
+        cup_player_no_cars_badge       = "(NO CARS INSTALLED)",
+        cup_missing_cars_none_title    = "MISSING REQUIRED CARS",
+        cup_missing_cars_none_l1       = "None of the required cars exist in the game.",
+        cup_missing_cars_none_l2       = "This Cup can still be played as an unofficial Cup.",
+        cup_missing_cars_partial_title = "SOME CARS ARE MISSING",
+        cup_missing_cars_partial_l1    = "Some cars are missing, so the cup experience might not be as originally planned.",
+        cup_missing_cars_list          = "Missing cars: %s",
+        cup_missing_cars_hint          = "ENTER: Continue | ESC: Back",
+        cup_missing_cars_hint_pad   = "A: Continue | B: Back",
+        gui5_restricted_banner      = "This Cup has restricted car selection",
+        gui5_restricted_banner_one  = "This Cup has restricted car selection: %s (1 car)",
+        gui5_restricted_banner_many = "This Cup has restricted car selection: %s (%d cars)",
+        prestart_player_invalid_tag = "(INVALID CAR)",
         mod_cups_missing_badge      = "MISSING TRACKS",
         cup_sel_title               = "SELECT CHAMPIONSHIP",
         cup_badge_stock             = "STOCK",
@@ -1045,6 +1061,7 @@ local STRINGS = {
         save_blocked_cars_range     = "Original cup requires 4 to 16 total cars (current: %d).",
         save_blocked_tracks_max     = "Original cup supports at most %d tracks (current: %d).",
         save_blocked_class          = "CPU Car Class '%s' is not supported in Original RVGL cup files.",
+        save_blocked_player_class   = "Player Car Class '%s' is only supported in .modcup format.",
         save_blocked_gamemode       = "GameMode '%s' is not supported in Original RVGL cup files.",
         save_blocked_player_rating  = "Match Players requires at least one player in a standard class (Rookie - Super Pro).",
         gamemode_championship       = "Championship",
@@ -1052,6 +1069,12 @@ local STRINGS = {
         start_blocked_title         = "CANNOT START CHAMPIONSHIP",
         start_blocked_no_stages     = "Cup must contain at least 1 track. Use 'Edit Cup Tracks' to add tracks.",
         start_blocked_missing       = "Resolve all missing tracks before starting (%d missing). Use 'Edit Cup Tracks' to replace or remove them.",
+        start_blocked_player_cars_hdr     = "Player car(s) do not match the selected Player Car Class:",
+        start_blocked_player_entry_sp     = "%s - %s",
+        start_blocked_player_entry_ss     = "P%d (%s) - %s",
+        start_blocked_allowed_cars        = "Allowed cars: %s",
+        start_blocked_player_fix_hint     = "Press ESC to change car(s) in Car Selection or adjust Player Car Class.",
+        start_blocked_player_fix_hint_pad = "Press B to change car(s) in Car Selection or adjust Player Car Class.",
         blocked_missing_list        = "Missing track(s): %s",
         prestart_missing_count      = "(%d missing)",
         prestart_missing_note       = "Missing tracks! Use 'Edit Cup Tracks' to replace/remove them.",
@@ -1157,6 +1180,7 @@ local STRINGS = {
         cls_cup            = "Cup Classes",
         cls_players        = "Match Players",
         cls_wildcard       = "Any Rating (Wildcard)",
+        cls_any_car        = "Any Car",
         cls_rookie         = "Rookie",
         cls_amateur        = "Amateur",
         cls_advanced       = "Advanced",
@@ -1169,6 +1193,7 @@ local STRINGS = {
         pool_custom        = "Stock + Custom",
         pool_custom_forced   = "Stock + Custom (Forced)",
         cpu_pool_preview     = "CPU Pool (%d): ",
+        player_pool_preview  = "Player Pool (%d): ",
         cpu_pool_class_one   = "%s class",
         cpu_pool_class_many  = "%s classes",
         cpu_pool_stock_tag   = "%s (Stock)",
@@ -2141,13 +2166,15 @@ function CupParser.parse(cup_id)
         unlock_pos      = unlock_pos,
         stages          = stages,
         original_stages = CupParser.clone_stages(stages),
-        num_cars        = num_cars,
-        points          = points,
-        classes         = classes,
-        pickups         = pickups,
-        has_special_dir = has_special_dir,
-        missing_tracks  = missing_tracks,
-        valid           = valid,
+        num_cars                = num_cars,
+        points                  = points,
+        classes                 = classes,
+        player_class_mode       = "ANY_CAR",
+        custom_player_class_def = nil,
+        pickups                 = pickups,
+        has_special_dir         = has_special_dir,
+        missing_tracks          = missing_tracks,
+        valid                   = valid,
     }
 end
 
@@ -2273,6 +2300,20 @@ CupParser.MODCUP_VALID_CLASS_MODES = {
     CUP_CLASSES      = true,
     MATCH_PLAYERS    = true,
     WILDCARD         = true,
+    RATING_ROOKIE    = true,
+    RATING_AMATEUR   = true,
+    RATING_ADVANCED  = true,
+    RATING_SEMIPRO   = true,
+    RATING_PRO       = true,
+    RATING_SUPERPRO  = true,
+    RATING_CLOCKWORK = true,
+    CUSTOM           = true,
+}
+
+CupParser.MODCUP_VALID_PLAYER_CLASS_MODES = {
+    ANY_CAR          = true,
+    WILDCARD         = true,
+    CUP_CLASSES      = true,
     RATING_ROOKIE    = true,
     RATING_AMATEUR   = true,
     RATING_ADVANCED  = true,
@@ -2624,13 +2665,15 @@ function CupParser.parse_from_txt(full_rel_path, file_stem, opts)
         unlock_pos      = unlock_pos,
         stages          = stages,
         original_stages = CupParser.clone_stages(stages),
-        num_cars        = num_cars,
-        points          = points,
-        classes         = classes,
-        pickups         = pickups,
-        has_special_dir = has_special_dir,
-        missing_tracks  = missing_tracks,
-        valid           = valid,
+        num_cars                = num_cars,
+        points                  = points,
+        classes                 = classes,
+        player_class_mode       = "ANY_CAR",
+        custom_player_class_def = nil,
+        pickups                 = pickups,
+        has_special_dir         = has_special_dir,
+        missing_tracks          = missing_tracks,
+        valid                   = valid,
     }
 end
 
@@ -2696,6 +2739,7 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
     local unlock_pos           = nil
     local pickups              = true
     local point_system_mode    = "CUP_DEFAULT"
+    local player_class_mode    = "ANY_CAR"
     local cpu_class_mode       = "CUP_CLASSES"
     local classes              = nil
     local cpu_car_pool         = "custom"
@@ -2705,6 +2749,9 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
     local custom_cls_name      = nil
     local custom_cls_entries   = {}
     local custom_cls_seen      = {}
+    local custom_pcls_name     = nil
+    local custom_pcls_entries  = {}
+    local custom_pcls_seen     = {}
     local raw_stages           = {}
     local current_section      = nil
     local last_stages_sec_line = nil
@@ -3030,6 +3077,13 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
                         else
                             warn_line(line_no, "Invalid CpuCarClass '" .. clean_v .. "'")
                         end
+                    elseif k == "playercarclass" then
+                        local clean_v = string.upper(CupParser.modcup_unquote(CupParser.modcup_strip_inline_comment(raw_v)))
+                        if CupParser.MODCUP_VALID_PLAYER_CLASS_MODES[clean_v] then
+                            player_class_mode = (clean_v == "WILDCARD") and "ANY_CAR" or clean_v
+                        else
+                            warn_line(line_no, "Invalid PlayerCarClass '" .. clean_v .. "'")
+                        end
                     elseif k == "classes" then
                         local clean_v = CupParser.modcup_strip_inline_comment(raw_v)
                         local list = parse_int_list(clean_v)
@@ -3093,6 +3147,27 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
                     else
                         warn_line(line_no, "Unknown key '" .. k .. "' in [CustomCpuClass]")
                     end
+                elseif current_section == "customplayerclass" then
+                    if k == "name" then
+                        local cn = trim(CupParser.modcup_unquote(raw_v))
+                        if cn ~= "" then custom_pcls_name = cn end
+                    elseif k == "entries" or k == "entry" then
+                        local parts = CupParser.modcup_split_csv(raw_v)
+                        for _, p in ipairs(parts) do
+                            local item = trim(CupParser.modcup_unquote(p))
+                            if item ~= "" then
+                                local s_norm = item:gsub("\\", "/"):gsub("/+$", "")
+                                local leaf = s_norm:match("([^/]+)$") or s_norm
+                                local norm = string.lower(leaf)
+                                if norm ~= "" and not custom_pcls_seen[norm] then
+                                    custom_pcls_seen[norm] = true
+                                    custom_pcls_entries[#custom_pcls_entries + 1] = norm
+                                end
+                            end
+                        end
+                    else
+                        warn_line(line_no, "Unknown key '" .. k .. "' in [CustomPlayerClass]")
+                    end
                 elseif current_section == "stages" then
                     if k == "stage" then
                         if #raw_stages >= MAX_CUP_STAGES then
@@ -3141,6 +3216,20 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
         else
             warn_line(line_no, "CpuCarClass = CUSTOM but [CustomCpuClass] has no entries")
             cpu_class_mode = "CUP_CLASSES"
+        end
+    end
+
+    -- Resolve embedded custom Player class definition (validated against CarCatalogCache on Cup selection / Pre-Start)
+    local custom_player_class_def = nil
+    if player_class_mode == "CUSTOM" then
+        if #custom_pcls_entries > 0 then
+            custom_player_class_def = {
+                name        = custom_pcls_name or "Cup Player Class",
+                raw_entries = custom_pcls_entries,
+            }
+        else
+            warn_line(line_no, "PlayerCarClass = CUSTOM but [CustomPlayerClass] has no entries")
+            player_class_mode = "ANY_CAR"
         end
     end
 
@@ -3213,9 +3302,11 @@ function CupParser.parse_from_modcup(full_rel_path, file_stem, opts)
         points               = resolved_points,
         point_system_mode    = point_system_mode,
         custom_points_name   = custom_points_name,
-        classes              = classes,
-        cpu_class_mode       = cpu_class_mode,
-        custom_cpu_class_def = custom_cpu_class_def,
+        classes                 = classes,
+        player_class_mode       = player_class_mode,
+        custom_player_class_def = custom_player_class_def,
+        cpu_class_mode          = cpu_class_mode,
+        custom_cpu_class_def    = custom_cpu_class_def,
         cpu_car_pool         = cpu_car_pool,
         cpu_custom_skins     = cpu_custom_skins,
         pickups              = pickups,
@@ -3595,13 +3686,13 @@ function CupParser.filter_unified_cups(all_cups, source_filter, search_text)
     return out
 end
 
--- Shared visible-row calculation for unified Cup Selector track preview (3-line metadata layout)
+-- Shared visible-row calculation for unified Cup Selector track preview (4-line metadata layout)
 function CupParser.get_mod_cup_visible_rows(sh)
     local screen_h = sh or 1080
     local top_y    = 58
     local total_h  = screen_h - 130
     local frame_h  = total_h - 82
-    local list_top = top_y + 314
+    local list_top = top_y + 320
     local list_bot = (top_y + frame_h) - 20
     local avail    = math.max(116, list_bot - list_top)
     return math.max(1, math.floor(avail / 56))
@@ -3612,7 +3703,8 @@ function CupParser.export_original_cup(form, app)
     local cup = app and app.cup_data or nil
     if not cup or not cup.stages or #cup.stages == 0 or #cup.stages > CupParser.MAX_ORIGINAL_STAGES
         or CupParser.count_missing_stages(cup) > 0
-        or not GameModes.supports_original_txt(app.opt_game_mode) then
+        or not GameModes.supports_original_txt(app.opt_game_mode)
+        or CustomCpuClasses.get_player_mode_id(app.opt_player_class_idx) ~= "ANY_CAR" then
         return false, nil, nil
     end
 
@@ -3760,6 +3852,24 @@ function CupParser.export_mod_custom_cup(form, app)
         end
     end
 
+    -- Player Car Class: built-in mode IDs save by ID; custom classes (file or cup-embedded) embed full [CustomPlayerClass]
+    local custom_pcls = CustomCpuClasses.get_player_by_idx(app.opt_player_class_idx)
+    local pcls_mode_out
+    local custom_pcls_def_out = nil
+    if custom_pcls then
+        pcls_mode_out = "CUSTOM"
+        local pentries_copy = {}
+        for _, e in ipairs(custom_pcls.raw_entries or {}) do
+            pentries_copy[#pentries_copy + 1] = e
+        end
+        custom_pcls_def_out = {
+            name        = custom_pcls.name or "Cup Player Class",
+            raw_entries = pentries_copy,
+        }
+    else
+        pcls_mode_out = CustomCpuClasses.get_player_mode_id(app.opt_player_class_idx)
+    end
+
     -- CPU Car Class: built-in mode IDs save by ID; custom classes (file or cup-embedded) embed full [CustomCpuClass]
     local custom_cls = CustomCpuClasses.get_by_idx(app.opt_cpu_class_idx)
     local cls_mode_out
@@ -3780,16 +3890,16 @@ function CupParser.export_mod_custom_cup(form, app)
         end
     else
         cls_mode_out = CustomCpuClasses.get_mode_id(app.opt_cpu_class_idx)
-        if cls_mode_out == "CUP_CLASSES" and cup.classes and #cup.classes >= 6 then
-            classes_weights_out = {
-                math.max(0, tonumber(cup.classes[1]) or 0),
-                math.max(0, tonumber(cup.classes[2]) or 0),
-                math.max(0, tonumber(cup.classes[3]) or 0),
-                math.max(0, tonumber(cup.classes[4]) or 0),
-                math.max(0, tonumber(cup.classes[5]) or 0),
-                math.max(0, tonumber(cup.classes[6]) or 0),
-            }
-        end
+    end
+    if (cls_mode_out == "CUP_CLASSES" or pcls_mode_out == "CUP_CLASSES") and cup.classes and #cup.classes >= 6 then
+        classes_weights_out = {
+            math.max(0, tonumber(cup.classes[1]) or 0),
+            math.max(0, tonumber(cup.classes[2]) or 0),
+            math.max(0, tonumber(cup.classes[3]) or 0),
+            math.max(0, tonumber(cup.classes[4]) or 0),
+            math.max(0, tonumber(cup.classes[5]) or 0),
+            math.max(0, tonumber(cup.classes[6]) or 0),
+        }
     end
 
     local pool_tok = allow_cust and "custom" or "stock"
@@ -3812,6 +3922,7 @@ function CupParser.export_mod_custom_cup(form, app)
         string.format("UnlockPos = %d", unlock_val),
         "Pickups = " .. (pickups_b and "true" or "false"),
         "PointSystem = " .. pt_mode,
+        "PlayerCarClass = " .. pcls_mode_out,
         "CpuCarClass = " .. cls_mode_out,
     }
     if classes_weights_out then
@@ -3831,6 +3942,17 @@ function CupParser.export_mod_custom_cup(form, app)
         local pp = {}
         for i = 1, #custom_pts_vals do pp[i] = tostring(custom_pts_vals[i]) end
         lines[#lines + 1] = "Points = " .. table.concat(pp, ", ")
+    end
+
+    if pcls_mode_out == "CUSTOM" and custom_pcls_def_out then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "[CustomPlayerClass]"
+        lines[#lines + 1] = "Name = " .. CupParser.modcup_quote_if_needed(custom_pcls_def_out.name)
+        local pep = {}
+        for _, entry in ipairs(custom_pcls_def_out.raw_entries) do
+            pep[#pep + 1] = CupParser.modcup_quote_if_needed(entry)
+        end
+        lines[#lines + 1] = "Entries = " .. table.concat(pep, ", ")
     end
 
     if cls_mode_out == "CUSTOM" and custom_cls_def_out then
@@ -3881,9 +4003,11 @@ function CupParser.export_mod_custom_cup(form, app)
         points               = resolved_pts,
         point_system_mode    = pt_mode,
         custom_points_name   = custom_pts_name,
-        classes              = classes_weights_out,
-        cpu_class_mode       = cls_mode_out,
-        custom_cpu_class_def = custom_cls_def_out,
+        classes                 = classes_weights_out,
+        player_class_mode       = pcls_mode_out,
+        custom_player_class_def = custom_pcls_def_out,
+        cpu_class_mode          = cls_mode_out,
+        custom_cpu_class_def    = custom_cls_def_out,
         cpu_car_pool         = pool_tok,
         cpu_custom_skins     = cust_skins,
         pickups              = pickups_b,
@@ -3953,6 +4077,7 @@ end
 local SettingsBackup = {
     saved_settings             = nil,
     cup_unlocks_cache          = nil,
+    player_car_unlocks_cache   = nil,
     pause_str_backup           = nil,
     finish_prompt_str_backup   = nil,
     post_race_gui1_btns_backup = nil,
@@ -4031,6 +4156,36 @@ function SettingsBackup.restore_cup_unlocks()
         end
     end
     SettingsBackup.cup_unlocks_cache = nil
+end
+
+function SettingsBackup.apply_temp_player_car_locks(allowed_set)
+    if not allowed_set or not ml.set_car_model_unlocked or not ml.is_car_model_unlocked then return false end
+    local total = (ml.get_total_car_models_count and ml.get_total_car_models_count()) or 0
+    if total <= 0 then return false end
+    if not SettingsBackup.player_car_unlocks_cache then
+        local snap = {}
+        for mid = 0, total - 1 do
+            snap[mid] = (ml.is_car_model_unlocked(mid) == true)
+        end
+        SettingsBackup.player_car_unlocks_cache = snap
+    end
+    for mid = 0, total - 1 do
+        ml.set_car_model_unlocked(mid, allowed_set[mid] == true)
+    end
+    return true
+end
+
+function SettingsBackup.restore_temp_player_car_locks()
+    local cache = SettingsBackup.player_car_unlocks_cache
+    if not cache then return end
+    if ml.set_car_model_unlocked then
+        for mid, was_unlocked in pairs(cache) do
+            if was_unlocked ~= nil then
+                ml.set_car_model_unlocked(mid, was_unlocked)
+            end
+        end
+    end
+    SettingsBackup.player_car_unlocks_cache = nil
 end
 
 function SettingsBackup.restore_pause_patch()
@@ -4411,6 +4566,7 @@ function SettingsBackup.restore_all()
     SettingsBackup.set_gui2_override(false)
     SettingsBackup.set_cup_cam_override(false)
     SettingsBackup.set_nav_sfx_muted(false)
+    SettingsBackup.restore_temp_player_car_locks()
     SettingsBackup.restore_cup_unlocks()
     SettingsBackup.set_track_sfx_muted(false)
     SettingsBackup.restore_podium_scene()
@@ -4487,8 +4643,12 @@ local App = {
     cup_search_text      = "",       -- live typed search filter
     cup_track_scroll     = 0,        -- 0-based scroll offset for track preview in unified selector
     cup_last_key          = nil,      -- remembers last selected cup key across re-entry
-    cup_parse_error_modal = nil,      -- { line, reason, file } when trying to select a corrupted .modcup
-    cup_delete_modal      = nil,      -- { kind = "confirm"|"cannot"|"done", choice, cup, title, msg, file }
+    cup_parse_error_modal   = nil,      -- { line, reason, file } when trying to select a corrupted .modcup
+    cup_delete_modal        = nil,      -- { kind = "confirm"|"cannot"|"done", choice, cup, title, msg, file }
+    cup_missing_cars_modal  = nil,      -- { kind = "none"|"partial", cup, missing_names, title, msg }
+    random_cars_setup_active = false,   -- true while RVGL Random Cars setting is active for GUI 3->4->6 setup
+    gui5_entered_at         = nil,      -- timestamp when GUI 5 became active (grace window for additional_unlocks.lua)
+    gui5_locks_applied      = false,    -- true while temporary player car locks are enforced in GUI 5
     mod_cups_list        = {},       -- cached parsed mod cups
     mod_cup_idx          = 1,
     mod_cup_track_scroll = 0,
@@ -4514,7 +4674,9 @@ local App = {
     opt_cpu_count       = 6,    -- 0 .. (MAX_TOTAL_CARS - player_count)
     opt_laps_override   = 0,    -- 0 = Cup Default (per stage), 1..MAX_LAPS_OVERRIDE = forced
     opt_scheme_idx      = 1,
-    opt_pickups         = true,
+    opt_pickups                = true,
+    opt_player_class_idx       = 1,    -- 1=ANY_CAR, 2=CUP_CLASSES, 3..8=Rookie..Super Pro, 9=Clockwork Carnage, 10+=Custom Classes
+    saved_player_class_label   = nil,  -- English label retained from active checkpoint save for Podium _Details.txt
     opt_cpu_class_idx          = 1,    -- 1=CUP_CLASSES, 2=MATCH_PLAYERS, 3=WILDCARD, 4..9=Rookie..Super Pro, 10=Clockwork Carnage, 11+=Custom Classes
     opt_allow_custom           = false,
     opt_cpu_custom_skins       = true, -- false = Stock Only (skin 0), true = Use Custom Skins (randomized 0..max_skin)
@@ -4830,11 +4992,28 @@ local function ensure_car_catalog_scanned()
         end
     end
 
+    local cw_all = {}
+    local cw_all_seen = {}
+    for _, mid in ipairs(cw_default) do
+        if not cw_all_seen[mid] then
+            cw_all_seen[mid] = true
+            cw_all[#cw_all + 1] = mid
+        end
+    end
+    for _, mid in ipairs(cw_custom) do
+        if not cw_all_seen[mid] then
+            cw_all_seen[mid] = true
+            cw_all[#cw_all + 1] = mid
+        end
+    end
+    table.sort(cw_all)
+
     CarCatalogCache.total_models         = total_models
     CarCatalogCache.has_superpro_cpu     = has_superpro
     CarCatalogCache.has_clockwork_rating = has_clockwork_rating
     CarCatalogCache.clockwork_custom     = cw_custom
     CarCatalogCache.clockwork_default    = cw_default
+    CarCatalogCache.clockwork_all        = cw_all
     CarCatalogCache.clockwork_set        = cw_set
     CarCatalogCache.folder_to_model      = folder_to_model
     CarCatalogCache.model_to_name        = {}
@@ -4852,9 +5031,22 @@ local function ensure_car_catalog_scanned()
 end
 
 CustomCpuClasses = {
-    loaded             = false,
-    classes            = {}, -- ordered list of valid custom class records (at least 1 existing car)
-    cup_embedded_class = nil, -- cup-scoped custom class embedded in a .modcup file
+    loaded                    = false,
+    LEGACY_FILE_REL           = "mods/" .. DATA_DIR .. "/custom_cpu_classes.txt",
+    classes                   = {}, -- ordered list of valid custom class records (at least 1 existing car)
+    cup_embedded_class        = nil, -- cup-scoped custom CPU class embedded in a .modcup file
+    cup_embedded_player_class = nil, -- cup-scoped custom Player class embedded in a .modcup file
+    PLAYER_CLASS_MODES = {
+        "ANY_CAR",
+        "CUP_CLASSES",
+        "RATING_ROOKIE",
+        "RATING_AMATEUR",
+        "RATING_ADVANCED",
+        "RATING_SEMIPRO",
+        "RATING_PRO",
+        "RATING_SUPERPRO",
+        "RATING_CLOCKWORK",
+    },
     CLASS_KEYWORDS = {
         ["rookie"]        = { rating = 0, stock_only = false, label = "Rookie" },
         ["amateur"]       = { rating = 1, stock_only = false, label = "Amateur" },
@@ -5001,6 +5193,40 @@ function CustomCpuClasses.set_cup_embedded_class(def)
     return resolved, false, resolved.missing_folders or {}
 end
 
+function CustomCpuClasses.set_cup_embedded_player_class(def)
+    CustomCpuClasses.cup_embedded_player_class = nil
+    if not def or not def.raw_entries or #def.raw_entries == 0 then
+        return nil, false, {}
+    end
+    local cname = (def.name and trim(def.name) ~= "") and trim(def.name) or "Cup Player Class"
+    local resolved, missing_folders = CustomCpuClasses.resolve_entries(cname, def.raw_entries, true)
+    if not resolved then
+        log_info(string.format(
+            "Cup embedded Custom Player Class '%s' has 0 installed cars (missing: %s); falling back to Any Car.",
+            cname, table.concat(missing_folders or {}, ", ")))
+        return nil, true, missing_folders or {}
+    end
+    if resolved.has_missing then
+        log_info(string.format(
+            "Cup embedded Custom Player Class '%s' has missing cars (%d/%d missing: %s); missing entries will be ignored.",
+            cname, #resolved.missing_folders, #resolved.raw_entries, table.concat(resolved.missing_folders, ", ")))
+    end
+    CustomCpuClasses.cup_embedded_player_class = resolved
+    return resolved, false, resolved.missing_folders or {}
+end
+
+function CustomCpuClasses.get_player_embedded_idx()
+    if CustomCpuClasses.cup_embedded_player_class ~= nil then
+        return #CustomCpuClasses.PLAYER_CLASS_MODES + #CustomCpuClasses.classes + 1
+    end
+    return nil
+end
+
+function CustomCpuClasses.is_player_embedded_idx(idx)
+    local emb_idx = CustomCpuClasses.get_player_embedded_idx()
+    return emb_idx ~= nil and tonumber(idx) == emb_idx
+end
+
 function CustomCpuClasses.get_embedded_idx()
     if CustomCpuClasses.cup_embedded_class ~= nil then
         return #CPU_CLASS_MODES + #CustomCpuClasses.classes + 1
@@ -5060,11 +5286,19 @@ function CustomCpuClasses.load_once()
     CustomCpuClasses.classes = {}
     CustomCpuClasses.loaded  = true
 
-    if not ml.file_exists(CUSTOM_CPU_CLASSES_REL) then
+    local src_rel = nil
+    if ml.file_exists(CUSTOM_CAR_CLASSES_REL) then
+        src_rel = CUSTOM_CAR_CLASSES_REL
+    elseif ml.file_exists(CustomCpuClasses.LEGACY_FILE_REL) then
+        src_rel = CustomCpuClasses.LEGACY_FILE_REL
+        log_info(string.format(
+            "NOTE: Using legacy '%s' because '%s' was not found. Please rename it to custom_car_classes.txt.",
+            CustomCpuClasses.LEGACY_FILE_REL, CUSTOM_CAR_CLASSES_REL))
+    else
         return CustomCpuClasses.classes
     end
 
-    local text = ml.read_file(CUSTOM_CPU_CLASSES_REL)
+    local text = ml.read_file(src_rel)
     if not text or trim(text) == "" then
         return CustomCpuClasses.classes
     end
@@ -5109,19 +5343,19 @@ function CustomCpuClasses.load_once()
     for _, sec in ipairs(raw_sections) do
         if #sec.folders == 0 then
             skipped_count = skipped_count + 1
-            log_info(string.format("Custom CPU Class '%s' skipped (no car entries listed in %s).", sec.name, CUSTOM_CPU_CLASSES_REL))
+            log_info(string.format("Custom Car Class '%s' skipped (no car entries listed in %s).", sec.name, src_rel))
         else
             local resolved, missing_folders = CustomCpuClasses.resolve_entries(sec.name, sec.folders, false)
             if not resolved then
                 skipped_count = skipped_count + 1
                 log_info(string.format(
-                    "Custom CPU Class '%s' skipped (all %d listed cars missing: %s).",
+                    "Custom Car Class '%s' skipped (all %d listed cars missing: %s).",
                     sec.name, #(missing_folders or {}), table.concat(missing_folders or {}, ", ")))
             else
                 if resolved.has_missing then
                     partial_count = partial_count + 1
                     log_info(string.format(
-                        "Custom CPU Class '%s' has missing cars (%d/%d missing: %s); missing entries will be ignored.",
+                        "Custom Car Class '%s' has missing cars (%d/%d missing: %s); missing entries will be ignored.",
                         sec.name, #resolved.missing_folders, #sec.folders, table.concat(resolved.missing_folders, ", ")))
                 end
                 CustomCpuClasses.classes[#CustomCpuClasses.classes + 1] = resolved
@@ -5130,8 +5364,8 @@ function CustomCpuClasses.load_once()
     end
 
     log_info(string.format(
-        "Loaded %s: %d active custom CPU class(es) (%d with missing cars, %d skipped).",
-        CUSTOM_CPU_CLASSES_REL, #CustomCpuClasses.classes, partial_count, skipped_count))
+        "Loaded %s: %d active custom car class(es) (%d with missing cars, %d skipped).",
+        src_rel, #CustomCpuClasses.classes, partial_count, skipped_count))
     return CustomCpuClasses.classes
 end
 
@@ -5222,6 +5456,423 @@ function CustomCpuClasses.get_display_name(idx)
     }
     local key = builtin_keys[idx] or builtin_keys[1]
     return Locale.t(key)
+end
+
+-- ====================================================================================================
+-- PLAYER CAR CLASS HELPERS (shared custom_car_classes.txt + cup-embedded [CustomPlayerClass])
+-- ====================================================================================================
+
+function CustomCpuClasses.get_player_by_idx(idx)
+    local v = tonumber(idx)
+    if not v then return nil end
+    local iv = math.floor(v)
+    local base_n = #CustomCpuClasses.PLAYER_CLASS_MODES
+    local ci = iv - base_n
+    if ci >= 1 and ci <= #CustomCpuClasses.classes then
+        return CustomCpuClasses.classes[ci]
+    end
+    if CustomCpuClasses.cup_embedded_player_class ~= nil and iv == (base_n + #CustomCpuClasses.classes + 1) then
+        return CustomCpuClasses.cup_embedded_player_class
+    end
+    return nil
+end
+
+function CustomCpuClasses.get_player_mode_id(idx)
+    local custom = CustomCpuClasses.get_player_by_idx(idx)
+    if custom then return custom.mode_id end
+    return CustomCpuClasses.PLAYER_CLASS_MODES[idx] or "ANY_CAR"
+end
+
+function CustomCpuClasses.find_player_idx_by_mode(mode_name)
+    if not mode_name or mode_name == "" then return nil end
+    if mode_name == "WILDCARD" then return 1 end
+    local pmodes = CustomCpuClasses.PLAYER_CLASS_MODES
+    for i = 1, #pmodes do
+        if pmodes[i] == mode_name then
+            return i
+        end
+    end
+    local target_name = nil
+    if mode_name:sub(1, 13) == "CUSTOM_CLASS:" then
+        target_name = mode_name:sub(14)
+    elseif mode_name:sub(1, 17) == "CUP_CUSTOM_CLASS:" then
+        target_name = mode_name:sub(18)
+        local emb = CustomCpuClasses.cup_embedded_player_class
+        if emb and string.lower(emb.name or "") == string.lower(target_name) then
+            return CustomCpuClasses.get_player_embedded_idx()
+        end
+    end
+    if target_name and target_name ~= "" then
+        local base_n = #pmodes
+        for ci = 1, #CustomCpuClasses.classes do
+            if CustomCpuClasses.classes[ci].name == target_name then
+                return base_n + ci
+            end
+        end
+        local lower_target = string.lower(target_name)
+        for ci = 1, #CustomCpuClasses.classes do
+            if string.lower(CustomCpuClasses.classes[ci].name or "") == lower_target then
+                return base_n + ci
+            end
+        end
+    end
+    return nil
+end
+
+function CustomCpuClasses.get_player_display_name(idx)
+    local custom = CustomCpuClasses.get_player_by_idx(idx)
+    if custom then
+        if custom.is_cup_embedded then
+            local lower_n = string.lower(custom.name or "")
+            for _, fc in ipairs(CustomCpuClasses.classes) do
+                if string.lower(fc.name or "") == lower_n then
+                    return Locale.t("cup_embedded_class_suffix", custom.name)
+                end
+            end
+        end
+        return custom.name
+    end
+    local builtin_keys = {
+        "cls_any_car",
+        "cls_cup",
+        "cls_rookie",
+        "cls_amateur",
+        "cls_advanced",
+        "cls_semipro",
+        "cls_pro",
+        "cls_superpro",
+        "cls_clockwork",
+    }
+    local key = builtin_keys[idx] or builtin_keys[1]
+    return Locale.t(key)
+end
+
+function CustomCpuClasses.get_player_english_label(idx)
+    local custom = CustomCpuClasses.get_player_by_idx(idx)
+    if custom then
+        return tostring(custom.name or "Custom"):gsub("{%x%x%x%x%x%x}", "")
+    end
+    local names = {
+        [1] = "Any Car",
+        [2] = "Cup Classes",
+        [3] = "Rookie",
+        [4] = "Amateur",
+        [5] = "Advanced",
+        [6] = "Semi-Pro",
+        [7] = "Pro",
+        [8] = "Super Pro",
+        [9] = "Clockwork Carnage",
+    }
+    return names[idx] or names[1]
+end
+
+function CustomCpuClasses.has_cup_classes(cup)
+    if not cup or not cup.classes then return false end
+    for r = 1, 6 do
+        if (tonumber(cup.classes[r]) or 0) > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+function CustomCpuClasses.get_available_player_class_indices(cup)
+    local catalog = ensure_car_catalog_scanned()
+    local list = { 1 } -- ANY_CAR always first
+    if CustomCpuClasses.has_cup_classes(cup) then
+        list[#list + 1] = 2 -- CUP_CLASSES
+    end
+    list[#list + 1] = 3 -- RATING_ROOKIE
+    list[#list + 1] = 4 -- RATING_AMATEUR
+    list[#list + 1] = 5 -- RATING_ADVANCED
+    list[#list + 1] = 6 -- RATING_SEMIPRO
+    list[#list + 1] = 7 -- RATING_PRO
+    if catalog.has_superpro_cpu then
+        list[#list + 1] = 8 -- RATING_SUPERPRO
+    end
+    if catalog.has_clockwork_rating and #(catalog.clockwork_all or {}) > 0 then
+        list[#list + 1] = 9 -- RATING_CLOCKWORK
+    end
+    local base_count = #CustomCpuClasses.PLAYER_CLASS_MODES
+    local emb_idx = CustomCpuClasses.get_player_embedded_idx()
+    if emb_idx then
+        list[#list + 1] = emb_idx
+    end
+    for ci = 1, #CustomCpuClasses.classes do
+        list[#list + 1] = base_count + ci
+    end
+    return list
+end
+
+function CustomCpuClasses.sanitize_player_class_idx(idx, cup)
+    local v = tonumber(idx)
+    if not v then return 1 end
+    v = math.floor(v)
+    local avail = CustomCpuClasses.get_available_player_class_indices(cup)
+    for _, a in ipairs(avail) do
+        if a == v then return v end
+    end
+    if v == 8 then
+        return 7 -- Super Pro unavailable -> fall back to Pro
+    end
+    return 1 -- Default back to Any Car
+end
+
+-- Returns { unrestricted, models, model_set, label, range_summary, has_missing, missing_folders }
+function CustomCpuClasses.get_player_allowed_pool(idx, cup)
+    local catalog = ensure_car_catalog_scanned()
+    local custom = CustomCpuClasses.get_player_by_idx(idx)
+    if custom then
+        local models = {}
+        local model_set = {}
+        for _, mid in ipairs(custom.valid_models or {}) do
+            if not model_set[mid] then
+                model_set[mid] = true
+                models[#models + 1] = mid
+            end
+        end
+        table.sort(models)
+
+        local summary_parts = {}
+        if custom.has_keywords and custom.preview_entries then
+            local kw_cov = custom.kw_covered_all or {}
+            for _, pe in ipairs(custom.preview_entries) do
+                if pe.kind == "keyword" then
+                    if pe.stock_only then
+                        summary_parts[#summary_parts + 1] = Locale.t("cpu_pool_stock_tag", pe.label)
+                    else
+                        summary_parts[#summary_parts + 1] = Locale.t("cpu_pool_class_one", pe.label)
+                    end
+                elseif pe.kind == "car" then
+                    if not kw_cov[pe.mid] then
+                        summary_parts[#summary_parts + 1] = pe.name
+                    end
+                end
+            end
+        else
+            for _, cname in ipairs(custom.all_names or {}) do
+                summary_parts[#summary_parts + 1] = cname
+            end
+        end
+        local range_summary = (#summary_parts > 0) and table.concat(summary_parts, ", ") or (custom.name or "")
+        return {
+            unrestricted    = false,
+            models          = models,
+            model_set       = model_set,
+            label           = CustomCpuClasses.get_player_display_name(idx),
+            range_summary   = range_summary,
+            has_missing     = (custom.has_missing == true),
+            missing_folders = custom.missing_folders or {},
+        }
+    end
+
+    local mode = CustomCpuClasses.PLAYER_CLASS_MODES[idx] or "ANY_CAR"
+    if mode == "ANY_CAR" then
+        return {
+            unrestricted    = true,
+            models          = {},
+            model_set       = nil,
+            label           = Locale.t("cls_any_car"),
+            range_summary   = Locale.t("cls_any_car"),
+            has_missing     = false,
+            missing_folders = {},
+        }
+    end
+
+    local models = {}
+    local model_set = {}
+    local function add_list(list)
+        if not list then return end
+        for _, mid in ipairs(list) do
+            if not model_set[mid] then
+                model_set[mid] = true
+                models[#models + 1] = mid
+            end
+        end
+    end
+
+    local forced_r = FORCED_CLASS_RATING[mode]
+    local range_summary = CustomCpuClasses.get_player_display_name(idx)
+    if forced_r ~= nil then
+        add_list(catalog.rating_models_all and catalog.rating_models_all[forced_r])
+        range_summary = Locale.t("cpu_pool_class_one", RATING_NAMES[forced_r] or range_summary)
+    elseif mode == "RATING_CLOCKWORK" then
+        add_list(catalog.clockwork_all)
+        range_summary = Locale.t("cpu_pool_class_one", Locale.t("cls_clockwork"))
+    elseif mode == "CUP_CLASSES" then
+        if CustomCpuClasses.has_cup_classes(cup) then
+            local rnames = {}
+            for r = 1, 6 do
+                if (tonumber(cup.classes[r]) or 0) > 0 then
+                    local rating_id = r - 1
+                    add_list(catalog.rating_models_all and catalog.rating_models_all[rating_id])
+                    rnames[#rnames + 1] = RATING_NAMES[rating_id] or tostring(rating_id)
+                end
+            end
+            if #rnames == 1 then
+                range_summary = Locale.t("cpu_pool_class_one", rnames[1])
+            elseif #rnames > 1 then
+                range_summary = Locale.t("cpu_pool_class_many", table.concat(rnames, ", "))
+            end
+        else
+            return {
+                unrestricted    = true,
+                models          = {},
+                model_set       = nil,
+                label           = Locale.t("cls_any_car"),
+                range_summary   = Locale.t("cls_any_car"),
+                has_missing     = false,
+                missing_folders = {},
+            }
+        end
+    end
+
+    table.sort(models)
+    return {
+        unrestricted    = false,
+        models          = models,
+        model_set       = model_set,
+        label           = CustomCpuClasses.get_player_display_name(idx),
+        range_summary   = range_summary,
+        has_missing     = false,
+        missing_folders = {},
+    }
+end
+
+function CustomCpuClasses.validate_human_players(human_players, idx, cup)
+    local pool = CustomCpuClasses.get_player_allowed_pool(idx, cup)
+    if pool.unrestricted or not pool.model_set then
+        return true, {}, pool
+    end
+    local mismatched = {}
+    for _, hp in ipairs(human_players or {}) do
+        if hp and hp.model_id ~= nil and not pool.model_set[hp.model_id] then
+            mismatched[#mismatched + 1] = {
+                player_id = hp.player_id or 1,
+                name      = hp.name or ("Player " .. tostring(hp.player_id or 1)),
+                model_id  = hp.model_id,
+                car_name  = CarCatalogCache.get_car_name(hp.model_id, "Car"),
+            }
+        end
+    end
+    return (#mismatched == 0), mismatched, pool
+end
+
+-- Evaluates a parsed cup's PlayerCarClass status for SELECT_CUP metadata & missing-car modals
+function CustomCpuClasses.evaluate_cup_player_class(cup)
+    local mode = (cup and cup.player_class_mode) or "ANY_CAR"
+    if mode == "ANY_CAR" or mode == "WILDCARD" then
+        return {
+            restricted    = false,
+            status        = "ok",
+            label         = Locale.t("cls_any_car"),
+            missing_names = {},
+        }
+    end
+
+    local catalog = ensure_car_catalog_scanned()
+    if mode == "CUSTOM" and cup and cup.custom_player_class_def then
+        local def = cup.custom_player_class_def
+        local cname = (def.name and trim(def.name) ~= "") and trim(def.name) or "Cup Player Class"
+        local resolved, missing_folders = CustomCpuClasses.resolve_entries(cname, def.raw_entries, true)
+        if not resolved then
+            return {
+                restricted    = true,
+                status        = "all_missing",
+                label         = cname,
+                missing_names = missing_folders or def.raw_entries or {},
+            }
+        elseif resolved.has_missing then
+            return {
+                restricted    = true,
+                status        = "partial_missing",
+                label         = cname,
+                missing_names = resolved.missing_folders or {},
+            }
+        else
+            return {
+                restricted    = true,
+                status        = "ok",
+                label         = cname,
+                missing_names = {},
+            }
+        end
+    end
+
+    if mode == "CUP_CLASSES" then
+        if not CustomCpuClasses.has_cup_classes(cup) then
+            return {
+                restricted    = false,
+                status        = "ok",
+                label         = Locale.t("cls_any_car"),
+                missing_names = {},
+            }
+        end
+        local total = 0
+        local missing_r = {}
+        for r = 1, 6 do
+            if (tonumber(cup.classes[r]) or 0) > 0 then
+                local rid = r - 1
+                local list = catalog.rating_models_all and catalog.rating_models_all[rid] or {}
+                if #list > 0 then
+                    total = total + #list
+                else
+                    missing_r[#missing_r + 1] = RATING_NAMES[rid] or tostring(rid)
+                end
+            end
+        end
+        if total == 0 then
+            return {
+                restricted    = true,
+                status        = "all_missing",
+                label         = Locale.t("cls_cup"),
+                missing_names = missing_r,
+            }
+        elseif #missing_r > 0 then
+            return {
+                restricted    = true,
+                status        = "partial_missing",
+                label         = Locale.t("cls_cup"),
+                missing_names = missing_r,
+            }
+        end
+        return {
+            restricted    = true,
+            status        = "ok",
+            label         = Locale.t("cls_cup"),
+            missing_names = {},
+        }
+    end
+
+    if mode == "RATING_CLOCKWORK" then
+        local ok = (catalog.has_clockwork_rating == true and #(catalog.clockwork_all or {}) > 0)
+        return {
+            restricted    = true,
+            status        = ok and "ok" or "all_missing",
+            label         = Locale.t("cls_clockwork"),
+            missing_names = ok and {} or { Locale.t("cls_clockwork") },
+        }
+    end
+
+    local forced_r = FORCED_CLASS_RATING[mode]
+    if forced_r ~= nil then
+        local list = catalog.rating_models_all and catalog.rating_models_all[forced_r] or {}
+        local lbl = RATING_NAMES[forced_r] or mode
+        local ok = (#list > 0)
+        return {
+            restricted    = true,
+            status        = ok and "ok" or "all_missing",
+            label         = lbl,
+            missing_names = ok and {} or { lbl },
+        }
+    end
+
+    return {
+        restricted    = false,
+        status        = "ok",
+        label         = Locale.t("cls_any_car"),
+        missing_names = {},
+    }
 end
 
 local function is_superpro_class_available()
@@ -5945,6 +6596,8 @@ function Persistence.save()
         "pickups=" .. tostring(App.opt_pickups == true),
         "laps_override=" .. tostring(App.opt_laps_override or 0),
         "point_scheme_name=" .. esc_field(App.point_scheme_name),
+        "player_class_mode=" .. esc_field(CustomCpuClasses.get_player_mode_id(App.opt_player_class_idx or 1)),
+        "player_class_label=" .. esc_field(App.saved_player_class_label or CustomCpuClasses.get_player_english_label(App.opt_player_class_idx or 1)),
         "cpu_class_idx=" .. tostring(App.opt_cpu_class_idx or 1),
         "cpu_class_mode=" .. esc_field(CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx or 1)),
         "allow_custom=" .. tostring(App.opt_allow_custom == true),
@@ -6100,43 +6753,49 @@ function Persistence.load(is_sp)
         local max_cls = #CPU_CLASS_MODES + #CustomCpuClasses.classes
         loaded_cls_idx = clamp(tonumber(kv.cpu_class_idx) or 1, 1, max_cls)
     end
+    local loaded_pcls_idx = (kv.player_class_mode and CustomCpuClasses.find_player_idx_by_mode(kv.player_class_mode)) or 1
+    local loaded_pcls_lbl = (kv.player_class_label and trim(kv.player_class_label) ~= "") and trim(kv.player_class_label) or nil
 
     return {
-        game_mode         = valid_game_mode,
-        cup_id            = tonumber(kv.cup_id) or 0,
-        cup_folder        = kv.cup_folder or "",
-        cup_name          = kv.cup_name or "Championship",
-        stage_index       = stage_idx,
-        is_single_player  = want_sp or (kv.is_single_player == "true") or (pcount == 1),
-        player_count      = pcount,
-        difficulty        = tonumber(kv.difficulty) or 1,
-        pickups           = (kv.pickups ~= "false"),
-        laps_override     = tonumber(kv.laps_override) or 0,
-        point_scheme_name = kv.point_scheme_name or "",
-        active_points     = pts,
-        cpu_class_idx     = loaded_cls_idx,
-        allow_custom      = (kv.allow_custom == "true"),
-        cpu_custom_skins  = (kv.cpu_custom_skins ~= "false"),
-        stages            = stages,
-        roster            = roster,
-        stage_results     = stage_results,
+        game_mode          = valid_game_mode,
+        cup_id             = tonumber(kv.cup_id) or 0,
+        cup_folder         = kv.cup_folder or "",
+        cup_name           = kv.cup_name or "Championship",
+        stage_index        = stage_idx,
+        is_single_player   = want_sp or (kv.is_single_player == "true") or (pcount == 1),
+        player_count       = pcount,
+        difficulty         = tonumber(kv.difficulty) or 1,
+        pickups            = (kv.pickups ~= "false"),
+        laps_override      = tonumber(kv.laps_override) or 0,
+        point_scheme_name  = kv.point_scheme_name or "",
+        active_points      = pts,
+        player_class_idx   = loaded_pcls_idx,
+        player_class_label = loaded_pcls_lbl,
+        cpu_class_idx      = loaded_cls_idx,
+        allow_custom       = (kv.allow_custom == "true"),
+        cpu_custom_skins   = (kv.cpu_custom_skins ~= "false"),
+        stages             = stages,
+        roster             = roster,
+        stage_results      = stage_results,
     }
 end
 
 function Persistence.apply_loaded_save(saved)
-    App.opt_game_mode     = GameModes.resolve(saved.game_mode, true) or GameModes.DEFAULT
-    App.selected_cup_id   = saved.cup_id
-    App.cup_folder        = saved.cup_folder
-    App.cup_name          = saved.cup_name
-    App.stage_index       = saved.stage_index
-    App.is_single_player  = (saved.is_single_player == true) or (saved.player_count == 1)
-    App.player_count      = saved.player_count
-    App.difficulty        = saved.difficulty
-    App.opt_pickups       = saved.pickups
-    App.opt_laps_override = saved.laps_override
-    App.point_scheme_name = saved.point_scheme_name
-    App.active_points     = saved.active_points
-    App.opt_cpu_class_idx    = saved.cpu_class_idx
+    App.opt_game_mode            = GameModes.resolve(saved.game_mode, true) or GameModes.DEFAULT
+    App.selected_cup_id          = saved.cup_id
+    App.cup_folder               = saved.cup_folder
+    App.cup_name                 = saved.cup_name
+    App.stage_index              = saved.stage_index
+    App.is_single_player         = (saved.is_single_player == true) or (saved.player_count == 1)
+    App.player_count             = saved.player_count
+    App.difficulty               = saved.difficulty
+    App.opt_pickups              = saved.pickups
+    App.opt_laps_override        = saved.laps_override
+    App.point_scheme_name        = saved.point_scheme_name
+    App.active_points            = saved.active_points
+    App.opt_player_class_idx     = saved.player_class_idx or 1
+    App.saved_player_class_label = saved.player_class_label
+    App.opt_cpu_class_idx        = saved.cpu_class_idx
     App.opt_allow_custom     = saved.allow_custom
     App.opt_cpu_custom_skins = (saved.cpu_custom_skins ~= false)
     App.opt_cpu_count        = math.max(0, #saved.roster - saved.player_count)
@@ -8300,6 +8959,9 @@ function Podium.export_cup_results_csv(raw_stem)
     local laps_ov    = tonumber(App.opt_laps_override) or 0
     local laps_str   = (laps_ov > 0) and string.format("Forced %d", laps_ov) or "Cup Default (Per Stage)"
     local pickups_str = (App.opt_pickups ~= false) and "ON" or "OFF"
+    local pcls_str   = (App.saved_player_class_label and App.saved_player_class_label ~= "")
+        and App.saved_player_class_label
+        or CustomCpuClasses.get_player_english_label(App.opt_player_class_idx or 1)
     local cls_idx    = App.opt_cpu_class_idx or 1
     local custom_cls = CustomCpuClasses.get_by_idx(cls_idx)
     local pool_forced = (custom_cls ~= nil and custom_cls.all_custom == true)
@@ -8321,6 +8983,7 @@ function Podium.export_cup_results_csv(raw_stem)
         "Laps: " .. laps_str,
         "Point System: " .. clean_scheme,
         "Pickups: " .. pickups_str,
+        "Player Car Class: " .. pcls_str,
         "CPU Car Class: " .. Podium.get_cpu_class_english_label(cls_idx),
         "CPU Car Pool: " .. pool_str,
         "CPU Custom Skins: " .. skins_str,
@@ -8489,8 +9152,10 @@ function Podium.start_mock_podium(cpu_wins)
     App.point_scheme_name    = "Classic Re-Volt"
     App.opt_cpu_count        = cpu_wins and 6 or 5
     App.opt_laps_override    = 0
-    App.opt_pickups          = true
-    App.opt_cpu_class_idx    = 1
+    App.opt_pickups              = true
+    App.opt_player_class_idx     = 1
+    App.saved_player_class_label = nil
+    App.opt_cpu_class_idx        = 1
     App.opt_allow_custom     = true
     App.opt_cpu_custom_skins = true
 
@@ -8775,6 +9440,8 @@ function MenuFlow.reset_setup_nav_state(reset_prestart)
     App.difficulty_confirmed       = false
     App.native_gui_seen_open       = false
     App.native_gui_missing_since   = nil
+    App.gui5_entered_at            = nil
+    App.gui5_locks_applied         = false
     if reset_prestart then
         App.prestart_initialized = false
     end
@@ -9019,18 +9686,21 @@ function MenuFlow.enter_cup_selection(preserve_filter, immediate_cam)
     end
 
     SettingsBackup.capture_game_settings()
+    App.random_cars_setup_active = (SettingsBackup.saved_settings ~= nil and SettingsBackup.saved_settings.random_cars == true)
     ml.enable_random_cars(false)
     ml.enable_random_tracks(false)
+    SettingsBackup.restore_temp_player_car_locks()
     SettingsBackup.restore_cup_unlocks()
     SettingsBackup.set_track_sfx_muted(false)
 
     local all_cups, cnt_orig, cnt_mod_custom = CupParser.build_unified_cup_list()
-    App.cup_all_list          = all_cups
-    App.cup_count_game        = cnt_orig
-    App.cup_count_mod         = cnt_mod_custom
-    App.mod_cups_count        = cnt_mod_custom
-    App.cup_parse_error_modal = nil
-    App.cup_delete_modal      = nil
+    App.cup_all_list           = all_cups
+    App.cup_count_game         = cnt_orig
+    App.cup_count_mod          = cnt_mod_custom
+    App.mod_cups_count         = cnt_mod_custom
+    App.cup_parse_error_modal  = nil
+    App.cup_delete_modal       = nil
+    App.cup_missing_cars_modal = nil
     if not preserve_filter then
         App.cup_source_filter = "all"
         App.cup_search_text   = ""
@@ -9066,6 +9736,24 @@ function MenuFlow.handle_unified_cup_key(key, action)
         if raw_accept or raw_back then
             App.cup_parse_error_modal = nil
             ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+        end
+        return
+    end
+
+    -- 0a. Handle missing Player Car Class cars confirmation modal (Corner Cases 4a & 4b)
+    if App.cup_missing_cars_modal then
+        local mm = App.cup_missing_cars_modal
+        if raw_back then
+            App.cup_missing_cars_modal = nil
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        end
+        if raw_accept then
+            local target_cup = mm.cup
+            App.cup_missing_cars_modal = nil
+            if target_cup then
+                MenuFlow.confirm_cup_into_setup(target_cup)
+            end
         end
         return
     end
@@ -9330,25 +10018,40 @@ function MenuFlow.handle_unified_cup_key(key, action)
             }) or parsed
         end
 
-        ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
-        App.cup_source      = fresh.source or "native"
-        App.cup_last_key    = fresh.cup_key
-        App.selected_cup_id = (fresh.source == "native") and (fresh.cup_id or 0) or -1
-        App.cup_data        = fresh
-        local miss_cnt = CupParser.recompute_missing_state(App.cup_data)
-        MenuFlow.stop_cup_summary_camera_pulse()
-        MenuFlow.restore_cup_cam_saved_champ()
-        UI.start_slide_out("SELECT_CUP", function()
-            schedule_menu_transition(15, function()
-                MenuFlow.reset_setup_nav_state(true)
-                App.state                 = "SELECT_DIFFICULTY"
-                App.native_gui_entered_at = ml.time_now()
-                ml.set_game_mode(App.get_race_game_mode())
-                ml.open_gui(3)
-                log_info(string.format("Confirmed cup '%s' (catalog=%s, mode=%d, missing=%d) -> GUI 3",
-                    tostring(App.cup_data.name), tostring(App.cup_data.catalog), App.get_race_game_mode(), miss_cnt))
-            end, "SELECT_DIFFICULTY")
-        end)
+        -- Check Player Car Class availability before entering Difficulty / Car Selection (Corner Cases 4a & 4b)
+        local p_eval = CustomCpuClasses.evaluate_cup_player_class(fresh)
+        if p_eval.status == "all_missing" then
+            fresh.player_class_forced_any = true
+            fresh.player_class_forced_cr  = true
+            local miss_str = table.concat(p_eval.missing_names or {}, ", ")
+            App.cup_missing_cars_modal = {
+                kind  = "none",
+                cup   = fresh,
+                title = Locale.t("cup_missing_cars_none_title"),
+                msg   = Locale.t("cup_missing_cars_none_l1") .. "\n"
+                     .. Locale.t("cup_missing_cars_none_l2") .. "\n"
+                     .. Locale.t("cup_missing_cars_list", miss_str ~= "" and miss_str or (p_eval.label or "?")),
+            }
+            ml.play_2d_sound(SFX.CANCEL, 100, 44100)
+            return
+        elseif p_eval.status == "partial_missing" then
+            fresh.player_class_forced_any = false
+            fresh.player_class_forced_cr  = true
+            local miss_str = table.concat(p_eval.missing_names or {}, ", ")
+            App.cup_missing_cars_modal = {
+                kind  = "partial",
+                cup   = fresh,
+                title = Locale.t("cup_missing_cars_partial_title"),
+                msg   = Locale.t("cup_missing_cars_partial_l1") .. "\n"
+                     .. Locale.t("cup_missing_cars_list", miss_str ~= "" and miss_str or (p_eval.label or "?")),
+            }
+            ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+            return
+        else
+            fresh.player_class_forced_any = false
+            fresh.player_class_forced_cr  = false
+            MenuFlow.confirm_cup_into_setup(fresh)
+        end
         return
     end
 
@@ -9373,7 +10076,81 @@ function MenuFlow.handle_unified_cup_key(key, action)
     end
 end
 
--- Computes cup.baseline from the active Cup definition (.txt or .modcup) and applies all 7 rules to Pre-Start
+-- Initializes Player Car Class baseline & embedded cup player class (called on cup confirm AND Pre-Start reset)
+function MenuFlow.init_cup_player_class(cup)
+    ensure_car_catalog_scanned()
+    CustomCpuClasses.load_once()
+    CustomCpuClasses.cup_embedded_player_class = nil
+
+    local base_player_class_idx = 1 -- ANY_CAR
+    if cup and cup.is_modcup then
+        if cup.player_class_forced_any then
+            base_player_class_idx = 1
+            cup.player_class_forced_cr = true
+        elseif cup.player_class_mode == "CUSTOM" and cup.custom_player_class_def then
+            local resolved, failed_zero = CustomCpuClasses.set_cup_embedded_player_class(cup.custom_player_class_def)
+            if resolved then
+                base_player_class_idx = CustomCpuClasses.get_player_embedded_idx() or 1
+                if resolved.has_missing then
+                    cup.player_class_forced_cr = true
+                end
+            else
+                base_player_class_idx = 1
+                if failed_zero then
+                    cup.player_class_forced_any = true
+                    cup.player_class_forced_cr  = true
+                end
+            end
+        elseif cup.player_class_mode and cup.player_class_mode ~= "ANY_CAR" and cup.player_class_mode ~= "WILDCARD" then
+            local p_eval = CustomCpuClasses.evaluate_cup_player_class(cup)
+            if p_eval.status == "all_missing" then
+                base_player_class_idx = 1
+                cup.player_class_forced_any = true
+                cup.player_class_forced_cr  = true
+            else
+                local raw_pidx = CustomCpuClasses.find_player_idx_by_mode(cup.player_class_mode) or 1
+                base_player_class_idx = CustomCpuClasses.sanitize_player_class_idx(raw_pidx, cup)
+                if p_eval.status == "partial_missing" then
+                    cup.player_class_forced_cr = true
+                end
+            end
+        end
+    end
+
+    App.opt_player_class_idx = base_player_class_idx
+    return base_player_class_idx
+end
+
+function MenuFlow.confirm_cup_into_setup(fresh)
+    ml.play_2d_sound(SFX.CONFIRM, 100, 44100)
+    App.cup_source               = fresh.source or "native"
+    App.cup_last_key             = fresh.cup_key
+    App.selected_cup_id          = (fresh.source == "native") and (fresh.cup_id or 0) or -1
+    App.cup_data                 = fresh
+    App.saved_player_class_label = nil
+    local miss_cnt = CupParser.recompute_missing_state(App.cup_data)
+    MenuFlow.init_cup_player_class(App.cup_data)
+    MenuFlow.stop_cup_summary_camera_pulse()
+    MenuFlow.restore_cup_cam_saved_champ()
+    UI.start_slide_out("SELECT_CUP", function()
+        schedule_menu_transition(15, function()
+            MenuFlow.reset_setup_nav_state(true)
+            App.state                 = "SELECT_DIFFICULTY"
+            App.native_gui_entered_at = ml.time_now()
+            ml.set_game_mode(App.get_race_game_mode())
+            if App.random_cars_setup_active then
+                ml.enable_random_cars(true)
+            end
+            ml.open_gui(3)
+            log_info(string.format("Confirmed cup '%s' (catalog=%s, mode=%d, missing=%d, pclass=%s, rand_cars=%s) -> GUI 3",
+                tostring(App.cup_data.name), tostring(App.cup_data.catalog), App.get_race_game_mode(), miss_cnt,
+                tostring(CustomCpuClasses.get_player_mode_id(App.opt_player_class_idx)),
+                tostring(App.random_cars_setup_active)))
+        end, "SELECT_DIFFICULTY")
+    end)
+end
+
+-- Computes cup.baseline from the active Cup definition (.txt or .modcup) and applies all 8 rules to Pre-Start
 function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
     local catalog = ensure_car_catalog_scanned()
     CustomCpuClasses.load_once()
@@ -9383,14 +10160,15 @@ function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
     App.has_clockwork_carnage_cars = catalog.has_clockwork_rating
     App.point_schemes              = PointSchemes.build_list(cup and cup.points or nil, cup and cup.custom_points_name or nil)
 
-    local base_game_mode    = GameModes.resolve(cup and cup.game_mode, true) or GameModes.DEFAULT
-    local base_cpu_count    = UI.get_cup_default_cpus(cup)
-    local base_laps         = 0
-    local base_pickups      = (cup == nil or cup.pickups ~= false)
-    local base_scheme_idx   = 1
-    local base_allow_custom = true
-    local base_skins        = true
-    local base_class_idx    = 1
+    local base_game_mode         = GameModes.resolve(cup and cup.game_mode, true) or GameModes.DEFAULT
+    local base_cpu_count         = UI.get_cup_default_cpus(cup)
+    local base_laps              = 0
+    local base_pickups           = (cup == nil or cup.pickups ~= false)
+    local base_scheme_idx        = 1
+    local base_allow_custom      = true
+    local base_skins             = true
+    local base_class_idx         = 1
+    local base_player_class_idx  = MenuFlow.init_cup_player_class(cup)
 
     if cup and cup.is_modcup then
         -- Point system: built-in ID matches directly; CUSTOM / CUP_DEFAULT uses slot 1 (Cup Default)
@@ -9436,6 +10214,7 @@ function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
         laps_override    = base_laps,
         scheme_idx       = base_scheme_idx,
         pickups          = base_pickups,
+        player_class_idx = base_player_class_idx,
         cpu_class_idx    = base_class_idx,
         allow_custom     = base_allow_custom,
         cpu_custom_skins = base_skins,
@@ -9449,13 +10228,65 @@ function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
     App.opt_laps_override    = baseline.laps_override
     App.opt_scheme_idx       = baseline.scheme_idx
     App.opt_pickups          = baseline.pickups
+    App.opt_player_class_idx = baseline.player_class_idx
     App.opt_allow_custom     = baseline.allow_custom
     App.opt_cpu_class_idx    = baseline.cpu_class_idx
     App.opt_cpu_custom_skins = baseline.cpu_custom_skins
     return baseline
 end
 
-function MenuFlow.open_prestart_from_gui6()
+-- Randomizes each human player's car strictly from the active Player Car Class pool (used when RVGL Random Cars is ON)
+function MenuFlow.randomize_players_from_pool(cup, pclass_idx)
+    local pool = CustomCpuClasses.get_player_allowed_pool(pclass_idx, cup)
+    local candidates = {}
+    if not pool.unrestricted and #(pool.models or {}) > 0 then
+        for _, mid in ipairs(pool.models) do
+            candidates[#candidates + 1] = mid
+        end
+    else
+        local total = (ml.get_total_car_models_count and ml.get_total_car_models_count()) or 0
+        for mid = 0, total - 1 do
+            if not ml.is_car_model_unlocked or ml.is_car_model_unlocked(mid) == true then
+                candidates[#candidates + 1] = mid
+            end
+        end
+        if #candidates == 0 then
+            candidates[1] = 0
+        end
+    end
+
+    -- Fisher-Yates shuffle so Split-Screen players get unique cars whenever pool size permits
+    for i = #candidates, 2, -1 do
+        local j = math.random(1, i)
+        candidates[i], candidates[j] = candidates[j], candidates[i]
+    end
+
+    for p = 1, App.player_count do
+        local hp = App.human_players[p]
+        if hp then
+            local pick_mid = candidates[((p - 1) % #candidates) + 1] or 0
+            hp.model_id = pick_mid
+            hp.skin_id  = 0
+            if not ml.is_in_race() then
+                if ml.set_frontend_selected_carbox then
+                    ml.set_frontend_selected_carbox(p, pick_mid)
+                end
+                if ml.set_frontend_selected_skin then
+                    ml.set_frontend_selected_skin(p, 0)
+                end
+            end
+        end
+    end
+    log_info(string.format("Randomized %d player car(s) from pool '%s' (%d candidates)",
+        App.player_count, tostring(pool.label), #candidates))
+end
+
+function MenuFlow.open_prestart_from_gui6(from_random_cars)
+    SettingsBackup.restore_temp_player_car_locks()
+    App.gui5_entered_at    = nil
+    App.gui5_locks_applied = false
+    ml.enable_random_cars(false)
+
     -- Capture finalized player(s) before dismissing GUI 6
     App.human_players = {}
     for p = 1, App.player_count do
@@ -9496,13 +10327,25 @@ function MenuFlow.open_prestart_from_gui6()
         local pcount  = math.max(1, tonumber(App.player_count) or 1)
         local min_cpu = App.get_min_cpu_count()
         local max_cpu = math.max(min_cpu, MAX_TOTAL_CARS - pcount)
-        App.opt_cpu_count     = clamp(App.opt_cpu_count or min_cpu, min_cpu, max_cpu)
-        App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
+        App.opt_cpu_count        = clamp(App.opt_cpu_count or min_cpu, min_cpu, max_cpu)
+        App.opt_cpu_class_idx    = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
+        App.opt_player_class_idx = CustomCpuClasses.sanitize_player_class_idx(App.opt_player_class_idx, cup)
+    end
+
+    if from_random_cars then
+        MenuFlow.randomize_players_from_pool(cup, App.opt_player_class_idx)
     end
 
     local miss_cnt = CupParser.recompute_missing_state(cup)
     local has_unresolved = (miss_cnt > 0) or (#(cup and cup.stages or {}) == 0)
-    App.prestart_cursor             = has_unresolved and 8 or 1
+    local cars_ok = select(1, CustomCpuClasses.validate_human_players(App.human_players, App.opt_player_class_idx, cup))
+    if has_unresolved then
+        App.prestart_cursor = 9
+    elseif not cars_ok then
+        App.prestart_cursor = 5
+    else
+        App.prestart_cursor = 1
+    end
     App.prestart_mode               = "RIGHT_MENU"
     App.prestart_action_col         = 1
     App.prestart_track_cursor       = 1
@@ -9850,6 +10693,15 @@ function MenuFlow.update_frontend()
         if gui == 4 then
             App.native_gui_seen_open     = true
             App.native_gui_missing_since = nil
+            if App.gui5_locks_applied or SettingsBackup.player_car_unlocks_cache then
+                SettingsBackup.restore_temp_player_car_locks()
+                App.gui5_locks_applied = false
+                App.gui5_entered_at    = nil
+            end
+        elseif gui == 6 then
+            -- RVGL Random Cars skipped GUI 5 directly to GUI 6 -> randomize players from allowed pool & enter Pre-Start
+            MenuFlow.open_prestart_from_gui6(App.random_cars_setup_active == true)
+            return
         elseif gui == 5 or gui == 24 then
             App.state                    = "SELECT_CARS"
             App.gui5_opened_from_lua     = false
@@ -9857,6 +10709,8 @@ function MenuFlow.update_frontend()
             App.native_gui_seen_open     = true
             App.native_gui_entered_at    = now
             App.native_gui_missing_since = nil
+            App.gui5_entered_at          = (gui == 5) and now or nil
+            App.gui5_locks_applied       = false
             SettingsBackup.set_track_sfx_muted(true)
         elseif gui == 3 then
             App.state                    = "SELECT_DIFFICULTY"
@@ -9954,10 +10808,46 @@ function MenuFlow.update_frontend()
         if gui == 5 or gui == 24 then
             App.native_gui_seen_open     = true
             App.native_gui_missing_since = nil
+            if gui == 5 then
+                App.gui5_entered_at = App.gui5_entered_at or now
+                local pool = CustomCpuClasses.get_player_allowed_pool(App.opt_player_class_idx, App.cup_data)
+                if (not pool.unrestricted) and #(pool.models or {}) > 0 then
+                    -- Wait 50ms after entering GUI 5 so additional_unlocks.lua's 10ms GUI 4 timer and
+                    -- first_frame rule evaluation finish on real profile unlocks before applying temp locks.
+                    if (now - App.gui5_entered_at) >= 0.05 then
+                        if not App.gui5_locks_applied then
+                            SettingsBackup.apply_temp_player_car_locks(pool.model_set)
+                            App.gui5_locks_applied = true
+                            local cur_mid = ml.get_frontend_selected_carbox and ml.get_frontend_selected_carbox(0) or nil
+                            if cur_mid == nil or not pool.model_set[cur_mid] then
+                                if ml.set_frontend_selected_carbox then
+                                    ml.set_frontend_selected_carbox(0, pool.models[1])
+                                end
+                            end
+                        else
+                            local cur_mid = ml.get_frontend_selected_carbox and ml.get_frontend_selected_carbox(0) or nil
+                            if cur_mid ~= nil and not pool.model_set[cur_mid] then
+                                SettingsBackup.apply_temp_player_car_locks(pool.model_set)
+                                if ml.set_frontend_selected_carbox then
+                                    ml.set_frontend_selected_carbox(0, pool.models[1])
+                                end
+                            end
+                        end
+                    end
+                else
+                    if App.gui5_locks_applied or SettingsBackup.player_car_unlocks_cache then
+                        SettingsBackup.restore_temp_player_car_locks()
+                        App.gui5_locks_applied = false
+                    end
+                end
+            end
         elseif gui == 6 then
-            MenuFlow.open_prestart_from_gui6()
+            MenuFlow.open_prestart_from_gui6(false)
             return
         elseif gui == 4 then
+            SettingsBackup.restore_temp_player_car_locks()
+            App.gui5_entered_at    = nil
+            App.gui5_locks_applied = false
             if App.cars_advancing_next_player then
                 App.cars_advancing_next_player = false
                 App.setup_player_idx = math.min(App.player_count, (App.setup_player_idx or 1) + 1)
@@ -9970,8 +10860,16 @@ function MenuFlow.update_frontend()
             App.native_gui_missing_since = nil
             SettingsBackup.set_track_sfx_muted(false)
         elseif gui == -1 then
+            if App.cars_advancing_next_player and (App.gui5_locks_applied or SettingsBackup.player_car_unlocks_cache) then
+                SettingsBackup.restore_temp_player_car_locks()
+                App.gui5_entered_at    = nil
+                App.gui5_locks_applied = false
+            end
             App.native_gui_missing_since = App.native_gui_missing_since or now
             if (now - App.native_gui_missing_since) > 2.5 then
+                SettingsBackup.restore_temp_player_car_locks()
+                App.gui5_entered_at          = nil
+                App.gui5_locks_applied       = false
                 App.native_gui_missing_since = nil
                 App.state                    = "SELECT_NAMES"
                 App.gui4_opened_from_lua     = true
@@ -9983,6 +10881,7 @@ function MenuFlow.update_frontend()
                 log_info("Recovered stuck SELECT_CARS (gui=-1) -> GUI 4")
             end
         elseif gui == 0 or gui == 2 or gui == 18 or gui == 19 or gui == 20 then
+            SettingsBackup.restore_temp_player_car_locks()
             SettingsBackup.restore_cup_unlocks()
             SettingsBackup.set_track_sfx_muted(false)
             SettingsBackup.restore_game_settings(false)
@@ -10435,23 +11334,35 @@ function MenuFlow.on_gui_response(gui_id, response)
 
     -- 5. GUI 4: Player Name Entry -> player-index-aware Esc without interrupting native camera glides
     if gui_id == 4 and App.state == "SELECT_NAMES" then
+        local rand_cars_live = App.random_cars_setup_active
+            and (ml.is_random_cars_enabled and ml.is_random_cars_enabled() == true)
         if response == -1 then
             local now = ml.time_now() or 0
             local p = App.setup_player_idx or 1
             if (not App.is_single_player) and p > 1 then
-                -- Split-Screen Player 2..4: RVGL natively decrements CurrentPlayer and glides to previous player's GUI 5
-                App.setup_player_idx           = p - 1
-                App.state                      = "SELECT_CARS"
-                App.gui5_opened_from_lua       = false
-                App.cars_advancing_next_player = false
-                App.expecting_native_gui       = 5
-                App.expecting_native_since     = now
-                App.expecting_recovery_sent    = false
-                App.native_gui_seen_open       = false
-                App.native_gui_entered_at      = now
-                App.native_gui_missing_since   = nil
-                SettingsBackup.set_track_sfx_muted(true)
-                log_info(string.format("Split-screen P%d GUI 4 Esc -> expecting P%d GUI 5", p, App.setup_player_idx))
+                if rand_cars_live then
+                    -- Random Cars skips GUI 5, so P2..P4 GUI 4 Esc returns natively to P(p-1) GUI 4
+                    App.setup_player_idx         = p - 1
+                    App.native_gui_entered_at    = now
+                    App.native_gui_missing_since = nil
+                    log_info(string.format("Split-screen (Random Cars) P%d GUI 4 Esc -> P%d GUI 4", p, App.setup_player_idx))
+                else
+                    -- Split-Screen Player 2..4: RVGL natively decrements CurrentPlayer and glides to previous player's GUI 5
+                    App.setup_player_idx           = p - 1
+                    App.state                      = "SELECT_CARS"
+                    App.gui5_opened_from_lua       = false
+                    App.cars_advancing_next_player = false
+                    App.expecting_native_gui       = 5
+                    App.expecting_native_since     = now
+                    App.expecting_recovery_sent    = false
+                    App.native_gui_seen_open       = false
+                    App.native_gui_entered_at      = now
+                    App.native_gui_missing_since   = nil
+                    App.gui5_entered_at            = nil
+                    App.gui5_locks_applied         = false
+                    SettingsBackup.set_track_sfx_muted(true)
+                    log_info(string.format("Split-screen P%d GUI 4 Esc -> expecting P%d GUI 5", p, App.setup_player_idx))
+                end
             else
                 -- Player 1 (SP or Split-Screen): MUST return to GUI 3 (Difficulty), never looping back into GUI 5
                 App.setup_player_idx         = 1
@@ -10468,6 +11379,9 @@ function MenuFlow.on_gui_response(gui_id, response)
             end
             return
         elseif response >= 0 then
+            if rand_cars_live and (not App.is_single_player) and (App.setup_player_idx or 1) < (App.player_count or 1) then
+                App.setup_player_idx = (App.setup_player_idx or 1) + 1
+            end
             App.gui5_opened_from_lua       = false
             App.cars_advancing_next_player = false
             App.expecting_native_gui       = nil
@@ -10485,6 +11399,9 @@ function MenuFlow.on_gui_response(gui_id, response)
             App.car_search_active_until = nil
             return
         end
+        SettingsBackup.restore_temp_player_car_locks()
+        App.gui5_entered_at            = nil
+        App.gui5_locks_applied         = false
         App.state                      = "SELECT_NAMES"
         App.cars_advancing_next_player = false
         App.expecting_native_gui       = 4
@@ -10502,6 +11419,9 @@ function MenuFlow.on_gui_response(gui_id, response)
     -- 5b2. GUI 24: Car Confirm -> track advancing to next split-screen player vs cancelling back to GUI 5
     if gui_id == 24 and App.state == "SELECT_CARS" then
         if response == 0 then
+            SettingsBackup.restore_temp_player_car_locks()
+            App.gui5_entered_at    = nil
+            App.gui5_locks_applied = false
             if (not App.is_single_player) and (App.setup_player_idx or 1) < (App.player_count or 1) then
                 App.cars_advancing_next_player = true
             else
@@ -10623,6 +11543,7 @@ function UI.get_cup_baseline(cup)
         laps_override    = 0,
         scheme_idx       = 1,
         pickups          = (cup == nil or cup.pickups ~= false),
+        player_class_idx = 1,
         cpu_class_idx    = 1,
         allow_custom     = true,
         cpu_custom_skins = true,
@@ -10648,6 +11569,8 @@ function UI.get_effective_cup_title()
         or ((App.opt_laps_override or 0) ~= (b.laps_override or 0))
         or ((App.opt_scheme_idx or 1) ~= (b.scheme_idx or 1))
         or ((App.opt_pickups == true) ~= (b.pickups == true))
+        or ((App.opt_player_class_idx or 1) ~= (b.player_class_idx or 1))
+        or (cup.player_class_forced_cr == true)
         or ((App.opt_cpu_class_idx or 1) ~= (b.cpu_class_idx or 1))
         or ((App.opt_allow_custom == true) ~= (b.allow_custom == true))
         or ((App.opt_cpu_custom_skins == true) ~= (b.cpu_custom_skins == true))
@@ -10846,6 +11769,58 @@ function UI.format_car_pool_preview(names, prefix, max_w, scale)
         end
     end
     return best
+end
+
+function UI.build_player_pool_preview(pcustom_cls, cup, max_w, scale)
+    local pool = CustomCpuClasses.get_player_allowed_pool(App.opt_player_class_idx, cup)
+    if pcustom_cls then
+        local active_models = pcustom_cls.valid_models or {}
+        local pfx = Locale.t("player_pool_preview", #active_models)
+        if pfx ~= "" and pfx:sub(-1) ~= " " then
+            pfx = pfx .. " "
+        end
+        local text
+        if pcustom_cls.has_keywords and pcustom_cls.preview_entries then
+            local kw_covered = pcustom_cls.kw_covered_all or {}
+            local parts = {}
+            for _, pe in ipairs(pcustom_cls.preview_entries) do
+                if pe.kind == "keyword" then
+                    if pe.stock_only then
+                        parts[#parts + 1] = Locale.t("cpu_pool_stock_tag", pe.label)
+                    else
+                        parts[#parts + 1] = Locale.t("cpu_pool_class_one", pe.label)
+                    end
+                elseif pe.kind == "car" then
+                    if not kw_covered[pe.mid] then
+                        parts[#parts + 1] = pe.name
+                    end
+                end
+            end
+            text = UI.format_car_pool_preview(parts, pfx, max_w, scale)
+        else
+            text = UI.format_car_pool_preview(pcustom_cls.all_names or {}, pfx, max_w, scale)
+        end
+        if pcustom_cls.has_missing then
+            return text, 255, 200, 130
+        end
+        return text, 165, 235, 195
+    end
+
+    local count
+    local desc
+    if pool.unrestricted then
+        local catalog = ensure_car_catalog_scanned()
+        count = catalog.total_models or 0
+        desc  = Locale.t("cls_any_car")
+    else
+        count = #(pool.models or {})
+        desc  = pool.range_summary or pool.label or "-"
+    end
+    local pfx = Locale.t("player_pool_preview", count)
+    if pfx ~= "" and pfx:sub(-1) ~= " " then
+        pfx = pfx .. " "
+    end
+    return UI.truncate_ui_text(pfx .. desc, max_w, scale), 165, 235, 195
 end
 
 function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
@@ -11550,7 +12525,7 @@ function UI.draw_unified_cup_selector(dt)
         local path_w = measure_ui_text(path_plain, path_sc) or 0
         draw_ui_text(math.floor(sw / 2 - path_w / 2), top_y + 196, path_fit, 255, 255, 255, 255, path_sc)
 
-        local list_top = top_y + 314
+        local list_top = top_y + 320
         if cup.parse_error then
             local mid_y = list_top + math.max(20, math.floor(((top_y + frame_h - 20) - list_top) / 2) - 48)
             local err_msg = Locale.t("cup_parse_error_line", tonumber(cup.parse_error.line) or 1)
@@ -11567,10 +12542,27 @@ function UI.draw_unified_cup_selector(dt)
                 Locale.t("mod_cups_meta_cars"), tonumber(cup.num_cars) or 8,
                 UI.format_tracks_count(#(cup.stages or {})))
             local meta_fit = UI.truncate_ui_text(meta_line, win_w - 80, 0.56)
-            draw_centered_sprite_text(sw / 2, top_y + 226, meta_fit, 195, 222, 255, 255, 0.56)
+            draw_centered_sprite_text(sw / 2, top_y + 224, meta_fit, 195, 222, 255, 255, 0.56)
 
             local pts_preview = format_points_preview(cup.points, "Points: ", win_w - 100, 0.54)
-            draw_centered_sprite_text(sw / 2, top_y + 256, pts_preview, 155, 200, 245, 255, 0.54)
+            draw_centered_sprite_text(sw / 2, top_y + 252, pts_preview, 155, 200, 245, 255, 0.54)
+
+            -- Line 4: Dedicated Player Car restriction row directly above track preview
+            local p_eval = CustomCpuClasses.evaluate_cup_player_class(cup)
+            local pc_sc = 0.54
+            local pc_prefix = Locale.t("cup_meta_player_cars") .. ": "
+            local pc_val_hex = p_eval.restricted and "{FFD740}" or "{A8C4E8}"
+            local pc_badge = ""
+            if p_eval.status == "all_missing" then
+                pc_badge = " {FF5555}" .. Locale.t("cup_player_no_cars_badge") .. "{FFFFFF}"
+            elseif p_eval.status == "partial_missing" then
+                pc_badge = " {FF5555}" .. Locale.t("cls_missing_cars") .. "{FFFFFF}"
+            end
+            local pc_colored = "{9BC4EE}" .. pc_prefix .. pc_val_hex .. (p_eval.label or Locale.t("cls_any_car")) .. "{FFFFFF}" .. pc_badge
+            local pc_fit = UI.truncate_colored_text(pc_colored, win_w - 90, pc_sc)
+            local pc_plain = pc_fit:gsub("{%x%x%x%x%x%x}", "")
+            local pc_w = measure_ui_text(pc_plain, pc_sc) or 0
+            draw_ui_text(math.floor(sw / 2 - pc_w / 2), top_y + 282, pc_fit, 255, 255, 255, 255, pc_sc)
 
             -- Scrollable track preview list (Up/Down) — shows missing tracks in-order with raw name + big (MISSING)
             local stages     = cup.stages or {}
@@ -11678,6 +12670,44 @@ function UI.draw_unified_cup_selector(dt)
         draw_centered_sprite_text(mx + mw / 2, my + mh - 42, Locale.t("cup_parse_error_close"), 185, 215, 255, 255, 0.56)
     end
 
+    -- Missing Player Car Class cars modal (Corner Cases 4a & 4b, shown before Difficulty & Car Selection)
+    if App.cup_missing_cars_modal then
+        local mm = App.cup_missing_cars_modal
+        local mw = math.min(860, sw - 80)
+        local paragraphs = {}
+        for para in (tostring(mm.msg or "") .. "\n"):gmatch("(.-)\n") do
+            if trim(para) ~= "" then
+                paragraphs[#paragraphs + 1] = trim(para)
+            end
+        end
+        local est_lines = math.max(3, #paragraphs * 2)
+        local mh = clamp(150 + est_lines * 28, 250, sh - 160)
+        local mx = math.floor((sw - mw) / 2)
+        local my = math.floor((sh - mh) / 2)
+        local is_none = (mm.kind == "none")
+        local fr, fg, fb = is_none and 215 or 230, is_none and 70 or 165, is_none and 68 or 45
+        local tr_t, tg_t, tb_t = is_none and 255 or 255, is_none and 110 or 210, is_none and 95 or 85
+
+        ml.draw_rect(0, 0, sw, sh, 8, 10, 18, 192)
+        ml.draw_rect(mx - 8, my - 8, mw + 16, mh + 16, 18, 16, 26, 248)
+        draw_frame(mx, my, mw, mh, fr, fg, fb, 255, 1.0)
+        draw_centered_sprite_text(mx + mw / 2, my + 24, mm.title or "", tr_t, tg_t, tb_t, 255, 0.80)
+
+        local py = my + 78
+        local max_py = my + mh - 64
+        for idx_p, para in ipairs(paragraphs) do
+            if py >= max_py then break end
+            local pr, pg, pb = 240, 242, 252
+            if idx_p == #paragraphs then
+                pr, pg, pb = 255, 155, 140
+            end
+            local used = UI.draw_wrapped_centered(mx + mw / 2, py, para, mw - 72, 0.56, pr, pg, pb, 25)
+            py = py + used * 25 + 10
+        end
+
+        draw_centered_sprite_text(mx + mw / 2, my + mh - 40, Locale.t("cup_missing_cars_hint"), 185, 215, 255, 255, 0.56)
+    end
+
     -- Delete Cup modal (Yes/No confirmation, cannot-delete notice, or deleted confirmation)
     if App.cup_delete_modal then
         local dm = App.cup_delete_modal
@@ -11732,6 +12762,8 @@ function UI.draw_unified_cup_selector(dt)
     local h_key
     if App.cup_parse_error_modal then
         h_key = "cup_parse_error_close"
+    elseif App.cup_missing_cars_modal then
+        h_key = "cup_missing_cars_hint"
     elseif App.cup_delete_modal then
         h_key = (App.cup_delete_modal.kind == "confirm") and "cup_del_confirm_hint" or "cup_del_ok_hint"
     else
@@ -11782,12 +12814,15 @@ function UI.get_original_cup_compat()
     local total_cars = pcount + (App.opt_cpu_count or 0)
     local class_mode = CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)
 
+    local pclass_mode = CustomCpuClasses.get_player_mode_id(App.opt_player_class_idx)
+
     local res = {
-        gamemode_bad = false,
-        tracks_bad   = false,
-        cars_bad     = false,
-        class_bad    = false,
-        reasons      = {},
+        gamemode_bad     = false,
+        tracks_bad       = false,
+        cars_bad         = false,
+        class_bad        = false,
+        player_class_bad = false,
+        reasons          = {},
     }
 
     if not GameModes.supports_original_txt(App.opt_game_mode) then
@@ -11806,6 +12841,12 @@ function UI.get_original_cup_compat()
     if total_cars < 4 or total_cars > MAX_NATIVE_CARS then
         res.cars_bad = true
         res.reasons[#res.reasons + 1] = Locale.t("save_blocked_cars_range", total_cars)
+    end
+
+    if pclass_mode ~= "ANY_CAR" then
+        res.player_class_bad = true
+        local pcls_label = CustomCpuClasses.get_player_display_name(App.opt_player_class_idx)
+        res.reasons[#res.reasons + 1] = Locale.t("save_blocked_player_class", pcls_label)
     end
 
     if not CupParser.EXPORTABLE_CLASS_MODES[class_mode] then
@@ -11848,6 +12889,21 @@ function UI.get_start_cup_block_reasons()
         end
     end
 
+    local cars_ok, mismatched, p_pool = CustomCpuClasses.validate_human_players(App.human_players, App.opt_player_class_idx, cup)
+    if not cars_ok and #mismatched > 0 then
+        reasons[#reasons + 1] = Locale.t("start_blocked_player_cars_hdr")
+        local is_ss = (tonumber(App.player_count) or 1) >= 2
+        for _, m in ipairs(mismatched) do
+            if is_ss then
+                reasons[#reasons + 1] = "  " .. Locale.t("start_blocked_player_entry_ss", m.player_id, m.name, m.car_name)
+            else
+                reasons[#reasons + 1] = "  " .. Locale.t("start_blocked_player_entry_sp", m.name, m.car_name)
+            end
+        end
+        reasons[#reasons + 1] = Locale.t("start_blocked_allowed_cars", p_pool.range_summary or p_pool.label or "")
+        reasons[#reasons + 1] = Locale.t("start_blocked_player_fix_hint")
+    end
+
     return reasons
 end
 
@@ -11878,9 +12934,10 @@ end
 
 function UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb, title_key)
     local reasons = App.prestart_save_block_reasons or UI.get_save_cup_block_reasons()
-    local mw = 740
-    local mh = 180 + (#reasons * 54)
-    mh = clamp(mh, 230, sh - 160)
+    local mw = math.min(820, sw - 80)
+    local per_item = (#reasons > 4) and 38 or 52
+    local mh = 172 + (#reasons * per_item)
+    mh = clamp(mh, 230, sh - 120)
     local mx = math.floor((sw - mw) / 2)
     local my = math.floor((sh - mh) / 2)
 
@@ -11890,10 +12947,16 @@ function UI.draw_prestart_save_blocked_modal(sw, sh, tr, tg, tb, title_key)
 
     draw_centered_sprite_text(mx + mw / 2, my + 24, Locale.t(title_key or "save_blocked_title"), 255, 130, 95, 255, 0.84)
 
-    local ry = my + 78
+    local ry = my + 74
+    local max_ry = my + mh - 56
+    local gap_y = (#reasons > 4) and 8 or 14
     for _, msg in ipairs(reasons) do
-        local used = UI.draw_wrapped_centered(mx + mw / 2, ry, "- " .. msg, mw - 72, 0.56, 240, 235, 225, 24)
-        ry = ry + used * 24 + 16
+        if ry >= max_ry then break end
+        local is_sub = (type(msg) == "string" and msg:sub(1, 2) == "  ")
+        local disp = is_sub and trim(msg) or ("- " .. tostring(msg))
+        local cr, cg, cb = is_sub and 255 or 240, is_sub and 145 or 235, is_sub and 130 or 225
+        local used = UI.draw_wrapped_centered(mx + mw / 2, ry, disp, mw - 72, 0.56, cr, cg, cb, 23)
+        ry = ry + used * 23 + gap_y
     end
 
     draw_centered_sprite_text(mx + mw / 2, my + mh - 42, Locale.t("save_blocked_hint"), 185, 215, 255, 255, 0.56)
@@ -11915,11 +12978,11 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     local compact = (sh < 860)
 
     local mw              = math.min(940, sw - 64)
-    local sum_hdr_h       = compact and 19 or 24
-    local sum_row_h       = compact and 18 or 23
-    local sum_box_h       = sum_hdr_h + (sum_row_h * 4) + (compact and 8 or 10)
-    local sum_to_rows_gap = compact and 14 or 18
-    local row_step        = compact and 39 or 50
+    local sum_hdr_h       = compact and 18 or 23
+    local sum_row_h       = compact and 17 or 22
+    local sum_box_h       = sum_hdr_h + (sum_row_h * 5) + (compact and 8 or 10)
+    local sum_to_rows_gap = compact and 12 or 16
+    local row_step        = compact and 38 or 49
     local box_h           = compact and 26 or 34
     local sel_h           = box_h
     local sel_thick       = compact and 0.50 or 0.60
@@ -11965,12 +13028,14 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
         { lbl = Locale.t("opt_laps"),            val = ((App.opt_laps_override or 0) == 0) and Locale.t("val_per_stage") or Locale.t("laps_forced_fmt", App.opt_laps_override), bad = false, ignored = false },
         { lbl = Locale.t("opt_pickups"),         val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off"), bad = false, ignored = is_orig },
         { lbl = Locale.t("opt_cpu_pool"),        val = pool_forced and Locale.t("pool_custom_forced") or (App.opt_allow_custom and Locale.t("pool_custom") or Locale.t("pool_stock")), bad = false, ignored = is_orig },
+        { lbl = Locale.t("opt_player_class"),    val = CustomCpuClasses.get_player_display_name(App.opt_player_class_idx), bad = is_orig and compat.player_class_bad, ignored = is_orig and (not compat.player_class_bad) },
     }
     local sum_right = {
         { lbl = Locale.t("opt_cpus"),      val = Locale.t("cars_total_fmt", total_cars, App.opt_cpu_count or 0), bad = is_orig and compat.cars_bad, ignored = false },
         { lbl = Locale.t("opt_points"),    val = (scheme and scheme.name) or Locale.t("scheme_cup"), bad = false, ignored = false },
         { lbl = Locale.t("opt_cpu_class"), val = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx), bad = is_orig and compat.class_bad, ignored = false },
         { lbl = Locale.t("opt_cpu_skins"), val = App.opt_cpu_custom_skins and Locale.t("skins_custom") or Locale.t("skins_stock"), bad = false, ignored = is_orig },
+        nil,
     }
 
     local sum_sc = compact and 0.46 or 0.52
@@ -11978,8 +13043,9 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     local lx_col = sum_x + 14
     local rx_col = lx_col + col_w + 12
     local sy_row = sum_y + sum_hdr_h + (compact and 3 or 5)
-    for r_i = 1, 4 do
-        local function draw_sum_cell(cx, item)
+    for r_i = 1, 5 do
+        local function draw_sum_cell(cx, cell_w, item)
+            if not item then return end
             local lbl_s = sprite_safe(item.lbl .. ": ")
             local lw = measure_ui_text(lbl_s, sum_sc) or 90
             local lr, lg, lb, vr, vg, vb
@@ -11994,11 +13060,15 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
                 vr, vg, vb = 235, 240, 255
             end
             draw_ui_text(cx, sy_row, lbl_s, lr, lg, lb, 255, sum_sc)
-            local fit_v = UI.truncate_ui_text(item.val or "", math.max(50, col_w - lw - 4), sum_sc)
+            local fit_v = UI.truncate_ui_text(item.val or "", math.max(50, cell_w - lw - 4), sum_sc)
             draw_ui_text(cx + lw, sy_row, fit_v, vr, vg, vb, 255, sum_sc)
         end
-        draw_sum_cell(lx_col, sum_left[r_i])
-        draw_sum_cell(rx_col, sum_right[r_i])
+        if r_i == 5 then
+            draw_sum_cell(lx_col, sum_w - 28, sum_left[5])
+        else
+            draw_sum_cell(lx_col, col_w, sum_left[r_i])
+            draw_sum_cell(rx_col, col_w, sum_right[r_i])
+        end
         sy_row = sy_row + sum_row_h
     end
 
@@ -12448,21 +13518,29 @@ function UI.draw_prestart_settings(dt)
         end
     end
 
-    -- Bottom-aligned Players summary (1-4 players ready)
+    -- Bottom-aligned Players summary (1-4 players ready; highlights cars violating active Player Car Class)
     local p_hdr_key = (lay.pcount == 1) and "player_header" or "players_header"
     draw_ui_text(lx, lay.py_hdr, Locale.ts(p_hdr_key), 150, 200, 255, 255, 0.70)
+    local active_player_pool = CustomCpuClasses.get_player_allowed_pool(App.opt_player_class_idx, cup)
     local card_y = lay.py_hdr + lay.players_hdr_h
     local p_text_max_w = left_w - 116
     for p = 1, lay.pcount do
         local hp = App.human_players[p]
         if hp then
             local py_row = card_y + (p - 1) * lay.player_row_h
+            local is_invalid_car = (not active_player_pool.unrestricted)
+                and (active_player_pool.model_set ~= nil)
+                and (not active_player_pool.model_set[hp.model_id])
+            if is_invalid_car then
+                UI.rect(lx - 2, py_row - 2, left_w - 52, 46, 98, 24, 28, 165)
+            end
             draw_carbox_by_model(hp.model_id, lx + 4, py_row, 42, 42, 255, 255, 255, 255)
             local pcol = PLAYER_COLORS[p] or "{FFFFFF}"
             local cname = CarCatalogCache.get_car_name(hp.model_id, "Car")
+            local inv_suf = is_invalid_car and (" {FF6666}" .. Locale.t("prestart_player_invalid_tag") .. "{FFFFFF}") or ""
             local txt = (lay.pcount >= 2)
-                and string.format("%sP%d: %s{FFFFFF} - %s", pcol, p, hp.name, cname)
-                or string.format("%s%s{FFFFFF} - %s", pcol, hp.name, cname)
+                and string.format("%sP%d: %s{FFFFFF} - %s%s", pcol, p, hp.name, cname, inv_suf)
+                or string.format("%s%s{FFFFFF} - %s%s", pcol, hp.name, cname, inv_suf)
             local fit_p = UI.truncate_colored_text(txt, p_text_max_w, 0.64)
             draw_ui_text(lx + 56, py_row + 10, fit_p, 255, 255, 255, 255, 0.64)
         end
@@ -12498,6 +13576,14 @@ function UI.draw_prestart_settings(dt)
     local pickups_is_default = ((App.opt_pickups == true) == (base_cfg.pickups == true))
     local pickups_val = App.opt_pickups and Locale.t("val_on") or Locale.t("val_off")
 
+    App.opt_player_class_idx = CustomCpuClasses.sanitize_player_class_idx(App.opt_player_class_idx, cup)
+    local pcls_is_default = ((App.opt_player_class_idx or 1) == (base_cfg.player_class_idx or 1))
+        and (not (cup and cup.player_class_forced_any))
+    local pcustom_cls = CustomCpuClasses.get_player_by_idx(App.opt_player_class_idx)
+    local pcls_is_file = (pcustom_cls ~= nil and not pcustom_cls.is_cup_embedded)
+    local pcls_val = CustomCpuClasses.get_player_display_name(App.opt_player_class_idx)
+    local pcls_missing_tag = (pcustom_cls and pcustom_cls.has_missing) and Locale.t("cls_missing_cars") or nil
+
     App.opt_cpu_class_idx = sanitize_cpu_class_idx(App.opt_cpu_class_idx)
 
     local cls_is_default = ((App.opt_cpu_class_idx or 1) == (base_cfg.cpu_class_idx or 1))
@@ -12523,18 +13609,20 @@ function UI.draw_prestart_settings(dt)
 
     -- Value color tier: "default" = Gold (Saved in Cup / baseline), "mod" = Light Blue (#66CCFF, changed over Cup), "file" = Light Green (#66EE88, Mod .txt)
     local scheme_tier = scheme_is_default and "default" or (scheme_is_file and "file" or "mod")
+    local pcls_tier   = pcls_is_default and "default" or (pcls_is_file and "file" or "mod")
     local cls_tier    = cls_is_default and "default" or (cls_is_file and "file" or "mod")
     local pool_tier   = pool_is_default and "default" or "mod"
     local skins_tier  = skins_is_default and "default" or "mod"
 
     local items = {
-        { label = Locale.t("opt_cpus"),      value = "< " .. cpu_val .. " >",     color_tier = cpu_is_default and "default" or "mod" },
-        { label = Locale.t("opt_laps"),      value = "< " .. laps_val .. " >",    color_tier = laps_is_default and "default" or "mod" },
-        { label = Locale.t("opt_points"),    value = scheme_val, wrap_arrows = true, color_tier = scheme_tier },
-        { label = Locale.t("opt_pickups"),   value = "< " .. pickups_val .. " >", color_tier = pickups_is_default and "default" or "mod" },
-        { label = Locale.t("opt_cpu_class"), value = cls_val, wrap_arrows = true, missing_tag = cls_missing_tag, color_tier = cls_tier },
-        { label = Locale.t("opt_cpu_pool"),  value = pool_forced_custom and pool_val or ("< " .. pool_val .. " >"), locked = pool_forced_custom and (not pool_is_default), color_tier = pool_tier },
-        { label = Locale.t("opt_cpu_skins"), value = "< " .. skins_val .. " >",   color_tier = skins_tier },
+        { label = Locale.t("opt_cpus"),         value = "< " .. cpu_val .. " >",     color_tier = cpu_is_default and "default" or "mod" },
+        { label = Locale.t("opt_laps"),         value = "< " .. laps_val .. " >",    color_tier = laps_is_default and "default" or "mod" },
+        { label = Locale.t("opt_points"),       value = scheme_val, wrap_arrows = true, color_tier = scheme_tier },
+        { label = Locale.t("opt_pickups"),      value = "< " .. pickups_val .. " >", color_tier = pickups_is_default and "default" or "mod" },
+        { label = Locale.t("opt_player_class"), value = pcls_val, wrap_arrows = true, missing_tag = pcls_missing_tag, color_tier = pcls_tier },
+        { label = Locale.t("opt_cpu_class"),    value = cls_val,  wrap_arrows = true, missing_tag = cls_missing_tag,  color_tier = cls_tier },
+        { label = Locale.t("opt_cpu_pool"),     value = pool_forced_custom and pool_val or ("< " .. pool_val .. " >"), locked = pool_forced_custom and (not pool_is_default), color_tier = pool_tier },
+        { label = Locale.t("opt_cpu_skins"),    value = "< " .. skins_val .. " >",   color_tier = skins_tier },
     }
 
     local bcfg         = UI.PRESTART_BTN_CFG
@@ -12619,11 +13707,17 @@ function UI.draw_prestart_settings(dt)
     local pts_y = math.max(row_y + 4, act_btn_y - act_bleed - pts_th - 12)
     local pts_max_w = math.max(120, (right_x + right_w - 38) - (rx + 6))
 
-    -- Compact CPU Pool preview directly above the Points preview strip (for both built-in and custom CPU classes)
+    -- Context-aware Pool preview directly above the Points preview strip:
+    -- shows Player Pool when Player Car Class (Row 5) is highlighted, and CPU Pool otherwise
     if bcfg.show_cpu_pool_preview ~= false then
         local cls_preview_y = pts_y - pts_th - 8
         if cls_preview_y >= row_y + 2 then
-            local cls_preview, pr, pg, pb = UI.build_cpu_pool_preview(custom_cls, cup, pts_max_w, pts_scale)
+            local cls_preview, pr, pg, pb
+            if right_focused and App.prestart_cursor == 5 then
+                cls_preview, pr, pg, pb = UI.build_player_pool_preview(pcustom_cls, cup, pts_max_w, pts_scale)
+            else
+                cls_preview, pr, pg, pb = UI.build_cpu_pool_preview(custom_cls, cup, pts_max_w, pts_scale)
+            end
             draw_ui_text(rx + 6, cls_preview_y, cls_preview, pr, pg, pb, 255, pts_scale)
         end
     end
@@ -12631,8 +13725,8 @@ function UI.draw_prestart_settings(dt)
     local pts_preview = format_points_preview(scheme and scheme.points or nil, "Points: ", pts_max_w, pts_scale)
     draw_ui_text(rx + 6, pts_y, pts_preview, 170, 215, 255, 255, pts_scale)
 
-    -- ROW 8: 3 SIDE-BY-SIDE ACTION BUTTONS (Edit CUP Tracks | Save the Cup | Reset to Cup defaults)
-    local act_row_selected = right_focused and (App.prestart_cursor == 8)
+    -- ROW 9: 3 SIDE-BY-SIDE ACTION BUTTONS (Edit CUP Tracks | Save the Cup | Reset to Cup defaults)
+    local act_row_selected = right_focused and (App.prestart_cursor == 9)
     local bar_x   = right_x + bcfg.bar_side_inset
     local bar_w   = right_w - (bcfg.bar_side_inset * 2)
     local btn_gap = bcfg.act_h_gap
@@ -12709,7 +13803,7 @@ function UI.draw_prestart_settings(dt)
         hint_key = "prestart_hint_save_over"
     elseif App.prestart_mode == "SAVE_SUCCESS" then
         hint_key = "save_blocked_hint"
-    elseif App.prestart_cursor == 8 then
+    elseif App.prestart_cursor == 9 then
         hint_key = "prestart_hint_actions"
     elseif App.prestart_cursor == PRESTART_ITEM_COUNT and lay.max_scroll > 0 then
         hint_key = "prestart_hint_start_scroll"
@@ -12723,6 +13817,43 @@ function UI.draw_prestart_settings(dt)
     local fit_hint = UI.truncate_ui_text(Locale.t(hint_key), lay.total_w - 32, 0.58)
     draw_centered_sprite_text(sw / 2, foot_y + 9, fit_hint, 200, 220, 255, 255, 0.58)
     UI.end_xf()
+end
+
+function UI.draw_gui5_restriction_banner()
+    if App.state ~= "SELECT_CARS" then return end
+    local gui = ml.get_gui and ml.get_gui() or -1
+    if gui ~= 5 and gui ~= 24 then return end
+    local pool = CustomCpuClasses.get_player_allowed_pool(App.opt_player_class_idx, App.cup_data)
+    if pool.unrestricted then return end
+    if not ensure_gui_utility() then return end
+
+    local sw, sh = ml.get_screen_size()
+    local tr, tg, tb = get_theme_rgb()
+    local count = #(pool.models or {})
+    local msg
+    if count == 1 then
+        msg = Locale.t("gui5_restricted_banner_one", pool.label or "")
+    elseif count > 1 then
+        msg = Locale.t("gui5_restricted_banner_many", pool.label or "", count)
+    else
+        msg = Locale.t("gui5_restricted_banner")
+    end
+
+    local sc = 0.60
+    local safe_msg = sprite_safe(msg)
+    local tw, th = measure_ui_text(safe_msg, sc)
+    tw = tw or 420
+    th = (th and th > 0) and th or 16
+    local max_w = math.min(1180, sw - 96)
+    local box_w = clamp(tw + 52, 420, max_w)
+    local box_h = 40
+    local bx = math.floor((sw - box_w) / 2)
+    local by = sh - 62
+
+    ml.draw_rect(bx - 6, by - 5, box_w + 12, box_h + 10, 14, 16, 26, 212)
+    draw_frame(bx, by, box_w, box_h, tr, tg, tb, 240, 0.72)
+    local fit_msg = UI.truncate_ui_text(msg, box_w - 32, sc)
+    draw_centered_sprite_text(bx + box_w / 2, by + math.floor((box_h - th) / 2), fit_msg, 255, 222, 115, 255, sc)
 end
 
 function UI.draw_waiting_for_confirm_prompt()
@@ -14478,18 +15609,22 @@ function MenuFlow.commit_save_cup_form()
     CupParser.recompute_missing_state(cup)
 
     if meta.save_type == "mod_custom" then
-        cup.source               = "mod_custom"
-        cup.catalog              = "mod_custom"
-        cup.cup_key              = "mod_custom:" .. string.lower(meta.file_stem)
-        cup.is_modcup            = true
-        cup.point_system_mode    = meta.point_system_mode
-        cup.custom_points_name   = meta.custom_points_name
-        cup.cpu_class_mode       = meta.cpu_class_mode
-        cup.custom_cpu_class_def = meta.custom_cpu_class_def
-        cup.cpu_car_pool         = meta.cpu_car_pool
-        cup.cpu_custom_skins     = meta.cpu_custom_skins
-        cup.pickups              = meta.pickups
-        -- Re-apply full .modcup baseline so all 7 rules match the saved file (all Gold, clears (CR)/(MOD))
+        cup.source                  = "mod_custom"
+        cup.catalog                 = "mod_custom"
+        cup.cup_key                 = "mod_custom:" .. string.lower(meta.file_stem)
+        cup.is_modcup               = true
+        cup.point_system_mode       = meta.point_system_mode
+        cup.custom_points_name      = meta.custom_points_name
+        cup.player_class_mode       = meta.player_class_mode
+        cup.custom_player_class_def = meta.custom_player_class_def
+        cup.player_class_forced_any = false
+        cup.player_class_forced_cr  = false
+        cup.cpu_class_mode          = meta.cpu_class_mode
+        cup.custom_cpu_class_def    = meta.custom_cpu_class_def
+        cup.cpu_car_pool            = meta.cpu_car_pool
+        cup.cpu_custom_skins        = meta.cpu_custom_skins
+        cup.pickups                 = meta.pickups
+        -- Re-apply full .modcup baseline so all 8 rules match the saved file (all Gold, clears (CR)/(MOD))
         MenuFlow.apply_cup_baseline_to_prestart(cup, false)
     else
         -- Original RVGL .txt saved to mod_cups/:
@@ -14499,15 +15634,19 @@ function MenuFlow.commit_save_cup_form()
         local keep_pool    = App.opt_allow_custom
         local keep_skins   = App.opt_cpu_custom_skins
 
-        cup.source               = "mod_base"
-        cup.catalog              = "mod_base"
-        cup.cup_key              = "mod_base:" .. string.lower(meta.file_stem)
-        cup.is_modcup            = false
-        cup.pickups              = true
-        cup.point_system_mode    = nil
-        cup.custom_points_name   = nil
-        cup.cpu_class_mode       = nil
-        cup.custom_cpu_class_def = nil
+        cup.source                  = "mod_base"
+        cup.catalog                 = "mod_base"
+        cup.cup_key                 = "mod_base:" .. string.lower(meta.file_stem)
+        cup.is_modcup               = false
+        cup.pickups                 = true
+        cup.point_system_mode       = nil
+        cup.custom_points_name      = nil
+        cup.player_class_mode       = "ANY_CAR"
+        cup.custom_player_class_def = nil
+        cup.player_class_forced_any = false
+        cup.player_class_forced_cr  = false
+        cup.cpu_class_mode          = nil
+        cup.custom_cpu_class_def    = nil
         MenuFlow.apply_cup_baseline_to_prestart(cup, false)
 
         App.opt_pickups          = keep_pickups
@@ -15240,7 +16379,7 @@ local function handle_prestart_key(key, action)
         local total_rows = #stages + 1
         if is_back_input(key, action) then
             App.prestart_mode       = "RIGHT_MENU"
-            App.prestart_cursor     = 8
+            App.prestart_cursor     = 9
             App.prestart_action_col = 1
             UI.ensure_prestart_track_visible(nil) -- clamp scroll without "+ Add new track" row
             ml.play_2d_sound(SFX.CANCEL, 100, 44100)
@@ -15368,6 +16507,9 @@ local function handle_prestart_key(key, action)
                 App.native_gui_seen_open       = false
                 App.native_gui_entered_at      = ml.time_now()
                 App.native_gui_missing_since   = nil
+                App.gui5_entered_at            = nil
+                App.gui5_locks_applied         = false
+                ml.enable_random_cars(false)
                 ml.open_gui(5)
                 log_info(string.format("Returned from PRE_START_SETTINGS to GUI 5 (P%d/%d, mode=%d)",
                     App.setup_player_idx, App.player_count, App.get_race_game_mode()))
@@ -15413,6 +16555,18 @@ local function handle_prestart_key(key, action)
             App.opt_pickups = not App.opt_pickups
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 5 then
+            local avail = CustomCpuClasses.get_available_player_class_indices(cup)
+            local pos = 1
+            for i = 1, #avail do
+                if avail[i] == App.opt_player_class_idx then
+                    pos = i
+                    break
+                end
+            end
+            local next_pos = ((pos - 1 + dir) % #avail) + 1
+            App.opt_player_class_idx = avail[next_pos]
+            ml.play_2d_sound(SFX.NAV, 100)
+        elseif c == 6 then
             local avail = get_available_cpu_class_indices()
             local pos = 1
             for i = 1, #avail do
@@ -15428,7 +16582,7 @@ local function handle_prestart_key(key, action)
                 App.opt_allow_custom = true
             end
             ml.play_2d_sound(SFX.NAV, 100)
-        elseif c == 6 then
+        elseif c == 7 then
             local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
             if custom_cls and custom_cls.all_custom then
                 App.opt_allow_custom = true
@@ -15440,10 +16594,10 @@ local function handle_prestart_key(key, action)
                 end
                 ml.play_2d_sound(SFX.NAV, 100)
             end
-        elseif c == 7 then
+        elseif c == 8 then
             App.opt_cpu_custom_skins = not App.opt_cpu_custom_skins
             ml.play_2d_sound(SFX.NAV, 100)
-        elseif c == 8 then
+        elseif c == 9 then
             App.prestart_action_col = ((App.prestart_action_col - 1 + dir) % 3) + 1
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == PRESTART_ITEM_COUNT then
@@ -15463,7 +16617,7 @@ local function handle_prestart_key(key, action)
     end
 
     if is_accept_input(key, action) then
-        if App.prestart_cursor == 8 then
+        if App.prestart_cursor == 9 then
             local col = App.prestart_action_col or 1
             if col == 1 then
                 -- Edit CUP Tracks -> transfer control to Left Panel
@@ -15563,6 +16717,7 @@ function on_level_start()
         SettingsBackup.set_cup_cam_override(false)
         SettingsBackup.set_nav_sfx_muted(false)
         SettingsBackup.restore_pause_patch()
+        SettingsBackup.restore_temp_player_car_locks()
         SettingsBackup.set_track_sfx_muted(false)
         if ml.enable_hud then ml.enable_hud(true) end
 
@@ -15818,6 +16973,8 @@ function update(dt)
 
         if App.state == "SELECT_CUP" then
             UI.draw_unified_cup_selector(dt)
+        elseif App.state == "SELECT_CARS" then
+            UI.draw_gui5_restriction_banner()
         elseif App.state == "PRE_START_SETTINGS" then
             UI.draw_prestart_settings(dt)
         end
@@ -15978,6 +17135,10 @@ function on_profile_change(previous_profile, current_profile)
     App.gui2_remember          = false
     App.cup_parse_error_modal       = nil
     App.cup_delete_modal            = nil
+    App.cup_missing_cars_modal      = nil
+    App.random_cars_setup_active    = false
+    App.gui5_entered_at             = nil
+    App.gui5_locks_applied          = false
     App.prestart_mode               = "RIGHT_MENU"
     App.prestart_editor             = nil
     App.prestart_save_form          = nil
@@ -15985,7 +17146,10 @@ function on_profile_change(previous_profile, current_profile)
     App.prestart_save_overwrite     = nil
     App.prestart_save_success       = nil
     App.opt_game_mode               = GameModes.DEFAULT
-    CustomCpuClasses.cup_embedded_class = nil
+    App.opt_player_class_idx        = 1
+    App.saved_player_class_label    = nil
+    CustomCpuClasses.cup_embedded_class        = nil
+    CustomCpuClasses.cup_embedded_player_class = nil
 end
 
 function on_quit()

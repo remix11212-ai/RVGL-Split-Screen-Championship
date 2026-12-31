@@ -1,12 +1,15 @@
 # ============================================================================
-# RVGL Split-Screen Championship - Custom CPU Car Classes
+# RVGL Split-Screen Championship - Custom Car Classes (CPU & Player)
 # ============================================================================
 # Place this file at:
-#   <RVGL>/mods/splitscreen_championship_data/custom_cpu_classes.txt
+#   <RVGL>/mods/splitscreen_championship_data/custom_car_classes.txt
+#
+# Note: If this file is not present, the mod will automatically fall back to
+# reading legacy "custom_cpu_classes.txt" if found in the same folder.
 #
 # Purpose:
-#   Defines custom "CPU Car Class" options that appear at the end of the
-#   CPU Car Class selector in the Pre-Start Championship Setup screen.
+#   Defines custom Car Class options shared by BOTH "Player Car Class" and
+#   "CPU Car Class" selectors in the Pre-Start Championship Setup screen.
 #
 # Format (INI-style sections):
 #   [Class Name]
@@ -16,34 +19,38 @@
 #   # car_folder_1, car_folder_2
 #
 # Rules:
-# - Each [Class Name] starts a new custom CPU class, shown in the order listed
-#   here after the built-in CPU Car Class options.
+# - Each [Class Name] starts a new custom car class, shown in the order listed
+#   here after the built-in class options.
 # - Car entries are either folder names directly under <RVGL>/cars/
 #   (case-insensitive, e.g. "adeon", "tc1", "ufo", "trolley") OR one of the
 #   built-in class preset keywords below (also case-insensitive):
 #
 # Class Preset Keywords:
-#   Rookie        - All CPU-selectable Rookie cars (respects CPU Car Pool)
-#   Amateur       - All CPU-selectable Amateur cars (respects CPU Car Pool)
-#   Advanced      - All CPU-selectable Advanced cars (respects CPU Car Pool)
-#   Semi-Pro      - All CPU-selectable Semi-Pro cars (respects CPU Car Pool)
-#   Pro           - All CPU-selectable Pro cars (respects CPU Car Pool)
+#   Rookie        - All CPU-selectable Rookie cars (CPU respects CPU Car Pool; Player allows Stock + Custom)
+#   Amateur       - All CPU-selectable Amateur cars (CPU respects CPU Car Pool; Player allows Stock + Custom)
+#   Advanced      - All CPU-selectable Advanced cars (CPU respects CPU Car Pool; Player allows Stock + Custom)
+#   Semi-Pro      - All CPU-selectable Semi-Pro cars (CPU respects CPU Car Pool; Player allows Stock + Custom)
+#   Pro           - All CPU-selectable Pro cars (CPU respects CPU Car Pool; Player allows Stock + Custom)
 #   SuperPro      - All CPU-selectable Super Pro cars (custom cars only)
-#   RookieStock   - Vanilla Re-Volt Rookie cars only (even on Stock + Custom)
-#   AmateurStock  - Vanilla Re-Volt Amateur cars only (even on Stock + Custom)
-#   AdvancedStock - Vanilla Re-Volt Advanced cars only (even on Stock + Custom)
-#   Semi-ProStock - Vanilla Re-Volt Semi-Pro cars only (even on Stock + Custom)
-#   ProStock      - Vanilla Re-Volt Pro cars only (even on Stock + Custom)
+#   RookieStock   - Vanilla Re-Volt Rookie cars only (even on Stock + Custom / Player)
+#   AmateurStock  - Vanilla Re-Volt Amateur cars only (even on Stock + Custom / Player)
+#   AdvancedStock - Vanilla Re-Volt Advanced cars only (even on Stock + Custom / Player)
+#   Semi-ProStock - Vanilla Re-Volt Semi-Pro cars only (even on Stock + Custom / Player)
+#   ProStock      - Vanilla Re-Volt Pro cars only (even on Stock + Custom / Player)
 #
 #   Notes on class preset keywords:
 #   * Keywords can be freely combined with other keywords and individual car
 #     folders (duplicates are automatically merged).
 #   * Class keywords respect RVGL's CPUSelectable flag (matching built-in
-#     classes), while explicit car folders still bypass CPUSelectable.
-#   * Non-stock keywords (Rookie..Pro) follow the Pre-Start CPU Car Pool
-#     toggle (Stock Only vs Stock + Custom); *Stock keywords always remain
+#     rating classes, so hidden cars like ufo/trolley do not leak into
+#     standard tiers), while explicit car folders bypass CPUSelectable.
+#   * For CPU Car Class, non-stock keywords (Rookie..Pro) follow CPU Car Pool
+#     (Stock Only vs Stock + Custom); *Stock keywords always remain
 #     vanilla-only. If a class resolves to custom cars only (e.g. SuperPro
 #     alone), CPU Car Pool is automatically forced to "Stock + Custom".
+#   * For Player Car Class, non-stock keywords always allow Stock + Custom
+#     cars, while *Stock keywords strictly restrict players to vanilla stock
+#     cars.
 #   * If a keyword matches 0 installed cars (e.g. SuperPro with no custom
 #     Super Pro cars installed), it is treated as a missing entry.
 # - Empty lines and comments starting with #, ;, or -- are ignored (inline
@@ -53,13 +60,11 @@
 #   * Some cars missing: class appears with a red "(MISSING CARS)" tag, missing
 #     cars are ignored during selection, and details are logged to modloader.log.
 #   * All cars missing: class is hidden and logged to modloader.log.
-# - CPUSelectable is bypassed for listed cars (so special cars like ufo/trolley
-#   work cleanly).
-# - CPU Car Pool ("Stock Only" vs "Stock + Custom") is respected for mixed
-#   classes; if all valid cars in a custom class are custom cars, CPU Car Pool
-#   is automatically forced to "Stock + Custom".
-# - Selecting any custom CPU class disables "Save Cup settings to the file",
-#   since custom classes are a mod-only feature unsupported by vanilla RVGL cups.
+# - Explicit car folders bypass CPUSelectable (so special cars like ufo/trolley
+#   work cleanly for both CPUs and Players).
+# - Selecting a custom class (or any restricted Player Car Class) requires
+#   saving in "Mod custom cup save" (.modcup) format, which embeds the full
+#   class definition inside the cup file for cross-PC portability.
 # ============================================================================
 
 # Single-model special classes (moved here from built-in presets)
@@ -102,4 +107,3 @@ SuperPro
 # Uncomment to add more custom classes:
 # [Stock Legends]
 # rc, adeon, tc1, humma, toyeca
-#

@@ -69,7 +69,7 @@ Write-Host "[DEPLOYED] $SourceLua -> $DestLua" -ForegroundColor Cyan
 
 # 5. Copy example data files if not already present (never overwrite user edits)
 $DestDataDir = Join-Path $ModsDir "splitscreen_championship_data"
-foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt", "custom_cpu_classes.txt")) {
+foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt", "custom_car_classes.txt")) {
     $SourceDataFile = Join-Path $RepoRoot "mods\splitscreen_championship_data\$DataFile"
     if (Test-Path $SourceDataFile) {
         $DestDataFile = Join-Path $DestDataDir $DataFile
@@ -83,6 +83,10 @@ foreach ($DataFile in @("point_schemes.txt", "podium_messages.txt", "custom_cpu_
             Write-Host "[KEPT] Existing custom $DataFile preserved at $DestDataFile" -ForegroundColor Gray
         }
     }
+}
+$LegacyCpuClasses = Join-Path $DestDataDir "custom_cpu_classes.txt"
+if (Test-Path $LegacyCpuClasses) {
+    Write-Warning "Legacy $LegacyCpuClasses detected. The mod now uses custom_car_classes.txt (shared by CPU & Player Car Class); migrate any custom edits into custom_car_classes.txt and remove the old file."
 }
 
 # 6. Deploy bundled language_strings files (always update to latest; preserves user-added languages)

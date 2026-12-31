@@ -68,30 +68,32 @@ Endurance 16=20,17,15,13,11,10,9,8,7,6,5,4,3,2,1,0
 
 ---
 
-## Optional: Custom CPU Car Classes
+## Optional: Custom Car Classes (Player & CPU)
 
-You can define additional custom **CPU Car Class** options that appear at the end of the Pre-Start **CPU Car Class** selector (in the order listed).
+You can define additional custom **Car Class** options shared by **both** the Pre-Start **Player Car Class** and **CPU Car Class** selectors (appearing at the end of each selector in file order).
 
-An example file is included in this repository at `mods/splitscreen_championship_data/custom_cpu_classes.txt` (deployed automatically by `scripts/deploy.ps1` if not already present, without overwriting your edits), including `[Ufo]`, `[Trolley]`, and `[Adeon vs Zipper]`. Edit it at:
+An example file is included in this repository at `mods/splitscreen_championship_data/custom_car_classes.txt` (deployed automatically by `scripts/deploy.ps1` if not already present, without overwriting your edits), including `[Toyeca Cup]`, `[They're here!]` (`ufo`), `[Shopping time!]` (`trolley`), and `[Adeon vs Zipper]`. Edit it at:
 
 ```text
-<RVGL>/mods/splitscreen_championship_data/custom_cpu_classes.txt
+<RVGL>/mods/splitscreen_championship_data/custom_car_classes.txt
 ```
+
+> **Legacy Filename Compatibility:** If `custom_car_classes.txt` is not present, the mod automatically falls back to reading legacy `custom_cpu_classes.txt` (logging a deprecation note in `modloader.log`).
 
 ### File Format
 
 - INI-style sections: start each class with `[Class Name]`, followed by car folder names from `<RVGL>/cars/` and/or class preset keywords (case-insensitive), one per line or comma-separated.
 - **Class Preset Keywords** (can be mixed freely with other keywords and explicit car folders; duplicates are merged automatically):
-  - `Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`, `SuperPro` — expands to all CPU-selectable cars in that rating class (non-stock keywords respect the Pre-Start **CPU Car Pool** toggle; `SuperPro` contains custom cars only).
-  - `RookieStock`, `AmateurStock`, `AdvancedStock`, `Semi-ProStock`, `ProStock` — expands strictly to vanilla Re-Volt stock cars (`model_id <= 27`) in that rating class, even when **CPU Car Pool** is set to `Stock + Custom`.
+  - `Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`, `SuperPro` — expands to all `CPUSelectable` cars in that rating class (for CPU, non-stock keywords respect the Pre-Start **CPU Car Pool** toggle; for Players, non-stock keywords always allow Stock + Custom cars; `SuperPro` contains custom cars only).
+  - `RookieStock`, `AmateurStock`, `AdvancedStock`, `Semi-ProStock`, `ProStock` — expands strictly to vanilla Re-Volt stock cars (`model_id <= 27`) in that rating class, for both Players and CPUs (even when **CPU Car Pool** is set to `Stock + Custom`).
 - Empty lines and comments starting with `#`, `;`, or `--` (including inline comments on car lines) are ignored.
 - All listed cars and keywords are validated **once at startup** against RVGL's loaded car catalog:
-  - **All entries resolved:** Class appears normally at the end of the **CPU Car Class** list.
+  - **All entries resolved:** Class appears normally at the end of the **Player Car Class** and **CPU Car Class** lists.
   - **Some entries missing (or keyword matched 0 cars):** Class appears with a red **`(MISSING CARS)`** tag next to it, missing entries are ignored during selection, and details are logged to `modloader.log`.
   - **All entries missing:** Class is omitted from the selection screen and logged to `modloader.log`.
-- Explicit car folders bypass `CPUSelectable` (so special cars like `ufo` and `trolley` work cleanly), while class preset keywords respect `CPUSelectable` (matching built-in rating classes).
-- **CPU Car Pool** (`Stock Only` vs `Stock + Custom`) is respected for mixed classes; if all valid cars in a custom class are custom cars (e.g. `SuperPro` alone or custom-only folders), **CPU Car Pool** is automatically forced to `Stock + Custom`.
-- Selecting any custom CPU class prevents saving in `Original revolt cup` (`.txt`) format (highlighted red inside the Save Cup window), while **`Mod custom cup save` (`.modcup`)** embeds the full custom class definition inside the cup file so it works on any PC even without a matching entry in `custom_cpu_classes.txt`.
+- Explicit car folders bypass `CPUSelectable` (so special cars like `ufo` and `trolley` work cleanly for both Players and CPUs), while class preset keywords respect `CPUSelectable` (matching built-in rating classes so hidden cars never leak into standard tiers).
+- For **CPU Car Class**, **CPU Car Pool** (`Stock Only` vs `Stock + Custom`) is respected for mixed classes; if all valid cars in a custom class are custom cars (e.g. `SuperPro` alone or custom-only folders), **CPU Car Pool** is automatically forced to `Stock + Custom`.
+- Selecting a custom class (or any restricted **Player Car Class** other than `Any Car`) prevents saving in `Original revolt cup` (`.txt`) format (highlighted red inside the Save Cup window), while **`Mod custom cup save` (`.modcup`)** embeds the full `[CustomPlayerClass]` and/or `[CustomCpuClass]` definitions inside the cup file so the cup works identically on any PC even without a matching entry in `custom_car_classes.txt`.
 
 ### Example
 
@@ -199,11 +201,11 @@ At runtime, the mod stores its files under `<RVGL>/mods/splitscreen_championship
 | `saves/cup_ss_<profile>.txt` | Automatic per-profile Split-Screen championship checkpoint inside `saves/` (cleared upon completion or when starting a New Cup). |
 | `saves/cup_sp_<profile>.txt` | Automatic per-profile Single-Player championship checkpoint inside `saves/` (isolated from Split-Screen checkpoints; `saves/` is also the shared directory for future progress saves such as `progress_<profile>.txt`, created by `deploy.ps1` and automatically on save). |
 | `mod_cups/<file>.txt` | User-saved cups exported via **`Original revolt cup`** in 100% standard RVGL `.txt` format (appears under `Original Cups` tab; copy into `<RVGL>/cups/` for vanilla RVGL). |
-| `mod_cups/<file>.modcup` | User-saved cups exported via **`Mod custom cup save`** in the custom INI-based `.modcup` format (`FormatVersion = 1`) storing `GameMode = Championship` (missing `GameMode` defaults to `"Championship"` only in `FormatVersion = 1`; it will become mandatory in future `FormatVersion = 2`), all rules, `Obtain`, `NumTries`, `QualifyPos`, `UnlockPos`, stages (up to 50), embedded custom points, and embedded custom CPU classes (appears under `Mod Custom Cups` tab; `.modcup` files placed in `<RVGL>/cups/` also load automatically). |
+| `mod_cups/<file>.modcup` | User-saved cups exported via **`Mod custom cup save`** in the custom INI-based `.modcup` format (`FormatVersion = 1`) storing `GameMode = Championship` (missing `GameMode` defaults to `"Championship"` only in `FormatVersion = 1`; it will become mandatory in future `FormatVersion = 2`), all 8 rules (including `PlayerCarClass`), `Obtain`, `NumTries`, `QualifyPos`, `UnlockPos`, stages (up to 50), embedded custom points, and embedded `[CustomPlayerClass]` / `[CustomCpuClass]` definitions (appears under `Mod Custom Cups` tab; `.modcup` files placed in `<RVGL>/cups/` also load automatically). |
 | `mod_cups/_DELETED_FILES.txt` | Auto-maintained list of soft-deleted cup files in `mod_cups/` (created when using `Del` in Cup Selection; cleaned up automatically by `CLEANUP_REMOVED_CUPS_WINDOWS.bat` / `CLEANUP_REMOVED_CUPS_LINUX.sh`). |
 | `cup_results/<name>.csv` & `<name>_Details.txt` | Exported end-of-cup results (semicolon-delimited CSV + companion details/points `.txt`) saved by pressing `S` on Podium Stage 11 (`FINAL_STANDINGS`) or Stage 12 (`FINAL_RACE_SUMMARY`). |
 | `point_schemes.txt` | Optional user-defined point systems. |
-| `custom_cpu_classes.txt` | Optional user-defined **CPU Car Class** car pools (`[Class Name]` sections). |
+| `custom_car_classes.txt` | Optional user-defined **Player Car Class** & **CPU Car Class** car pools (`[Class Name]` sections; automatically falls back to legacy `custom_cpu_classes.txt` if absent). |
 | `podium_messages.txt` | Optional language-independent randomized Stage 9 podium messages (`[winner]`, `[podium]`, `[below_podium]`, `[all_below_podium]`). |
 | `language_strings/cc_mod_<languagename>.txt` | External language translations (matches `<RVGL>/strings/<languagename>.txt`; ships with `cc_mod_polish.txt`, loaded **only** when that language is selected, with automatic per-key English fallback). |
 | `language_strings/_english_template.txt` | Reference template listing all English keys for community translators (ignored by the loader; updated and parity-checked by `scripts/deploy.ps1`). |
