@@ -350,6 +350,7 @@ local RATING_NAMES = {
 local CPU_CLASS_MODES = {
     "CUP_CLASSES",
     "MATCH_PLAYERS",
+    "MATCH_PLAYER_CLASS",
     "WILDCARD",
     "RATING_ROOKIE",
     "RATING_AMATEUR",
@@ -1063,7 +1064,7 @@ local STRINGS = {
         save_blocked_class          = "CPU Car Class '%s' is not supported in Original RVGL cup files.",
         save_blocked_player_class   = "Player Car Class '%s' is only supported in .modcup format.",
         save_blocked_gamemode       = "GameMode '%s' is not supported in Original RVGL cup files.",
-        save_blocked_player_rating  = "Match Players requires at least one player in a standard class (Rookie - Super Pro).",
+        save_blocked_player_rating  = "Match Players Cars requires at least one player in a standard class (Rookie - Super Pro).",
         gamemode_championship       = "Championship",
         save_blocked_no_stages      = "Cup must contain at least 1 track.",
         start_blocked_title         = "CANNOT START CHAMPIONSHIP",
@@ -1178,7 +1179,8 @@ local STRINGS = {
         val_off            = "OFF",
         val_na             = "N/A",
         cls_cup            = "Cup Classes",
-        cls_players        = "Match Players",
+        cls_players        = "Match Players Cars",
+        cls_player_class   = "Match Players Class",
         cls_wildcard       = "Any Rating (Wildcard)",
         cls_any_car        = "Any Car",
         cls_rookie         = "Rookie",
@@ -2297,17 +2299,18 @@ CupParser.MODCUP_VALID_POINT_MODES = {
 }
 
 CupParser.MODCUP_VALID_CLASS_MODES = {
-    CUP_CLASSES      = true,
-    MATCH_PLAYERS    = true,
-    WILDCARD         = true,
-    RATING_ROOKIE    = true,
-    RATING_AMATEUR   = true,
-    RATING_ADVANCED  = true,
-    RATING_SEMIPRO   = true,
-    RATING_PRO       = true,
-    RATING_SUPERPRO  = true,
-    RATING_CLOCKWORK = true,
-    CUSTOM           = true,
+    CUP_CLASSES        = true,
+    MATCH_PLAYERS      = true,
+    MATCH_PLAYER_CLASS = true,
+    WILDCARD           = true,
+    RATING_ROOKIE      = true,
+    RATING_AMATEUR     = true,
+    RATING_ADVANCED    = true,
+    RATING_SEMIPRO     = true,
+    RATING_PRO         = true,
+    RATING_SUPERPRO    = true,
+    RATING_CLOCKWORK   = true,
+    CUSTOM             = true,
 }
 
 CupParser.MODCUP_VALID_PLAYER_CLASS_MODES = {
@@ -5445,6 +5448,7 @@ function CustomCpuClasses.get_display_name(idx)
     local builtin_keys = {
         "cls_cup",
         "cls_players",
+        "cls_player_class",
         "cls_wildcard",
         "cls_rookie",
         "cls_amateur",
@@ -5456,6 +5460,28 @@ function CustomCpuClasses.get_display_name(idx)
     }
     local key = builtin_keys[idx] or builtin_keys[1]
     return Locale.t(key)
+end
+
+-- Resolves effective CPU class mode, custom class record (if any), and whether CPU Car Pool must be forced to Stock + Custom.
+-- When CPU Car Class is MATCH_PLAYER_CLASS, mirrors the active Player Car Class (ANY_CAR -> WILDCARD).
+function CustomCpuClasses.resolve_effective_cpu_class(cpu_idx, player_idx)
+    local custom_cls = CustomCpuClasses.get_by_idx(cpu_idx)
+    local class_mode = CustomCpuClasses.get_mode_id(cpu_idx)
+    if class_mode == "MATCH_PLAYER_CLASS" then
+        local p_custom = CustomCpuClasses.get_player_by_idx(player_idx)
+        if p_custom then
+            return p_custom.mode_id, p_custom, (p_custom.all_custom == true)
+        end
+        local p_mode = CustomCpuClasses.get_player_mode_id(player_idx)
+        if p_mode == "ANY_CAR" then
+            return "WILDCARD", nil, false
+        elseif p_mode == "RATING_SUPERPRO" then
+            return "RATING_SUPERPRO", nil, true
+        else
+            return p_mode, nil, false
+        end
+    end
+    return class_mode, custom_cls, (custom_cls ~= nil and custom_cls.all_custom == true)
 end
 
 -- ====================================================================================================
@@ -5884,12 +5910,12 @@ local function is_clockwork_class_available()
 end
 
 local function get_available_cpu_class_indices()
-    local list = { 1, 2, 3, 4, 5, 6, 7, 8 }
+    local list = { 1, 2, 3, 4, 5, 6, 7, 8, 9 }
     if is_superpro_class_available() then
-        list[#list + 1] = 9
+        list[#list + 1] = 10
     end
     if is_clockwork_class_available() then
-        list[#list + 1] = 10
+        list[#list + 1] = 11
     end
     local base_count = #CPU_CLASS_MODES
     local emb_idx = CustomCpuClasses.get_embedded_idx()
@@ -5908,9 +5934,9 @@ local function sanitize_cpu_class_idx(idx)
     v = math.floor(v)
     local max_idx = #CPU_CLASS_MODES + #CustomCpuClasses.classes + (CustomCpuClasses.cup_embedded_class and 1 or 0)
     if v < 1 or v > max_idx then return 1 end
-    if v == 9 and not is_superpro_class_available() then
-        return 8 -- Fall back Super Pro -> Pro when Stock Only or no Super Pro CPU cars
-    elseif v == 10 and not is_clockwork_class_available() then
+    if v == 10 and not is_superpro_class_available() then
+        return 9 -- Fall back Super Pro -> Pro when Stock Only or no Super Pro CPU cars
+    elseif v == 11 and not is_clockwork_class_available() then
         return 1 -- Fall back to Cup Classes when Clockwork Carnage pool is unavailable
     end
     return v
@@ -6041,8 +6067,11 @@ function RosterManager.build()
         local catalog      = ensure_car_catalog_scanned()
         CustomCpuClasses.load_once()
         local allow_custom = App.opt_allow_custom == true
-        local custom_cls   = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
-        local class_mode   = CustomCpuClasses.get_mode_id(App.opt_cpu_class_idx)
+        local class_mode, custom_cls, force_custom_pool =
+            CustomCpuClasses.resolve_effective_cpu_class(App.opt_cpu_class_idx, App.opt_player_class_idx)
+        if force_custom_pool then
+            allow_custom = true
+        end
         local cup_classes  = App.cup_data and App.cup_data.classes or nil
         local has_superpro = catalog.has_superpro_cpu
         local targets, strict_rating = compute_target_ratings(
@@ -8893,15 +8922,16 @@ function Podium.get_cpu_class_english_label(idx)
     end
     local names = {
         [1]  = "Cup Classes",
-        [2]  = "Match Players",
-        [3]  = "Any Rating (Wildcard)",
-        [4]  = "Rookie",
-        [5]  = "Amateur",
-        [6]  = "Advanced",
-        [7]  = "Semi-Pro",
-        [8]  = "Pro",
-        [9]  = "Super Pro",
-        [10] = "Clockwork Carnage",
+        [2]  = "Match Players Cars",
+        [3]  = "Match Players Class",
+        [4]  = "Any Rating (Wildcard)",
+        [5]  = "Rookie",
+        [6]  = "Amateur",
+        [7]  = "Advanced",
+        [8]  = "Semi-Pro",
+        [9]  = "Pro",
+        [10] = "Super Pro",
+        [11] = "Clockwork Carnage",
     }
     return names[idx] or names[1]
 end
@@ -8963,8 +8993,7 @@ function Podium.export_cup_results_csv(raw_stem)
         and App.saved_player_class_label
         or CustomCpuClasses.get_player_english_label(App.opt_player_class_idx or 1)
     local cls_idx    = App.opt_cpu_class_idx or 1
-    local custom_cls = CustomCpuClasses.get_by_idx(cls_idx)
-    local pool_forced = (custom_cls ~= nil and custom_cls.all_custom == true)
+    local _, _, pool_forced = CustomCpuClasses.resolve_effective_cpu_class(cls_idx, App.opt_player_class_idx or 1)
     local pool_str   = pool_forced and "Stock + Custom (Forced)"
         or ((App.opt_allow_custom == true) and "Stock + Custom" or "Stock Only")
     local skins_str  = (App.opt_cpu_custom_skins ~= false) and "Use Custom Skins" or "Stock Only"
@@ -10200,7 +10229,11 @@ function MenuFlow.apply_cup_baseline_to_prestart(cup, announce_fallbacks)
             end
         else
             local raw_idx = CustomCpuClasses.find_idx_by_mode(cup.cpu_class_mode or "CUP_CLASSES") or 1
-            if raw_idx == 9 and App.has_superpro_cpu_cars then
+            if raw_idx == 10 and App.has_superpro_cpu_cars then
+                base_allow_custom = true
+            end
+            local _, _, force_pool = CustomCpuClasses.resolve_effective_cpu_class(raw_idx, base_player_class_idx)
+            if force_pool then
                 base_allow_custom = true
             end
             App.opt_allow_custom = base_allow_custom
@@ -11825,18 +11858,24 @@ end
 
 function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
     local allow_custom = (App.opt_allow_custom == true)
-    if custom_cls then
-        local active_models, active_names = CustomCpuClasses.get_active_pool(custom_cls, allow_custom)
+    local eff_mode, eff_custom_cls, force_pool =
+        CustomCpuClasses.resolve_effective_cpu_class(App.opt_cpu_class_idx, App.opt_player_class_idx)
+    if force_pool then
+        allow_custom = true
+    end
+    local active_custom = eff_custom_cls or custom_cls
+    if active_custom then
+        local active_models, active_names = CustomCpuClasses.get_active_pool(active_custom, allow_custom)
         local pfx = Locale.t("cpu_pool_preview", #active_models)
         if pfx ~= "" and pfx:sub(-1) ~= " " then
             pfx = pfx .. " "
         end
         local text
-        if custom_cls.has_keywords and custom_cls.preview_entries then
-            local eff_custom = (custom_cls.all_custom or allow_custom)
-            local kw_covered = eff_custom and (custom_cls.kw_covered_all or {}) or (custom_cls.kw_covered_stock or {})
+        if active_custom.has_keywords and active_custom.preview_entries then
+            local eff_custom = (active_custom.all_custom or allow_custom)
+            local kw_covered = eff_custom and (active_custom.kw_covered_all or {}) or (active_custom.kw_covered_stock or {})
             local parts = {}
-            for _, pe in ipairs(custom_cls.preview_entries) do
+            for _, pe in ipairs(active_custom.preview_entries) do
                 if pe.kind == "keyword" then
                     if pe.stock_only then
                         parts[#parts + 1] = Locale.t("cpu_pool_stock_tag", pe.label)
@@ -11853,7 +11892,7 @@ function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
         else
             text = UI.format_car_pool_preview(active_names, pfx, max_w, scale)
         end
-        if custom_cls.has_missing then
+        if active_custom.has_missing then
             return text, 255, 200, 130
         end
         return text, 165, 235, 195
@@ -11861,7 +11900,7 @@ function UI.build_cpu_pool_preview(custom_cls, cup, max_w, scale)
 
     local catalog = ensure_car_catalog_scanned()
     local counts = allow_custom and catalog.rating_counts_all or catalog.rating_counts_stock
-    local class_mode = CPU_CLASS_MODES[App.opt_cpu_class_idx] or "CUP_CLASSES"
+    local class_mode = eff_mode or CPU_CLASS_MODES[App.opt_cpu_class_idx] or "CUP_CLASSES"
 
     local function summarize_ratings(raw_ratings)
         local seen = {}
@@ -13011,8 +13050,7 @@ function UI.draw_prestart_save_cup_modal(sw, sh, tr, tg, tb)
     local pcount     = math.max(1, tonumber(App.player_count) or 1)
     local total_cars = pcount + (App.opt_cpu_count or 0)
     local scheme     = App.point_schemes[App.opt_scheme_idx] or App.point_schemes[1]
-    local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
-    local pool_forced = (custom_cls ~= nil and custom_cls.all_custom == true)
+    local _, _, pool_forced = CustomCpuClasses.resolve_effective_cpu_class(App.opt_cpu_class_idx, App.opt_player_class_idx)
 
     local sum_x = mx + 26
     local sum_y = my + title_h
@@ -13588,14 +13626,15 @@ function UI.draw_prestart_settings(dt)
 
     local cls_is_default = ((App.opt_cpu_class_idx or 1) == (base_cfg.cpu_class_idx or 1))
     local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
+    local _, eff_cpu_custom_cls, pool_forced_custom =
+        CustomCpuClasses.resolve_effective_cpu_class(App.opt_cpu_class_idx, App.opt_player_class_idx)
     local cls_is_file = (custom_cls ~= nil and not custom_cls.is_cup_embedded)
-    local pool_forced_custom = (custom_cls ~= nil and custom_cls.all_custom == true)
     if pool_forced_custom then
         App.opt_allow_custom = true
     end
 
     local cls_val = CustomCpuClasses.get_display_name(App.opt_cpu_class_idx)
-    local cls_missing_tag = (custom_cls and custom_cls.has_missing) and Locale.t("cls_missing_cars") or nil
+    local cls_missing_tag = (eff_cpu_custom_cls and eff_cpu_custom_cls.has_missing) and Locale.t("cls_missing_cars") or nil
 
     local pool_is_default = ((App.opt_allow_custom == true) == (base_cfg.allow_custom == true))
     local pool_val
@@ -16565,6 +16604,10 @@ local function handle_prestart_key(key, action)
             end
             local next_pos = ((pos - 1 + dir) % #avail) + 1
             App.opt_player_class_idx = avail[next_pos]
+            local _, _, force_pool = CustomCpuClasses.resolve_effective_cpu_class(App.opt_cpu_class_idx, App.opt_player_class_idx)
+            if force_pool then
+                App.opt_allow_custom = true
+            end
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 6 then
             local avail = get_available_cpu_class_indices()
@@ -16577,20 +16620,20 @@ local function handle_prestart_key(key, action)
             end
             local next_pos = ((pos - 1 + dir) % #avail) + 1
             App.opt_cpu_class_idx = avail[next_pos]
-            local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
-            if custom_cls and custom_cls.all_custom then
+            local _, _, force_pool = CustomCpuClasses.resolve_effective_cpu_class(App.opt_cpu_class_idx, App.opt_player_class_idx)
+            if force_pool then
                 App.opt_allow_custom = true
             end
             ml.play_2d_sound(SFX.NAV, 100)
         elseif c == 7 then
-            local custom_cls = CustomCpuClasses.get_by_idx(App.opt_cpu_class_idx)
-            if custom_cls and custom_cls.all_custom then
+            local _, _, force_pool = CustomCpuClasses.resolve_effective_cpu_class(App.opt_cpu_class_idx, App.opt_player_class_idx)
+            if force_pool then
                 App.opt_allow_custom = true
                 ml.play_2d_sound(SFX.CANCEL, 100, 44100)
             else
                 App.opt_allow_custom = not App.opt_allow_custom
-                if App.opt_cpu_class_idx == 9 and not is_superpro_class_available() then
-                    App.opt_cpu_class_idx = 8 -- Fall back Super Pro -> Pro when switching to Stock Only
+                if App.opt_cpu_class_idx == 10 and not is_superpro_class_available() then
+                    App.opt_cpu_class_idx = 9 -- Fall back Super Pro -> Pro when switching to Stock Only
                 end
                 ml.play_2d_sound(SFX.NAV, 100)
             end

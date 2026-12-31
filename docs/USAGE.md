@@ -93,7 +93,8 @@ Once the last player confirms their car, the **Championship Setup** screen opens
   - **Player Car Class:** `Any Car` (default), conditional `Cup Classes`, `Rookie`–`Pro`, conditional `Super Pro`, conditional `Clockwork Carnage`, shared custom classes from `custom_car_classes.txt`, and embedded `[CustomPlayerClass]` definitions in `.modcup` (see Section 2). Highlighting this row switches the live pool preview strip above `Points:` to **`Player Pool (N): ...`**.
   - **CPU Car Class:**
     - `Cup Classes` — distributes CPU ratings proportionally to the cup's `CLASSES` definition (with vanilla Bronze/Silver/Gold/Platinum fallbacks).
-    - `Match Players` — assigns CPU car ratings matching the human players' selected cars.
+    - `Match Players Cars` — assigns CPU car ratings matching the human players' selected cars.
+    - `Match Players Class` — mirrors the exact active **Player Car Class** restriction (behaving like `Any Rating (Wildcard)` when Player Car Class is `Any Car`, respecting `CPU Car Pool` and automatically forcing `Stock + Custom` for `Super Pro` or all-custom classes).
     - `Any Rating (Wildcard)` — picks from any CPU-selectable rating.
     - **Forced Ratings:** `Rookie`, `Amateur`, `Advanced`, `Semi-Pro`, `Pro`.
     - **`Super Pro`** *(conditional)* — shown only when `CPU Car Pool` is `Stock + Custom` and at least one CPU-selectable `Super Pro` car is installed. Switching back to `Stock Only` automatically clamps `Super Pro` down to `Pro`.
